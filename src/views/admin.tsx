@@ -102,6 +102,14 @@ function ReplyFields({ shift, response }: {shift: Shift; response: Reply}) {
   return <><Hidden name="shift" value={shift.id}/><Hidden name="person" value={response.person}/><Hidden name="revision" value={response.revision}/></>;
 }
 
+function DraftQuestions({ stored }: { stored: string }) {
+  const questions = JSON.parse(stored) as string[];
+  if (!questions.length) return null;
+  return <details><summary>Pflichtfragen</summary>
+    <ol>{questions.map((question, index) => <li key={index}>{question}</li>)}</ol>
+  </details>;
+}
+
 async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, failure?: Failure) {
   const [responses, invited] = await Promise.all([
     rows<NamedReply>(db, `SELECT r.*,p.name,p.access_suspended FROM responses r JOIN people p ON p.id=r.person
@@ -120,6 +128,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     <Alert message={audienceError ? undefined : failure?.message}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
+    {shift.visibility === 'draft' && !shift.cancelled_at && <DraftQuestions stored={shift.questions}/>}
     {upcoming && shift.visibility === 'draft' && <Form action="/dispo/sichtbarkeit"><Hidden name="shift" value={shift.id}/>
       <Field title="Veröffentlichen für" hint="Eine Einladungsschicht erscheint erst für einzeln eingeladene Personen."
         error={audienceError}>{control => <select {...control} name="audience" defaultValue="" aria-required="true" autoFocus={Boolean(audienceError)}>

@@ -112,6 +112,9 @@ try {
   assert.equal(await admin.getByLabel("Vergütung pro Person in Euro").inputValue(), "80");
   await admin.getByLabel("Ende").fill(future + "T18:00");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
+  const draftQuestions = admin.locator("#shift-1").getByText("Pflichtfragen", { exact: true });
+  await draftQuestions.press("Enter");
+  await admin.locator("#shift-1 ol").getByText("An welchem Eingang wartest du?", { exact: true }).waitFor();
   await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
   await admin.getByText("Wähle aus, wer die Schicht sehen soll.").waitFor();
   assert.equal(await admin.getByLabel("Veröffentlichen für").getAttribute("aria-invalid"), "true");
