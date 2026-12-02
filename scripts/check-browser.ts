@@ -349,7 +349,12 @@ try {
   await writer.goto(origin);
   await writer.getByLabel("Typische Verfügbarkeit oder Hinweis").fill("Darf offline nicht gespeichert werden");
   await stopTestServer(runningApp);
-  await checkDisconnection(staff, writer, origin, show);
+  // Keep the origin owned while the browser exercises a real connection failure.
+  const offlinePort = Bun.listen({
+    hostname: "127.0.0.1", port,
+    socket: { open(socket) { socket.terminate(); }, data() {} },
+  });
+  try { await checkDisconnection(staff, writer, origin, show); } finally { offlinePort.stop(true); }
   await startBrowserServer(port, "paused");
   await staff.getByRole("link", { name: "Crew erneut öffnen" }).click();
   await staff.getByRole("heading", { name: "Hallo, Mira Nord" }).waitFor();
