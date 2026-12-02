@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { InputError, requireInput } from './inputs';
+import { EvidenceInputError, FormFieldError, FormSessionError, InputError, requireInput } from './inputs';
 
 const maxBody = 2_200_000;
 
@@ -7,17 +7,24 @@ export function formSessionContext(session?: string) {
   return session ? createHash('sha256').update('crew-form-session\0').update(session).digest('hex') : '';
 }
 
-export function requireFormSession(form: FormData, context: string) {
-  requireInput(context && form.get('formContext') === context,
-    'Das Formular gehört zu einer früheren Sitzung. Bitte öffne dein aktuelles Profil und gib die Änderungen dort ein.');
+export function requireFormSession(form: FormData, context: string,
+  message = 'Das Formular gehört zu einer früheren Sitzung. Bitte öffne dein aktuelles Profil und gib die Änderungen dort ein.') {
+  if (!context || form.get('formContext') !== context) throw new FormSessionError(message);
+}
+
+export function replyFormRevision(form: FormData) {
+  const value = form.get('replyRevision');
+  if (typeof value !== 'string' || !/^\d{1,10}$/.test(value) || Number(value) > 2147483647) return undefined;
+  return Number(value);
 }
 
 export function field(form: FormData, key: string, max: number, required = true) {
   const value = form.get(key) ?? "";
-  requireInput(typeof value === "string", "Ungültige Eingabe.");
+  if (typeof value !== "string") throw new FormFieldError("Ungültige Eingabe.", key);
   const trimmed = value.trim();
-  requireInput(trimmed.length <= max && (!required || trimmed.length > 0),
-    `Bitte prüfe die Eingabe. Erlaubt sind bis zu ${max} Zeichen.`);
+  if (trimmed.length > max || (required && !trimmed)) {
+    throw new FormFieldError(`Bitte prüfe die Eingabe. Erlaubt sind bis zu ${max} Zeichen.`, key);
+  }
   return trimmed;
 }
 
@@ -27,26 +34,33 @@ export function id(form: FormData, key: string) {
   return value;
 }
 
+export function eventCreationRequest(form?: FormData) {
+  const value = form?.get('creationRequest');
+  return typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value)
+    ? value : undefined;
+}
+
 export function lines(form: FormData, key: string) {
   const values = field(form, key, 2000, false).split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-  requireInput(values.length <= 10 && values.every(value => value.length <= 200), "Bis zu zehn Zeilen mit je 200 Zeichen sind möglich.");
+  if (values.length > 10 || values.some(value => value.length > 200)) {
+    throw new FormFieldError("Bis zu zehn Zeilen mit je 200 Zeichen sind möglich.", key);
+  }
   return values;
 }
 
-export function expiration(value: string) {
-  if (!value) return "";
+export function expiration(form: FormData) {
+  const raw = form.get('validUntil');
+  const value = typeof raw === 'string' ? raw.trim() : raw;
+  if (value === null || value === '') return '';
+  const error = 'Gib ein gültiges Datum mit vierstelliger Jahreszahl ein oder lass das Feld leer.';
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) {
+    throw new EvidenceInputError(error, 'validUntil');
+  }
   const date = new Date(value + "T00:00:00Z");
-  requireInput(/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(+date) && date.toISOString().slice(0, 10) === value,
-    "Datum für den Nachweis prüfen.");
+  if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== value) {
+    throw new EvidenceInputError(error, 'validUntil');
+  }
   return value;
-}
-
-export function localTime(value: string) {
-  const date = new Date(value);
-  const format = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
-  requireInput(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) && Number.isFinite(+date) &&
-    format.format(date).replace(" ", "T") === value, "Datum und Uhrzeit prüfen.");
-  return date.toISOString();
 }
 
 export async function readForm(req: Request) {
