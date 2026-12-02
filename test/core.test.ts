@@ -96,7 +96,9 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await mira("/qualifikation", { name: "Sicherheitsfreigabe", validUntil: future(1), formContext }, 303);
   await admin("/dispo/nachweis", { qualification: 2, revision: 1 }, 303);
   await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422);
-  await mira("/qualifikation", { name: "Sicherheitsfreigabe", validUntil: future(8), formContext }, 303);
+  const replacement = await mira("/?nachweis=2");
+  assert.match(replacement, /name="revision" value="2"/);
+  await mira("/qualifikation", { validUntil: future(8), formContext, qualification: 2, revision: 2, confirmReplacement: "yes" }, 303);
   await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422);
   await admin("/dispo/nachweis", { qualification: 2, revision: 1 }, 422);
   await admin("/dispo/nachweis", { qualification: 2, revision: 3 }, 303);

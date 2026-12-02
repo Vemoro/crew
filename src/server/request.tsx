@@ -7,7 +7,7 @@ import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, readForm, requireFormSession } from './forms';
-import { EvidenceInputError, InputError, requireInput } from './inputs';
+import { EvidenceInputError, InputError, QualificationEditError, requireInput } from './inputs';
 import { webConfig } from './web-config';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
@@ -38,27 +38,33 @@ async function adminFailure(pool: Pool, path: string, form: FormData, message: s
   }
 }
 
-export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
-  const { origin, trustedProxy, registrationOpen } = config;
-  const accounts = createAccountActions(pool, createAuth(authPool, origin), trustedProxy);
+function createResponder(origin: string) {
   const baseHeaders = {
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store',
     'Content-Security-Policy': "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     ...(origin.startsWith('https:') ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
   };
-  function respond(body: BodyInit | null, status: number, headers: Record<string, string> = {}, cookies: string[] = []) {
+  return (body: BodyInit | null, status: number, headers: Record<string, string> = {}, cookies: string[] = []) => {
     const responseHeaders = new Headers({ ...baseHeaders, 'Content-Type': 'text/html; charset=utf-8', ...headers });
     for (const cookie of cookies) responseHeaders.append('Set-Cookie', cookie);
     return new Response(body, { status, headers: responseHeaders });
-  }
+  };
+}
+
+export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  const { origin, trustedProxy, registrationOpen } = config;
+  const accounts = createAccountActions(pool, createAuth(authPool, origin), trustedProxy);
+  const respond = createResponder(origin);
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
   const notice = (message: string, user?: Person, toProfile = false) => page({ user, registrationOpen, title: 'Hinweis', children:
     <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={toProfile ? '/#profil' : user?.role === 'admin' ? '/dispo' : '/'}>{toProfile ? 'Zum aktuellen Profil' : 'Zur Übersicht'}</a></div> });
 
   async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '') {
     const { message } = error;
-    if (error instanceof EvidenceInputError && form && user?.role === 'staff') {
-      return staffHome(pool, user, timezone, { formContext: context, evidenceFailure: { message, form, field: error.field } });
+    if (user?.role === 'staff' && form && (error instanceof EvidenceInputError || error instanceof QualificationEditError)) {
+      return staffHome(pool, user, timezone, error instanceof EvidenceInputError
+        ? { formContext: context, evidenceFailure: { message, form, field: error.field }, replacementId: recordId(form.get('qualification')) }
+        : { formContext: context, qualificationError: message });
     }
     if (!user && ['/anmelden', '/registrieren'].includes(path)) return authView(path, registrationOpen, { message, form });
     if (user?.role === 'admin' && form) {
@@ -72,7 +78,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     return notice(message, user, user?.role === 'staff' && profileFormPath(path));
   }
 
-  async function get(path: string, user: Person | undefined, context: string) {
+  async function get(path: string, user: Person | undefined, context: string, replacementId?: number) {
     const evidence = recordId(/^\/nachweis\/(\d+)$/.exec(path)?.[1]);
     if (evidence && user) {
       const file = await first<{ evidence: Buffer; person: number }>(pool, 'SELECT person,evidence FROM qualifications WHERE id=$1', [evidence]);
@@ -88,11 +94,12 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
-    return respond(user ? await staffHome(pool, user, timezone, { formContext: context }) : authView(path, registrationOpen), 200);
+    return respond(user ? await staffHome(pool, user, timezone, { formContext: context, replacementId }) : authView(path, registrationOpen), 200);
   }
 
   return async (request: Request, peer?: string) => {
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url);
+    const path = url.pathname;
     let user: Person | undefined;
     let session: string | undefined;
     let form: FormData | undefined;
@@ -105,7 +112,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);
       if (request.method === 'GET' || request.method === 'HEAD') {
-        const result = await get(path, user, formSessionContext(session));
+        const result = await get(path, user, formSessionContext(session), recordId(url.searchParams.get('nachweis')));
         return request.method === 'HEAD' ? new Response(null, result) : result;
       }
       if (request.method !== 'POST') return respond(notice('Die Seite ist nicht verfügbar.', user), 405, { Allow: 'GET, HEAD, POST' });

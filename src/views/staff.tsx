@@ -32,24 +32,44 @@ export async function loadRequests(db: Query, person: number) {
 }
 
 type EvidenceFailure = { message: string; form: FormData; field: 'evidence' | 'validUntil' };
-type ProfileOptions = { formContext: string; evidenceFailure?: EvidenceFailure };
+type ProfileOptions = { formContext: string; evidenceFailure?: EvidenceFailure; qualificationError?: string; replacementId?: number };
 
-function Profile({ user, qualifications, formContext, evidenceFailure }: ProfileOptions & { user: Person; qualifications: Qualification[] }) {
-  const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
-  const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
+function Profile({ user, qualifications, formContext, evidenceFailure, qualificationError, replacementId }: ProfileOptions & {
+  user: Person; qualifications: Qualification[];
+}) {
+  const failedReplacement = evidenceFailure?.form.get('qualification');
+  const replacement = qualifications.find(entry => entry.id === replacementId && (!failedReplacement ||
+    evidenceFailure?.form.get('revision') === String(entry.revision)));
+  const stale = Boolean(failedReplacement && !replacement);
   return <Box title="Profil und Qualifikationen" id="profil">
     <Form action="/verfuegbarkeit"><Hidden name="formContext" value={formContext}/>
       <Field title="Typische Verfügbarkeit oder Hinweis">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={user.availability}/>}</Field>
       <Submit>Verfügbarkeit speichern</Submit></Form>
-    <Qualifications entries={qualifications}/>
-    {user.status !== 'rejected' && <Form action="/qualifikation" multipart>
+    <Qualifications entries={qualifications} editable={user.status !== 'rejected'}/>
+    <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
+    {user.status !== 'rejected' && <QualificationForm formContext={formContext} evidenceFailure={stale ? undefined : evidenceFailure}
+      replacement={replacement}/>}
+  </Box>;
+}
+
+function QualificationForm({ formContext, evidenceFailure, replacement }: {
+  formContext: string; evidenceFailure?: EvidenceFailure; replacement?: Qualification;
+}) {
+  const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
+  const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
+  return <section id={replacement ? 'nachweis-ersetzen' : undefined} tabIndex={replacement ? -1 : undefined}>
+    <Form action={replacement ? '/qualifikation#nachweis-hinweis' : '/qualifikation'} multipart id={replacement ? 'nachweis-formular' : undefined}
+      confirmation={replacement ? 'nachweis-rueckfrage' : undefined}>
       <Hidden name="formContext" value={formContext}/>
-      <h3>Qualifikation einreichen oder erneuern</h3><p className="muted">Wenn du dieselbe Bezeichnung verwendest, ersetzt du den bisherigen Eintrag. Die Dispo prüft den neuen Stand.</p>
-      <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
-        defaultValue={valueOf(evidenceFailure?.form, 'name')}/>}</Field>
+      {replacement ? <><h3>Nachweis ersetzen: {replacement.name}</h3>
+        <p>Der bisherige Nachweis wird ersetzt. Die Dispo prüft den neuen Stand.</p>
+        <Hidden name="qualification" value={replacement.id}/><Hidden name="revision" value={replacement.revision}/></> : <>
+        <h3>Qualifikation einreichen</h3>
+        <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
+          defaultValue={valueOf(evidenceFailure?.form, 'name')}/>}</Field></>}
       <Field title="Gültig bis (optional)" error={dateError}>{control => <input {...control} name="validUntil" type="date"
-        autoFocus={Boolean(dateError)} defaultValue={dateError ? '' : valueOf(evidenceFailure?.form, 'validUntil')}/>}</Field>
-      <Field title="Nachweis als PDF" hint="Optional, bis 2 MB." error={fileError}>{control =>
+        autoFocus={Boolean(dateError)} defaultValue={dateError ? '' : valueOf(evidenceFailure?.form, 'validUntil', replacement?.valid_until)}/>}</Field>
+      <Field title="Nachweis als PDF" hint={replacement?.has_evidence ? 'Neue PDF bis 2 MB erforderlich.' : 'Optional, bis 2 MB.'} error={fileError}>{control =>
         <div className="file-picker">
           <input {...control} name="evidence" type="file" accept="application/pdf" autoFocus={Boolean(fileError)}/>
           <div className="file-picker-control" hidden>
@@ -58,8 +78,20 @@ function Profile({ user, qualifications, formContext, evidenceFailure }: Profile
           </div>
         </div>}</Field>
       {dateError && <p className="muted">Wenn du eine PDF einreichen möchtest, wähle sie vor dem erneuten Absenden aus.</p>}
-      <Submit>Qualifikation einreichen</Submit></Form>}
-  </Box>;
+      {replacement && <div data-confirm-fallback><Field title="Ich bestätige, dass der bisherige Nachweis ersetzt wird.">{control =>
+        <input {...control} type="checkbox" name="confirmReplacement" value="yes" required/>}</Field></div>}
+      {replacement && <p><a href="/#profil">Zurück zum Profil</a></p>}
+      <Submit>{replacement ? 'Nachweis ersetzen' : 'Qualifikation einreichen'}</Submit>
+    </Form>
+    {replacement && <dialog id="nachweis-rueckfrage" aria-labelledby="nachweis-rueckfrage-titel" aria-describedby="nachweis-rueckfrage-folge">
+      <h3 id="nachweis-rueckfrage-titel">Nachweis ersetzen?</h3>
+      <p id="nachweis-rueckfrage-folge">Der bisherige Nachweis „{replacement.name}“ wird ersetzt. Die Dispo prüft den neuen Stand.</p>
+      <div className="dialog-actions">
+        <form method="dialog"><button className="quiet" type="submit" autoFocus>Abbrechen</button></form>
+        <button form="nachweis-formular" type="submit" name="confirmReplacement" value="yes">Nachweis ersetzen bestätigen</button>
+      </div>
+    </dialog>}
+  </section>;
 }
 
 function ShiftList({ shifts, render, timezone, empty }: { shifts: Shift[]; render: (shift: Shift) => ReactNode; timezone: string; empty: string }) {

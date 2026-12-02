@@ -110,10 +110,14 @@ test("Profilformulare schreiben nur in der Sitzung, in der sie geöffnet wurden"
   assert.match(invalid.text, /value="2099-07-14"/);
   assert.match(invalid.text, new RegExp('name="formContext" value="' + context + '"'));
   const correctedDate = evidence("Funk", context, true);
+  correctedDate.set("qualification", "2");
+  correctedDate.set("confirmReplacement", "yes");
+  correctedDate.set("revision", "4");
   correctedDate.set("validUntil", "2032-02-29");
   assert.equal((await visit("/qualifikation", mira, correctedDate)).status, 303);
   const storedDate = await db.query("SELECT valid_until FROM qualifications WHERE person=1 AND name='funk'");
   assert.equal(storedDate.rows[0].valid_until, "2032-02-29");
+  correctedDate.set("revision", "5");
   correctedDate.set("validUntil", "");
   assert.equal((await visit("/qualifikation", mira, correctedDate)).status, 303);
   assert.equal((await visit("/verfuegbarkeit", mira, { formContext: context, availability: "Aktueller Stand" })).status, 303);

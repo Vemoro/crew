@@ -1,4 +1,5 @@
 export class InputError extends Error {}
+export class QualificationEditError extends InputError {}
 export class EvidenceInputError extends InputError {
   constructor(message: string, readonly field: 'evidence' | 'validUntil' = 'evidence') { super(message); }
 }

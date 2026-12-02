@@ -30,7 +30,9 @@ export function Box({ title, id, children }: { title: string; id?: string; child
 }
 
 export function Empty({ children }: { children: ReactNode }) { return <p className="muted">{children}</p>; }
-export function Alert({ message }: { message?: string }) { return message ? <p className="form-error" role="alert">{message}</p> : null; }
+export function Alert({ message, focus = false, id }: { message?: string; focus?: boolean; id?: string }) {
+  return message ? <p id={id} className="form-error" role="alert" tabIndex={focus ? -1 : undefined} data-error-focus={focus || undefined}>{message}</p> : null;
+}
 type FieldControl = { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true };
 
 export function Field({ title, hint, error, children }: {
@@ -47,8 +49,11 @@ export function Field({ title, hint, error, children }: {
 }
 export function Hidden({ name, value }: { name: string; value: string | number }) { return <input type="hidden" name={name} value={value}/>; }
 export function Submit({ children }: { children: ReactNode }) { return <button type="submit">{children}</button>; }
-export function Form({ action, secondary, multipart, children }: { action: string; secondary?: boolean; multipart?: boolean; children: ReactNode }) {
+export function Form({ action, secondary, multipart, id, confirmation, children }: {
+  action: string; secondary?: boolean; multipart?: boolean; id?: string; confirmation?: string; children: ReactNode;
+}) {
   return <form method="post" action={action} className={secondary ? 'secondary' : undefined}
+    id={id} data-confirm-dialog={confirmation}
     encType={multipart ? 'multipart/form-data' : undefined}>{children}</form>;
 }
 
@@ -74,12 +79,13 @@ export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;
 }
 
-export function Qualifications({ entries, admin = false }: { entries: Qualification[]; admin?: boolean }) {
+export function Qualifications({ entries, admin = false, editable = false }: { entries: Qualification[]; admin?: boolean; editable?: boolean }) {
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
   return <ul className="items">{entries.map(q => <li key={q.id}><strong>{q.name}</strong>
     <span className="muted">{q.verified ? 'Geprüft' : 'Prüfung offen'}{q.valid_until ? ' · Gültig bis ' + q.valid_until : ''}</span>
-    {q.has_evidence && <a href={`/nachweis/${q.id}`}>PDF herunterladen</a>}
-    {admin && <QualificationReview qualification={q}/>}</li>)}</ul>;
+    {q.has_evidence && <>{' '}<a href={`/nachweis/${q.id}`}>PDF herunterladen</a></>}
+    {admin && <QualificationReview qualification={q}/>}
+    {editable && <>{' '}<a href={`/?nachweis=${q.id}#nachweis-ersetzen`} aria-label={`Nachweis ersetzen: ${q.name}`}>Nachweis ersetzen</a></>}</li>)}</ul>;
 }
 
 function QualificationReview({ qualification }: { qualification: Qualification }) {
