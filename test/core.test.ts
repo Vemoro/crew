@@ -258,7 +258,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1, formContext: placementContext }, 422);
   await admin("/dispo/nachweis", { qualification: 2, revision: 1, formContext: qualificationContext }, 422);
   await admin("/dispo/nachweis", { qualification: 2, revision: 3, formContext: qualificationContext }, 303);
-  await mira("/absagen", { shift: 1, status: "interested", revision: 1 }, 303);
+  await mira("/absagen", { shift: 1, status: "interested", revision: 1, formContext }, 303);
   assert.doesNotMatch(await mira("/schichten/1"), /Meine Antworten|Bei der fiktiven Annahme warten/);
   await interest(mira, 1, 303, ["Tor 6", "13:30"], 1);
   assert.match(await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1, formContext: placementContext }, 422), /Bewerbung hat sich geändert/);
@@ -278,11 +278,11 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
 
   await interest(mira, 3, 303);
   assert.match(await admin("/dispo/einteilen", { shift: 3, person: 2, revision: 1, formContext: placementContext }, 422), /zeitgleich/);
-  assert.match(await mira("/absagen", { shift: 1, status: "interested", revision: 2 }, 422), /Rückmeldung hat sich geändert/);
-  assert.match(await mira("/absagen", { shift: 1, status: "assigned", revision: 1 }, 422), /Rückmeldung hat sich geändert/);
+  assert.match(await mira("/absagen", { shift: 1, status: "interested", revision: 2, formContext }, 422), /Rückmeldung hat sich geändert/);
+  assert.match(await mira("/absagen", { shift: 1, status: "assigned", revision: 1, formContext }, 422), /Rückmeldung hat sich geändert/);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>125,00\s€/);
-  await mira("/absagen", { shift: 1, status: "assigned", revision: 2 }, 303);
-  await mira("/absagen", { shift: 1, status: "assigned", revision: 2 }, 303);
+  await mira("/absagen", { shift: 1, status: "assigned", revision: 2, formContext }, 303);
+  await mira("/absagen", { shift: 1, status: "assigned", revision: 2, formContext }, 303);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>45,00\s€/);
   assert.match(await admin("/dispo"), /0 von 1 Plätzen besetzt/);
   await interest(leni, 3, 303);
