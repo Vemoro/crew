@@ -30,7 +30,8 @@ function SidebarPanel({ user, registrationOpen, compact }: { user?: Person; regi
     <div className="sidebar-footer" role="group" aria-label="Konto und Hilfe">
       {user && <><div className="sidebar-account"><strong>{user.name}</strong>
         <small>{user.role === 'admin' ? 'Disposition' : 'Personal'}</small></div>
-        {user.role === 'staff' && <a href="/#profil">Profil</a>}</>}
+        {user.role === 'staff' && <a href="/#profil">Profil</a>}
+        <a href="/konto/passwort">Passwort ändern</a></>}
       <a href="https://github.com/Vemoro/crew/blob/main/docs/installation.md#crew-als-app-installieren">Dokumentation</a>
       <a href="https://github.com/Vemoro/crew">Crew-Projekt auf GitHub</a>
       {user && <form method="post" action="/abmelden" className="sign-out"><button type="submit">Abmelden</button></form>}

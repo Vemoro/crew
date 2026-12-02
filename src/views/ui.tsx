@@ -33,10 +33,11 @@ export function Empty({ children }: { children: ReactNode }) { return <p classNa
 export function Alert({ message }: { message?: string }) { return message ? <p className="form-error" role="alert">{message}</p> : null; }
 type FieldControl = { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true };
 
-export function Field({ title, hint, error, children }: {
-  title: string; hint?: string; error?: string; children: (control: FieldControl) => ReactNode;
+export function Field({ title, hint, error, inputId, children }: {
+  title: string; hint?: string; error?: string; inputId?: string; children: (control: FieldControl) => ReactNode;
 }) {
-  const id = useId();
+  const generatedId = useId();
+  const id = inputId ?? generatedId;
   const description = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
   return <div className="field">
     <label id={`${id}-label`} htmlFor={id}>{title}</label>

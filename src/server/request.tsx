@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { passwordView } from '../views/account';
 import { adminHome, type Failure } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
 import { page } from '../views/ui';
@@ -38,25 +39,30 @@ async function adminFailure(pool: Pool, path: string, form: FormData, message: s
   }
 }
 
-export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
-  const { origin, trustedProxy, registrationOpen } = config;
-  const accounts = createAccountActions(pool, createAuth(authPool, origin), trustedProxy);
+function createResponder(origin: string) {
   const baseHeaders = {
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store',
     'Content-Security-Policy': "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     ...(origin.startsWith('https:') ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
   };
-  function respond(body: BodyInit | null, status: number, headers: Record<string, string> = {}, cookies: string[] = []) {
+  return (body: BodyInit | null, status: number, headers: Record<string, string> = {}, cookies: string[] = []) => {
     const responseHeaders = new Headers({ ...baseHeaders, 'Content-Type': 'text/html; charset=utf-8', ...headers });
     for (const cookie of cookies) responseHeaders.append('Set-Cookie', cookie);
     return new Response(body, { status, headers: responseHeaders });
-  }
+  };
+}
+
+export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  const { origin, trustedProxy, registrationOpen } = config;
+  const accounts = createAccountActions(pool, createAuth(authPool, origin), trustedProxy);
+  const respond = createResponder(origin);
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
   const notice = (message: string, user?: Person, toProfile = false) => page({ user, registrationOpen, title: 'Hinweis', children:
     <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={toProfile ? '/#profil' : user?.role === 'admin' ? '/dispo' : '/'}>{toProfile ? 'Zum aktuellen Profil' : 'Zur Übersicht'}</a></div> });
 
   async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '') {
     const { message } = error;
+    if (path === '/konto/passwort' && user) return passwordView(user, context, error);
     if (error instanceof EvidenceInputError && form && user?.role === 'staff') {
       return staffHome(pool, user, timezone, { formContext: context, evidenceFailure: { message, form } });
     }
@@ -73,6 +79,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   }
 
   async function get(path: string, user: Person | undefined, context: string) {
+    if (path === '/konto/passwort') return user ? respond(passwordView(user, context), 200) : redirect('/anmelden');
     const evidence = recordId(/^\/nachweis\/(\d+)$/.exec(path)?.[1]);
     if (evidence && user) {
       const file = await first<{ evidence: Buffer; person: number }>(pool, 'SELECT person,evidence FROM qualifications WHERE id=$1', [evidence]);
@@ -120,6 +127,10 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       }
       requireInput(session, 'Bitte melde dich an.');
       if (path === '/abmelden') return redirect('/', await accounts.signOut(request, session));
+      if (path === '/konto/passwort') {
+        await accounts.changePassword(request, session, form, peer);
+        return redirect('/anmelden');
+      }
       const submitted = form;
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, session);

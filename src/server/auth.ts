@@ -77,15 +77,19 @@ export async function revokeSessions(db: Query, authId?: string) {
   else await db.query('DELETE FROM auth_sessions');
 }
 
+export async function replacePassword(db: Query, authId: string, value: string) {
+  await db.query(`UPDATE auth_accounts SET password=$1,"updatedAt"=now()
+    WHERE "userId"=$2 AND "providerId"='credential'`, [await password.hash(value), authId]);
+  await revokeSessions(db, authId);
+}
+
 export async function resetPassword(db: Query, email: string, value: string) {
   verifyPasswordLength(value);
   const person = await first<{ auth_id: string; password: string }>(db, `SELECT p.auth_id,a.password
     FROM people p JOIN auth_accounts a ON a."userId"=p.auth_id AND a."providerId"='credential' WHERE p.email=$1`, [email]);
   requireInput(person, 'Für diese Adresse existiert kein Konto.');
   requireInput(!await verifyCredential(value, person.password), 'Das neue Passwort muss sich vom bisherigen unterscheiden.');
-  await db.query(`UPDATE auth_accounts SET password=$1,"updatedAt"=now()
-    WHERE "userId"=$2 AND "providerId"='credential'`, [await password.hash(value), person.auth_id]);
-  await revokeSessions(db, person.auth_id);
+  await replacePassword(db, person.auth_id, value);
 }
 
 export async function updatePoolAccess(db: Query, id: number, revision: number, suspended: number) {

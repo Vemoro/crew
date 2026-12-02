@@ -1,5 +1,8 @@
 export class InputError extends Error {}
 export class EvidenceInputError extends InputError {}
+export class PasswordChangeInputError extends InputError {
+  constructor(readonly field: 'current' | 'next' | 'confirmation', message: string) { super(message); }
+}
 
 export function requireInput(condition: unknown, message: string): asserts condition {
   if (!condition) throw new InputError(message);

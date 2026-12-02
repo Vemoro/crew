@@ -1,10 +1,10 @@
 import { password as bunPassword } from 'bun';
 import { APIError } from 'better-auth/api';
 import type { Pool } from 'pg';
-import { createPerson, verifyCredential, type CrewAuth, type Person } from './auth';
+import { createPerson, replacePassword, verifyCredential, type CrewAuth, type Person } from './auth';
 import { first, writeTransaction, type Query } from './db';
-import { field } from './forms';
-import { InputError, normalizeEmail, requireInput, verifyPasswordLength } from './inputs';
+import { field, formSessionContext, requireFormSession } from './forms';
+import { InputError, PasswordChangeInputError, normalizeEmail, requireInput, verifyPasswordLength } from './inputs';
 import { clientAddress } from './web-config';
 
 function createLimit() {
@@ -103,5 +103,36 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
     });
   }
 
-  return { currentSession, submit, signOut };
+  async function changePassword(request: Request, session: string, form: FormData, peer?: string) {
+    const clear = await writeTransaction(pool, async db => {
+      const current = await sessionOwner(db, session);
+      requireInput(current, 'Bitte melde dich an.');
+      requireFormSession(form, formSessionContext(session), 'Das Formular gehört zu einer früheren Sitzung. Gib das Passwort im aktuellen Formular ein.');
+      const previous = form.get('current');
+      const next = form.get('next');
+      if (typeof previous !== 'string' || !previous || previous.length > 128) {
+        throw new PasswordChangeInputError('current', 'Gib das bisherige Passwort ein.');
+      }
+      if (typeof next !== 'string') throw new PasswordChangeInputError('next', 'Gib ein neues Passwort ein.');
+      try {
+        verifyPasswordLength(next);
+      } catch (error) {
+        if (error instanceof InputError) throw new PasswordChangeInputError('next', error.message);
+        throw error;
+      }
+      if (next !== form.get('confirmation')) throw new PasswordChangeInputError('confirmation', 'Die neuen Passwörter stimmen nicht überein.');
+      const resetLimit = limit(clientAddress(request.headers, peer, trustedProxy), `password-change:${current.auth_id}`);
+      const credential = await first<{ password: string }>(db, `SELECT password FROM auth_accounts
+        WHERE "userId"=$1 AND "providerId"='credential'`, [current.auth_id]);
+      if (!credential?.password || !await verifyCredential(previous, credential.password)) {
+        throw new PasswordChangeInputError('current', 'Das bisherige Passwort stimmt nicht.');
+      }
+      if (next === previous) throw new PasswordChangeInputError('next', 'Das neue Passwort muss sich vom bisherigen unterscheiden.');
+      await replacePassword(db, current.auth_id, next);
+      return resetLimit;
+    });
+    clear();
+  }
+
+  return { currentSession, submit, signOut, changePassword };
 }
