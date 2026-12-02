@@ -8,6 +8,7 @@ import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { readForm } from './forms';
 import { EvidenceInputError, InputError, requireInput } from './inputs';
+import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
 
 function recordId(value: unknown) {
@@ -15,13 +16,15 @@ function recordId(value: unknown) {
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
 }
 
-async function adminFailure(pool: Pool, path: string, form: FormData, message: string): Promise<Failure | undefined> {
+async function adminFailure(pool: Pool, path: string, form: FormData, error: InputError): Promise<Failure | undefined> {
+  const { message } = error;
   const event = recordId(form.get('event'));
   const shift = recordId(form.get('shift'));
   const person = recordId(form.get('person'));
   if (path === '/dispo/einsatz') return { type: 'event', message, form };
   if (event && ['/dispo/schicht', '/dispo/einsatz-korrigieren'].includes(path) && await first(pool, 'SELECT 1 FROM events WHERE id=$1', [event])) {
-    return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message, form };
+    return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message, form,
+      timeErrors: error instanceof ShiftTimeInputError ? error.fields : undefined };
   }
   if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen','/dispo/sichtbarkeit'].includes(path)
     && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) return { shift, message };
@@ -60,7 +63,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     if (!user && ['/anmelden', '/registrieren'].includes(path)) return authView(path, registrationOpen, { message, form });
     if (user?.role === 'admin' && form) {
-      const details = await adminFailure(pool, path, form, message);
+      const details = await adminFailure(pool, path, form, error);
       if (details) return adminHome(pool, user, timezone, details);
     }
     const shift = recordId(form?.get('shift'));

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { Person } from '../server/auth';
 import type { Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
+import { repeatedTimeOffset } from '../server/shift-time';
 import { Sidebar } from './navigation';
 
 const labels = {
@@ -18,8 +19,12 @@ const tones: Partial<Record<keyof typeof labels, string>> = {
 
 export type StatusName = keyof typeof labels;
 export const money = (cents: number) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
-export const date = (value: string, timezone: string) => new Intl.DateTimeFormat('de-DE',
-  { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(new Date(value));
+export function date(value: string, timezone: string) {
+  const label = new Intl.DateTimeFormat('de-DE',
+    { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(new Date(value));
+  const offset = repeatedTimeOffset(value, timezone);
+  return offset ? `${label} (UTC${offset})` : label;
+}
 
 export function Status({ state }: { state: StatusName }) {
   return <span className={`status ${tones[state] ?? 'neutral'}`}><span aria-hidden="true"/>{labels[state]}</span>;

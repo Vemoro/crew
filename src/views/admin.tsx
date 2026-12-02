@@ -1,11 +1,16 @@
 import type { Person } from '../server/auth';
 import { rows, type Query } from '../server/db';
 import { missingQualifications, shiftQuery, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
+import type { ShiftTimeErrors } from '../server/shift-time';
+import { ShiftTimeField } from './shift-time';
 import { loadQualifications, loadRequests } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
-export interface Failure { message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request'; event?: number; shift?: number; person?: number }
+export interface Failure {
+  message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request';
+  event?: number; shift?: number; person?: number; timeErrors?: ShiftTimeErrors;
+}
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'>;
 type NamedReply = Reply & { name: string; access_suspended: number };
 
@@ -42,8 +47,12 @@ function ShiftForm({ event, timezone, failure }: { event: CrewEvent; timezone: s
   return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary><Alert message={failure?.message}/>
     <Form action="/dispo/schicht"><Hidden name="event" value={event.id}/>
       <Field title="Schichtname">{control => <input {...control} name="title" required maxLength={120} defaultValue={valueOf(form,'title')}/>}</Field>
-      <div className="form-grid"><Field title="Beginn">{control => <input {...control} name="starts" type="datetime-local" required defaultValue={valueOf(form,'starts')}/>}</Field>
-        <Field title="Ende">{control => <input {...control} name="ends" type="datetime-local" required defaultValue={valueOf(form,'ends')}/>}</Field></div>
+      <div className="form-grid">
+        <ShiftTimeField name="starts" label="Beginn" choiceLabel="Vorkommen für den Beginn" timezone={timezone}
+          form={form} error={failure?.timeErrors?.starts} focus={Boolean(failure?.timeErrors?.starts)}/>
+        <ShiftTimeField name="ends" label="Ende" choiceLabel="Vorkommen für das Ende" timezone={timezone}
+          form={form} error={failure?.timeErrors?.ends} focus={Boolean(!failure?.timeErrors?.starts && failure?.timeErrors?.ends)}/>
+      </div>
       <p className="muted">Zeitzone: {timezone}</p><div className="form-grid">
         <Field title="Plätze">{control => <input {...control} name="slots" type="number" min={1} max={999} required defaultValue={valueOf(form,'slots','1')}/>}</Field>
         <Field title="Vergütung pro Person in Euro">{control => <input {...control} name="pay" inputMode="decimal" maxLength={10} required defaultValue={valueOf(form,'pay')}/>}</Field></div>

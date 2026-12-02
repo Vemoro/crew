@@ -1,9 +1,10 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
-import { expiration, field, id, lines, localTime } from './forms';
+import { expiration, field, id, lines } from './forms';
 import { EvidenceInputError, qualificationName, requireInput } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { requestQualification, reviewQualification, submitQualification } from './qualifications';
+import { shiftTimes } from './shift-time';
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
   if (path === '/verfuegbarkeit') {
@@ -38,11 +39,10 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
   return '/#bewerbungen';
 }
 
-async function addShift(db: Query, form: FormData) {
+async function addShift(db: Query, form: FormData, timezone: string) {
   const event = id(form, 'event');
   requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1', [event]), 'Einsatz nicht gefunden.');
-  const starts = localTime(field(form, 'starts', 16));
-  const ends = localTime(field(form, 'ends', 16));
+  const { starts, ends } = shiftTimes(form, timezone);
   requireInput(starts < ends && starts > new Date().toISOString(), 'Die Schicht muss in der Zukunft starten und danach enden.');
   const slots = id(form, 'slots');
   const pay = field(form, 'pay', 10).replace(',', '.');
@@ -119,7 +119,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
         [field(form, 'title', 120), field(form, 'location', 180), field(form, 'reference', 250, false), field(form, 'instructions', 2000, false)]);
       return `/dispo#event-${created?.id}`;
     }
-    case '/dispo/schicht': return addShift(db, form);
+    case '/dispo/schicht': return addShift(db, form, timezone);
     case '/dispo/sichtbarkeit':
     case '/dispo/einladen':
     case '/dispo/einteilen': {
