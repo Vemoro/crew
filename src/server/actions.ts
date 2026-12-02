@@ -101,8 +101,11 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     case '/dispo/freigabe': {
       const status = field(form, 'status', 10);
       requireInput(['active', 'rejected', 'pending'].includes(status), 'Ungültiger Bewerbungsstatus.');
-      await db.query(`UPDATE people SET status=$1,review_note=$2 WHERE id=$3 AND role='staff' AND status<>'active'`,
-        [status, field(form, 'note', 1000, false), id(form, 'person')]);
+      const person = id(form, 'person');
+      const updated = await db.query(`UPDATE people SET status=$1,review_note=$2,application_revision=application_revision+1
+        WHERE id=$3 AND role='staff' AND status<>'active' AND application_revision=$4`,
+        [status, field(form, 'note', 1000, false), person, id(form, 'revision')]);
+      requireInput(updated.rowCount === 1, 'Die Bewerbung ist nicht mehr auf dem Stand des Formulars. Bitte prüfe die aktuellen Angaben.');
       return '/dispo#personal';
     }
     case '/dispo/nachweis':

@@ -45,9 +45,24 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(await mira("/"), /Mira &lt;Nord&gt;/);
   assert.doesNotMatch(await mira("/"), /Leni Süd/);
   await mira("/dispo", undefined, 303);
-  await mira("/dispo/freigabe", { person: 2, status: "active" }, 404);
-  await admin("/dispo/freigabe", { person: 2, status: "active" }, 303);
-  await admin("/dispo/freigabe", { person: 3, status: "active" }, 303);
+  const firstReview = { person: 2, status: "pending", revision: 1, note: "Erste Rückmeldung" };
+  const staleReview = { ...firstReview, note: "Zweite Rückmeldung" };
+  await mira("/dispo/freigabe", { ...firstReview, person: 3 }, 404);
+  await admin("/dispo/freigabe", firstReview, 303);
+  const conflict = await admin("/dispo/freigabe", staleReview, 422);
+  assert.match(conflict, /href="#person-2">Zum Personalprofil mit der Fehlermeldung/);
+  assert.match(conflict, /id="person-2"[^>]*><details open=""/);
+  assert.match(conflict, /Erste Rückmeldung/);
+  assert.doesNotMatch(conflict, /Zweite Rückmeldung/);
+  assert.match(await mira("/"), /Erste Rückmeldung/);
+  assert.doesNotMatch(await leni("/"), /Erste Rückmeldung/);
+  const approval = { ...firstReview, status: "active", revision: 2 };
+  await admin("/dispo/freigabe", approval, 303);
+  assert.match(await admin("/dispo/freigabe", approval, 422), /Erste Rückmeldung/);
+  assert.match(await admin("/dispo/freigabe", staleReview, 422), /Erste Rückmeldung/);
+  assert.deepEqual((await db.query("SELECT status,review_note FROM people WHERE id=2")).rows,
+    [{ status: "active", review_note: "Erste Rückmeldung" }]);
+  await admin("/dispo/freigabe", { person: 3, status: "active", revision: 1 }, 303);
   assert.match(await admin("/dispo/einsatz", { title: "Stadtfest West", location: "Musterhalle", reference: "Desk DEMO-1",
     instructions: "Treffpunkt Tor 4" }, 422, "https://not-crew.example.test"), /Ursprung/);
   await admin("/dispo/einsatz", { title: "Stadtfest West", location: "Musterhalle", reference: "Desk DEMO-1",
