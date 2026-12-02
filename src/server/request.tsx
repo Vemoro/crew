@@ -7,7 +7,7 @@ import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { EventFieldError, readForm } from './forms';
-import { EvidenceInputError, InputError, requireInput } from './inputs';
+import { EvidenceInputError, InputError, requireInput, ShiftAttemptError } from './inputs';
 import { schemaReady } from './schema';
 import { webConfig } from './web-config';
 
@@ -29,7 +29,7 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
   const person = recordId(form.get('person'));
   if (path === '/dispo/einsatz') return { type: 'event', message, form, eventField: error instanceof EventFieldError ? error.field : undefined };
   if (event && ['/dispo/schicht', '/dispo/einsatz-korrigieren'].includes(path) && await first(pool, 'SELECT 1 FROM events WHERE id=$1', [event])) {
-    return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message, form };
+    return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message, form: error instanceof ShiftAttemptError ? undefined : form };
   }
   if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen','/dispo/sichtbarkeit'].includes(path)
     && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) return { shift, message };
@@ -46,7 +46,8 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
 
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   const { origin, trustedProxy, registrationOpen } = config;
-  const accounts = createAccountActions(pool, createAuth(authPool, origin), trustedProxy);
+  const secret = process.env.CREW_AUTH_SECRET ?? '';
+  const accounts = createAccountActions(pool, createAuth(authPool, origin, secret), trustedProxy);
   const baseHeaders = {
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store',
     'Content-Security-Policy': "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
@@ -69,7 +70,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (!user && ['/anmelden', '/registrieren'].includes(path)) return authView(path, registrationOpen, { message, form });
     if (user?.role === 'admin' && form) {
       const details = await adminFailure(pool, path, form, error);
-      if (details) return adminHome(pool, user, timezone, details);
+      if (details) return adminHome(pool, user, timezone, secret, details);
     }
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
@@ -92,7 +93,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (body) return respond(body, 200);
     }
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
-    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone), 200) : redirect('/dispo');
+    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, secret), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
     return respond(user ? await staffHome(pool, user, timezone) : authView(path, registrationOpen), 200);
   }
@@ -131,7 +132,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         const current = await sessionOwner(db, session);
         requireInput(current, 'Bitte melde dich an.');
         return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone)
-          : submitPlanning(db, path, submitted, timezone, current.auth_id);
+          : submitPlanning(db, path, submitted, timezone, current.auth_id, secret);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user), 404);
     } catch (error) {

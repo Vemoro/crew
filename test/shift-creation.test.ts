@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createCrewHandler } from '../src/server/request';
+import { migrate } from '../src/server/schema';
+import { webConfig } from '../src/server/web-config';
+import { createTestDatabase, encodeForm, seedPerson, type FormFields } from './runtime';
+
+test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const origin = 'http://127.0.0.1:8080';
+  const secret = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = 'synthetic-crew-shift-attempt-secret';
+  const handle = createCrewHandler(pool, pool, webConfig({ CREW_ORIGIN: origin }));
+  if (secret === undefined) delete process.env.CREW_AUTH_SECRET;
+  else process.env.CREW_AUTH_SECRET = secret;
+  const password = 'synthetic-crew-shift-test-password';
+  await seedPerson(pool, 'dispo-a@example.test', 'Dispo A', password, 'admin');
+  await seedPerson(pool, 'dispo-b@example.test', 'Dispo B', password, 'admin');
+  await seedPerson(pool, 'staff@example.test', 'Personal Muster', password);
+  await pool.query(`INSERT INTO events (title,location) VALUES ('Einsatz A','Ort A'),('Einsatz B','Ort B')`);
+  const visit = (path: string, cookie: string, data?: FormFields, source = origin) => handle(new Request(origin + path, {
+    method: data ? 'POST' : 'GET', headers: { Origin: source, ...(cookie ? { Cookie: cookie } : {}) },
+    body: data && encodeForm(data),
+  }));
+  async function login(email: string) {
+    const response = await visit('/anmelden', '', { email, password });
+    assert.equal(response.status, 303);
+    return response.headers.getSetCookie()[0].split(';')[0];
+  }
+  const admin = await login('dispo-a@example.test');
+  const peer = await login('dispo-b@example.test');
+  const staff = await login('staff@example.test');
+  const formAttempt = (body: string) => {
+    const attempt = /name="event" value="1"\/><input[^>]*name="shiftAttempt" value="([^"]+)"/.exec(body)?.[1];
+    assert.ok(attempt);
+    return attempt;
+  };
+  const getAttempt = async () => formAttempt(await (await visit('/dispo', admin)).text());
+  const post = (fields: FormFields, cookie = admin, source = origin) => visit('/dispo/schicht', cookie, fields, source);
+  const shifts = async () => (await pool.query('SELECT id,event,title,draft_request FROM shifts ORDER BY id')).rows;
+  const revisions = async () => (await pool.query('SELECT revision FROM events ORDER BY id')).rows.map(row => row.revision);
+  const draft = { event: 1, title: 'Muster Schicht', slots: 1, pay: '14,00',
+    starts: '2099-05-09T12:00', ends: '2099-05-09T13:00' };
+  const fields = { ...draft, shiftAttempt: await getAttempt() };
+  const old = await post(draft);
+  assert.equal(old.status, 422);
+  assert.match(await old.text(), /Schichtformular ist nicht mehr aktuell/);
+  assert.equal((await post(fields, peer)).status, 422);
+  assert.equal((await post({ ...fields, event: 2 })).status, 422);
+  assert.equal((await post(fields, staff)).status, 404);
+  assert.equal((await post(fields, admin, 'https://other.example.test')).status, 422);
+  const invalid = await post({ ...fields, pay: 'ungültig' });
+  assert.equal(invalid.status, 422);
+  assert.equal(formAttempt(await invalid.text()), fields.shiftAttempt);
+  assert.deepEqual(await revisions(), [1, 1]);
+  assert.deepEqual(await shifts(), []);
+
+  const [first, second] = await Promise.all([post(fields), post(fields)]);
+  assert.deepEqual([first.status, second.status], [303, 303]);
+  const location = first.headers.get('location');
+  assert.equal(second.headers.get('location'), location);
+  assert.match(location ?? '', /^\/dispo#shift-\d+$/);
+  const confirmed = await shifts();
+  assert.equal(confirmed.length, 1);
+  const signedInAgain = await login('dispo-a@example.test');
+  assert.equal((await post({ ...fields, title: 'Andere Eingabe', starts: '' }, signedInAgain)).headers.get('location'), location);
+  assert.equal((await post(fields, peer)).status, 422);
+  assert.equal((await post({ ...fields, event: 2 })).status, 422);
+  assert.deepEqual(await shifts(), confirmed);
+  assert.deepEqual(await revisions(), [2, 1]);
+
+  const next = { ...fields, shiftAttempt: await getAttempt() };
+  await pool.query(`CREATE FUNCTION refuse_event_revision() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.id=1 THEN RAISE EXCEPTION 'Synthetische Unterbrechung'; END IF; RETURN NEW; END $$;
+    CREATE TRIGGER refuse_event_revision AFTER UPDATE ON events FOR EACH ROW EXECUTE FUNCTION refuse_event_revision();`);
+  assert.equal((await post(next)).status, 500);
+  assert.deepEqual(await shifts(), confirmed);
+  assert.deepEqual(await revisions(), [2, 1]);
+  await pool.query('DROP TRIGGER refuse_event_revision ON events; DROP FUNCTION refuse_event_revision();');
+  const retried = await post(next);
+  assert.equal(retried.status, 303);
+  assert.notEqual(retried.headers.get('location'), location);
+  assert.equal((await shifts()).length, 2);
+  assert.deepEqual(await revisions(), [3, 1]);
+});
+
+test('Migration 3 erhält vorhandene Schichten aus Schema 2 und ist wiederholbar', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  await pool.query(`ALTER TABLE shifts DROP COLUMN draft_request;
+    DELETE FROM crew_schema WHERE version=3;
+    INSERT INTO events (title,location,revision) VALUES ('Synthetischer Einsatz','Musterhalle',7);
+    INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility)
+      VALUES (1,'Alter Entwurf','2099-05-09T10:00:00.000Z','2099-05-09T12:00:00.000Z',2,1800,'[]','[]','draft');`);
+  const previous = (await pool.query('SELECT * FROM shifts')).rows;
+  await migrate(pool);
+  await migrate(pool);
+  assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows, previous.map(row => ({ ...row, draft_request: null })));
+  assert.equal((await pool.query('SELECT revision FROM events')).rows[0].revision, 7);
+});

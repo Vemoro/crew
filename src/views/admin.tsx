@@ -1,3 +1,4 @@
+import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
 import { rows, type Query } from '../server/db';
 import { eventCreationRequest, type EventField } from '../server/forms';
@@ -38,10 +39,11 @@ async function staffReview(db: Query, person: Staff, failure?: Failure) {
   </details></li>;
 }
 
-function ShiftForm({ event, timezone, failure }: { event: CrewEvent; timezone: string; failure?: Failure }) {
+function ShiftForm({ event, timezone, attempt, failure }: { event: CrewEvent; timezone: string; attempt: string; failure?: Failure }) {
   const form = failure?.form;
   return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary><Alert message={failure?.message}/>
     <Form action="/dispo/schicht"><Hidden name="event" value={event.id}/>
+      <Hidden name="shiftAttempt" value={valueOf(form, 'shiftAttempt', attempt)}/>
       <Field title="Schichtname">{control => <input {...control} name="title" required maxLength={120} defaultValue={valueOf(form,'title')}/>}</Field>
       <div className="form-grid"><Field title="Beginn">{control => <input {...control} name="starts" type="datetime-local" required defaultValue={valueOf(form,'starts')}/>}</Field>
         <Field title="Ende">{control => <input {...control} name="ends" type="datetime-local" required defaultValue={valueOf(form,'ends')}/>}</Field></div>
@@ -146,7 +148,7 @@ function NewEvent({ open, failure }: { open: boolean; failure?: Failure }) {
       <Submit>Einsatz anlegen</Submit></Form></details>;
 }
 
-export async function adminHome(db: Query, user: Person, timezone: string, failure?: Failure) {
+export async function adminHome(db: Query, user: Person, timezone: string, shiftSecret: string, failure?: Failure) {
   const [staff,events,shifts] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
     rows<CrewEvent>(db,'SELECT * FROM events ORDER BY id DESC'), rows<Shift>(db,shiftQuery+' ORDER BY s.starts'),
@@ -159,7 +161,8 @@ export async function adminHome(db: Query, user: Person, timezone: string, failu
     return <article id={`event-${event.id}`} key={event.id}><h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
-      <ShiftForm event={event} timezone={timezone} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{eventShifts}</article>;
+      <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id)}
+        failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{eventShifts}</article>;
   }));
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
   return page({ user, title: 'Disposition', children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>

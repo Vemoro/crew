@@ -88,7 +88,8 @@ const eventCreationSchema = `
 ALTER TABLE events ADD COLUMN creation_request uuid UNIQUE, ADD COLUMN creator_auth_id uuid,
   ADD CONSTRAINT event_creation_owner CHECK ((creation_request IS NULL) = (creator_auth_id IS NULL));
 `;
-const migrations = [schema, eventCreationSchema];
+const shiftCreationSchema = 'ALTER TABLE shifts ADD COLUMN draft_request uuid UNIQUE';
+const migrations = [schema, eventCreationSchema, shiftCreationSchema];
 
 export async function schemaReady(db: Query) {
   const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
