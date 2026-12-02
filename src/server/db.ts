@@ -1,4 +1,4 @@
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 
 export type Query = Pick<Pool, 'query'>;
 
@@ -21,7 +21,7 @@ export function createPool(connectionString = process.env.DATABASE_URL) {
   return pool;
 }
 
-export async function writeTransaction<T>(pool: Pool, action: (db: Query) => Promise<T>) {
+export async function writeTransaction<T>(pool: Pool, action: (db: PoolClient) => Promise<T>) {
   const connection = await pool.connect();
   try {
     await connection.query('BEGIN');
