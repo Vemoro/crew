@@ -46,6 +46,7 @@ export async function createTestDatabase({ initialize = true } = {}) {
 function testServerEnvironment(url: string, origin: string, registration: string, trustedProxy: string, port: string) {
   return {
     ...process.env, HOST: '127.0.0.1', PORT: port, TZ: 'Europe/Berlin', DATABASE_URL: url,
+    NITRO_HOST: '127.0.0.1', NITRO_PORT: port, NITRO_SSL_CERT: '', NITRO_SSL_KEY: '', NITRO_UNIX_SOCKET: '',
     CREW_ORIGIN: origin, CREW_AUTH_SECRET: 'synthetic-isolated-crew-test-signing-secret', CREW_REGISTRATION: registration,
     CREW_TRUSTED_PROXY: trustedProxy,
   };
@@ -91,9 +92,12 @@ export async function startDynamicTestServer(url: string, origin: string, regist
 }
 
 async function waitForTestServer(app: ReturnType<typeof Bun.spawn>, listenPort: string) {
-  for (let tries = 0; tries < 100; tries++) {
-    if (app.exitCode !== null) break;
-    try { if ((await fetch(`http://127.0.0.1:${listenPort}/ready`)).ok && app.exitCode === null) return app; } catch { /* Der Server startet. */ }
+  const deadline = AbortSignal.timeout(5000);
+  while (app.exitCode === null && !deadline.aborted) {
+    try {
+      const ready = await fetch(`http://127.0.0.1:${listenPort}/ready`, { signal: deadline });
+      if (ready.ok && app.exitCode === null) return app;
+    } catch { /* Der Server startet oder die Bereitschaftsfrist ist abgelaufen. */ }
     await Bun.sleep(50);
   }
   await stopTestServer(app);
