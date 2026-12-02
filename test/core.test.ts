@@ -143,6 +143,13 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await addShift("Einlass", "25", 7, "15:00", "17:00");
   assert.doesNotMatch(await mira("/"), /Aufbau/);
   const draftBefore = (await db.query("SELECT visibility,placement_revision FROM shifts WHERE id=1")).rows;
+  const questionsBefore = (await db.query("SELECT questions FROM shifts ORDER BY id")).rows;
+  const draftPage = await admin("/dispo");
+  assert.match(draftPage, /<summary>Pflichtfragen<\/summary><ol><li>An welchem Eingang wartest du\?<\/li><li>Wann bist du vor Ort\?<\/li><\/ol>/);
+  assert.equal(draftPage.match(/<summary>Pflichtfragen<\/summary>/g)?.length, 1);
+  assert.deepEqual((await db.query("SELECT visibility,placement_revision FROM shifts WHERE id=1")).rows, draftBefore);
+  assert.deepEqual((await db.query("SELECT questions FROM shifts ORDER BY id")).rows, questionsBefore);
+  assert.equal((await db.query("SELECT * FROM responses")).rowCount, 0);
   const missingAudience = await admin("/dispo/sichtbarkeit", { shift: 1, audience: "" }, 422);
   assert.match(missingAudience, /aria-invalid="true"[^>]*name="audience"/);
   assert.match(missingAudience, /Wähle aus, wer die Schicht sehen soll/);
