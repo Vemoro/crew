@@ -12,6 +12,12 @@ export function requireFormSession(form: FormData, context: string,
   if (!context || form.get('formContext') !== context) throw new FormSessionError(message);
 }
 
+export function replyFormRevision(form: FormData) {
+  const value = form.get('replyRevision');
+  if (typeof value !== 'string' || !/^\d{1,10}$/.test(value) || Number(value) > 2147483647) return undefined;
+  return Number(value);
+}
+
 export function field(form: FormData, key: string, max: number, required = true) {
   const value = form.get(key) ?? "";
   if (typeof value !== "string") throw new FormFieldError("Ungültige Eingabe.", key);

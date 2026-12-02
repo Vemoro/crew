@@ -1,5 +1,5 @@
 import { first, rows, type Query } from './db';
-import { requireInput } from './inputs';
+import { InterestAnswerCountError, InterestAnswerError, requireInput } from './inputs';
 import type { ProfileStatus } from './auth';
 
 export type Timing = 'apply' | 'assign';
@@ -77,19 +77,28 @@ export async function canSee(db: Query, shift: Shift, person: number) {
     'SELECT 1 FROM invitations WHERE shift=$1 AND person=$2', [shift.id, person])));
 }
 
-export async function respond(db: Query, shiftId: number, person: number, answers: string[], timezone: string) {
+export const changedInterest = 'Die Rückmeldung hat sich geändert. Bitte öffne die Schichtdetails erneut.';
+
+export async function respond(db: Query, shiftId: number, person: number, revision: number, answers: string[], timezone: string) {
   const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1', [shiftId]);
   requireInput(shift && await canSee(db, shift, person), 'Der Einsatz ist nicht verfügbar.');
   requireInput(shift.starts > new Date().toISOString(), 'Die Schicht hat bereits begonnen.');
+  const current = await first<Reply>(db, 'SELECT * FROM responses WHERE shift=$1 AND person=$2', [shiftId, person]);
+  const submittedAnswers = JSON.stringify(answers);
+  const replay = current?.status === 'interested' && current.revision === revision + 1 && current.answers === submittedAnswers;
+  requireInput(replay || (current ? current.status === 'withdrawn' && current.revision === revision : revision === 0), changedInterest);
   requireInput((await missingQualifications(db, shift, person, 'apply', timezone)).length === 0,
     'Für diese Bewerbung fehlen geprüfte Qualifikationen.');
   const questions = JSON.parse(shift.questions) as string[];
-  requireInput(answers.length === questions.length && answers.every(answer => answer.length > 0 && answer.length <= 2000),
-    'Bitte beantworte alle Fragen mit höchstens 2.000 Zeichen pro Antwort.');
-  await db.query(`INSERT INTO responses (shift,person,status,answers) VALUES ($1,$2,'interested',$3)
+  const answerError = 'Bitte beantworte alle Fragen mit höchstens 2.000 Zeichen pro Antwort.';
+  if (answers.length !== questions.length) throw new InterestAnswerCountError(answerError);
+  const invalid = questions.findIndex((_, index) => !answers[index] || answers[index].length > 2000);
+  if (invalid >= 0) throw new InterestAnswerError(answerError, invalid);
+  if (replay) return;
+  const updated = await db.query(`INSERT INTO responses (shift,person,status,answers) VALUES ($1,$2,'interested',$3)
     ON CONFLICT (shift,person) DO UPDATE SET status='interested',answers=excluded.answers,revision=responses.revision+1,released_by_dispo=0
-    WHERE responses.status='withdrawn' OR (responses.status='interested' AND responses.answers<>excluded.answers)`,
-  [shiftId, person, JSON.stringify(answers)]);
+    WHERE responses.status='withdrawn' AND responses.revision=$4`, [shiftId, person, submittedAnswers, revision]);
+  requireInput(updated.rowCount === 1, changedInterest);
 }
 
 export async function assign(db: Query, shiftId: number, person: number, revision: number, timezone: string) {

@@ -8,7 +8,7 @@ import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, id, readForm, requireFormSession } from './forms';
-import { EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
+import { EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
 import { schemaReady } from './schema';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
@@ -17,6 +17,8 @@ const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path ===
 
 function requireCurrentFormSession(user: Person, path: string, form: FormData, session?: string) {
   if (user.role === 'staff' && profileFormPath(path)) requireFormSession(form, formSessionContext(session));
+  if (user.role === 'staff' && path === '/interesse') requireFormSession(form, formSessionContext(session),
+    'Das Formular gehört zu einer früheren Sitzung. Bitte öffne die Schichtdetails erneut.');
   if (user.role === 'admin' && path === '/dispo/sichtbarkeit') {
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Prüfe den Empfängerkreis erneut an der aktuellen Schicht.');
@@ -159,6 +161,11 @@ function noticePage(message: string, registrationOpen: boolean, user?: Person, t
     <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={toProfile ? '/#profil' : user?.role === 'admin' ? '/dispo' : '/'}>{toProfile ? 'Zum aktuellen Profil' : 'Zur Übersicht'}</a></div> });
 }
 
+function interestFailure(error: InputError, form: FormData) {
+  return { message: error.message, form, answerIndex: error instanceof InterestAnswerError ? error.index : undefined,
+    invalidCount: error instanceof InterestAnswerCountError };
+}
+
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   const { origin, trustedProxy, registrationOpen } = config;
   const secret = process.env.CREW_AUTH_SECRET ?? '';
@@ -181,7 +188,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
-      return await shiftView(pool, user, shift, timezone, { message, form }) ?? notice(message, user);
+      return await shiftView(pool, user, shift, timezone, context, interestFailure(error, form)) ?? notice(message, user);
     }
     return notice(message, user, user?.role === 'staff' && profileFormPath(path));
   }
@@ -200,7 +207,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     const shift = recordId(/^\/schichten\/(\d+)$/.exec(path)?.[1]);
     if (shift && user?.role === 'staff' && user.status === 'active') {
-      const body = await shiftView(pool, user, shift, timezone);
+      const body = await shiftView(pool, user, shift, timezone, context);
       if (body) return respond(body, 200);
     }
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
