@@ -183,7 +183,8 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
 function NewEvent({ open, formContext, failure }: { open: boolean; formContext: string; failure?: Failure }) {
   const form = failure?.form;
   const error = (key: string) => failure?.field === key ? failure.message : undefined;
-  return <details id="neuer-einsatz" open={open} tabIndex={failure ? -1 : undefined}><summary>Einsatz anlegen</summary><Alert message={failure?.field ? undefined : failure?.message}/>
+  return <details id="neuer-einsatz" open={open} tabIndex={failure ? -1 : undefined}><summary>Einsatz anlegen</summary>
+    <Alert message={failure?.field ? undefined : failure?.message} focus={!form}/>
     <Form action="/dispo/einsatz">
       <Hidden name="creationRequest" value={eventCreationRequest(form) ?? crypto.randomUUID()}/>
       <Hidden name="formContext" value={formContext}/>
