@@ -17,6 +17,11 @@ const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path ===
 const responseReturn = { href: '/#bewerbungen', label: 'Zu meinen Rückmeldungen' };
 const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
 
+function staffFormReturn(path: string) {
+  if (path === '/absagen') return responseReturn;
+  if (profileFormPath(path)) return profileReturn;
+}
+
 function requireCurrentFormSession(user: Person, path: string, form: FormData, session?: string) {
   if (user.role === 'staff' && profileFormPath(path)) requireFormSession(form, formSessionContext(session));
   if (user.role === 'staff' && path === '/interesse') requireFormSession(form, formSessionContext(session),
@@ -177,8 +182,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   const accounts = createAccountActions(pool, createAuth(authPool, origin, secret), trustedProxy);
   const respond = createResponder(origin);
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
-  const notice = (message: string, user?: Person, link?: { href: string; label: string }) =>
-    noticePage(message, registrationOpen, user, link);
+  const notice = (message: string, user?: Person, link?: { href: string; label: string }) => noticePage(message, registrationOpen, user, link);
 
   async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '') {
     const { message } = error;
@@ -196,9 +200,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
       return await shiftView(pool, user, shift, timezone, context, interestFailure(error, form)) ?? notice(message, user);
     }
-    if (user?.role === 'staff' && path === '/absagen') return notice(message, user, responseReturn);
-    if (user?.role === 'staff' && profileFormPath(path)) return notice(message, user, profileReturn);
-    return notice(message, user);
+    return notice(message, user, user?.role === 'staff' ? staffFormReturn(path) : undefined);
   }
 
   async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams) {
