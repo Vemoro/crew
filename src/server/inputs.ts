@@ -1,4 +1,5 @@
 export class InputError extends Error {}
+export class FormSessionError extends InputError {}
 export class QualificationEditError extends InputError {}
 export class VisibilityInputError extends InputError {}
 export class EvidenceInputError extends InputError {

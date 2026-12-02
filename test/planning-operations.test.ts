@@ -21,6 +21,8 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   await slot(2, "Abbau", at(25), at(26), 4500);
   await slot(3, "Vorbereitung", at(-3), at(-2), 0);
   await slot(4, "Einlass", at(-1), at(1), 0);
+  await slot(6, "Zurückgenommene Schicht", at(27), at(28), 0);
+  await db.query("UPDATE shifts SET cancelled_at=now() WHERE id=6");
   await db.query(`INSERT INTO invitations VALUES (1,2),(2,2),(1,3),(4,2);
     INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','[]'),(2,2,'assigned','[]'),(3,2,'assigned','[]'),(4,2,'assigned','[]');`);
   const origin = "http://127.0.0.1:42692";
@@ -41,15 +43,44 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   const mira = await login("mira@example.test");
   const leni = await login("leni@example.test");
   const andi = await login("andi@example.test");
-  const correction = { event: 1, revision: 1, location: "Neue Halle", instructions: "Nur für Eingeteilte: Tor 4\nKontakt vor Ort: Musterteam" };
-  await visit("/dispo/einsatz-korrigieren", { cookie: mira, data: correction, expected: 404 });
+  const secondDispo = await login("dispo-sued@example.test");
+  const newSession = await login("dispo@example.test");
+  const home = (await visit("/dispo", { cookie: admin })).body;
+  const formContext = profileFormContext(home);
+  const byId = async (id: number) => (await db.query(shiftQuery + " WHERE s.id=$1", [id])).rows[0];
+  const correctionSnapshot = async () => ({ events: (await db.query("SELECT location,instructions,revision FROM events")).rows,
+    shifts: (await db.query("SELECT id,locked_location,locked_instructions,placement_revision FROM shifts ORDER BY id")).rows });
+  const beforeCorrection = await correctionSnapshot();
+  const oldInput = { event: 1, revision: 1, location: "Ort aus altem Tab", instructions: "Hinweis aus altem Tab" };
+  const oldCorrection = { ...oldInput, formContext };
+  for (const [cookie, data] of [[secondDispo, oldCorrection], [newSession, oldCorrection], [admin, oldInput]] as const) {
+    const failure = await visit("/dispo/einsatz-korrigieren", { cookie, data, expected: 422 });
+    assert.match(failure.body, /href="#event-1">Zur Korrektur mit der Fehlermeldung/);
+    assert.match(failure.body, /id="event-1" tabindex="-1"/);
+    assert.match(failure.body, /früheren Sitzung/);
+    assert.match(failure.body, /name="location" value="Alte Halle"/);
+    assert.match(failure.body, /name="instructions"[^>]*>Tor 1<\/textarea>/);
+    assert.doesNotMatch(failure.body, /aus altem Tab/);
+  }
+  await visit("/dispo/einsatz-korrigieren", { cookie: mira, data: oldCorrection, expected: 404 });
+  await visit("/dispo/einsatz-korrigieren", { data: oldCorrection, expected: 422 });
+  assert.deepEqual(await correctionSnapshot(), beforeCorrection);
+  const renderedCorrection = /<form action="\/dispo\/einsatz-korrigieren"[^>]*>(.*?)<\/form>/s.exec(home);
+  assert.ok(renderedCorrection);
+  const correction = { event: 1, revision: 1, location: "Neue Halle", instructions: "Nur für Eingeteilte: Tor 4\nKontakt vor Ort: Musterteam",
+    formContext: profileFormContext(renderedCorrection[1]) };
+  const invalid = await visit("/dispo/einsatz-korrigieren", { cookie: admin,
+    data: { ...correction, location: "", instructions: "Entwurf bei Eingabefehler" }, expected: 422 });
+  assert.match(invalid.body, /name="instructions"[^>]*>Entwurf bei Eingabefehler<\/textarea>/);
+  assert.deepEqual(await correctionSnapshot(), beforeCorrection);
   await visit("/dispo/einsatz-korrigieren", { cookie: admin, data: correction, expected: 303 });
   const staleCorrection = await visit("/dispo/einsatz-korrigieren", { cookie: admin, data: correction, expected: 422 });
   assert.match(staleCorrection.body, /Zur Korrektur mit der Fehlermeldung/);
   assert.match(staleCorrection.body, /<li>Aufbau ·[^<]+<\/li><li>Abbau ·[^<]+<\/li>/);
   assert.doesNotMatch(staleCorrection.body, /<li>(Vorbereitung|Einlass) ·/);
-  const byId = async (id: number) => (await db.query(shiftQuery + " WHERE s.id=$1", [id])).rows[0];
   assert.deepEqual(await Promise.all([1, 2, 3, 4].map(async (id: number) => (await byId(id)).location)), ["Neue Halle", "Neue Halle", "Alte Halle", "Alte Halle"]);
+  assert.equal((await byId(6)).location, "Alte Halle");
+  assert.equal((await byId(6)).instructions, "Tor 1");
   const assignedPortal = (await visit("/", { cookie: mira })).body;
   assert.match(assignedPortal, /Als Nächstes<\/h2>[\s\S]+Tor 4\nKontakt vor Ort: Musterteam[\s\S]+href="\/schichten\/1">Schicht ansehen/);
   assert.doesNotMatch(assignedPortal, /href="\/schichten\/(3|4)">Schicht ansehen/);
@@ -63,9 +94,6 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.doesNotMatch(invitation.body, /Tor 4/);
   await visit("/schichten/1", { cookie: andi, expected: 404 });
 
-  const formContext = profileFormContext((await visit("/dispo", { cookie: admin })).body);
-  const secondDispo = await login("dispo-sued@example.test");
-  const newSession = await login("dispo@example.test");
   const release = { shift: 1, person: 2, revision: 1, formContext };
   const beforeRelease = await byId(1);
   const responseBefore = (await db.query("SELECT * FROM responses WHERE shift=1 AND person=2")).rows;
