@@ -12,7 +12,7 @@ export function ShiftTimeField({ name, label, choiceLabel, timezone, form, error
     <Field title={label} error={repeated ? undefined : error}>{control => <input {...control} name={name}
       type="datetime-local" required defaultValue={value} autoFocus={focus && !repeated}/>}</Field>
     {repeated && <Field title={choiceLabel} error={error}>{control => <select {...control} name={choiceName}
-      defaultValue={valueOf(form, choiceName)} required autoFocus={focus}>
+      defaultValue={valueOf(form, choiceName)} autoFocus={focus}>
       <option value="">Vorkommen auswählen</option>
       {options.map((choice, index) => <option key={choice.instant} value={choice.instant}>
         {index === 0 ? 'Erstes' : 'Zweites'} Vorkommen (UTC{choice.offset})

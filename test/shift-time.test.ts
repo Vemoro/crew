@@ -49,9 +49,15 @@ test("Der Anlagepfad speichert nur die zur jeweiligen Eingabe passende Auswahl",
   form.set("startsChoice", "2099-10-25T00:25:00.000Z");
   form.set("endsChoice", "2099-10-25T00:55:00.000Z");
   assert.equal(await submit(), "/dispo#event-1");
+  form.set("starts", "2099-10-25T03:25");
+  form.set("ends", "2099-10-25T03:55");
+  form.delete("startsChoice");
+  form.delete("endsChoice");
+  assert.equal(await submit(), "/dispo#event-1");
   assert.deepEqual(await shifts(), [
     { starts: "2099-10-25T00:25:00.000Z", ends: "2099-10-25T01:55:00.000Z" },
     { starts: "2099-10-25T01:25:00.000Z", ends: "2099-10-25T01:55:00.000Z" },
     { starts: "2099-10-25T00:25:00.000Z", ends: "2099-10-25T00:55:00.000Z" },
+    { starts: "2099-10-25T02:25:00.000Z", ends: "2099-10-25T02:55:00.000Z" },
   ]);
 });
