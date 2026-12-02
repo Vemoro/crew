@@ -30,8 +30,8 @@ export function Status({ state }: { state: StatusName }) {
   return <span className={`status ${tones[state] ?? 'neutral'}`}><span aria-hidden="true"/>{labels[state]}</span>;
 }
 
-export function Box({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
-  return <section id={id}><h2>{title}</h2>{children}</section>;
+export function Box({ title, id, tabIndex, children }: { title: string; id?: string; tabIndex?: number; children: ReactNode }) {
+  return <section id={id} tabIndex={tabIndex}><h2>{title}</h2>{children}</section>;
 }
 
 export function Empty({ children }: { children: ReactNode }) { return <p className="muted">{children}</p>; }
