@@ -24,7 +24,7 @@
 
 Bei wiederkehrenden Veranstaltungen ändern sich Ort, Uhrzeit und Besetzung. Die Dispo muss wissen, wer für eine Schicht infrage kommt, welche Nachweise fehlen und welche Zusagen bereits verbindlich sind. In Crew hängen diese Informationen am jeweiligen Poolprofil und an der Schicht. Frei gewordene Plätze können gezielt neu besetzt werden.
 
-Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Fragen zur Schicht beantwortet es direkt bei der Bewerbung. Aufgaben wie ein nachzureichender PDF-Nachweis bleiben sichtbar, bis die Dispo sie geprüft oder die offene Nachforderung zurückgenommen hat.
+Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Fragen zur Schicht beantwortet es direkt bei der Bewerbung. Geprüfte Nachforderungen bleiben im Portal als erledigt sichtbar. Nimmt die Dispo eine offene Nachforderung zurück, verschwindet die Aufgabe.
 
 ## So läuft ein Einsatz
 
@@ -40,7 +40,7 @@ Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personal
 | Bereich | Was du in Crew erledigst |
 | --- | --- |
 | **Bewerbung und Pool** | Grunddaten und typische Verfügbarkeit erfassen, Bewerbungen prüfen und Personen in den Pool aufnehmen. Zugänge bei Bedarf sperren und wieder freigeben. |
-| **Qualifikationen und Aufgaben** | PDF-Nachweise einreichen und prüfen. Fehlende Nachweise anfordern, offene Nachforderungen im Poolprofil zurücknehmen und fällige Aufgaben im Personalportal verfolgen. |
+| **Qualifikationen und Aufgaben** | PDF-Nachweise einreichen, prüfen und frühere Prüfungen zurücknehmen. Fehlende Nachweise anfordern, offene Nachforderungen im Poolprofil zurücknehmen und Aufgaben im Personalportal verfolgen. |
 | **Einsätze und Schichten** | Mehrere Schichten pro Einsatz planen, Sichtbarkeit und Voraussetzungen festlegen, Fragen stellen und Plätze verbindlich besetzen. Künftige Details korrigieren und freigegebene Plätze neu besetzen. |
 | **Personalportal und PWA** | Angebote, Einladungen, Zusagen und Aufgaben ansehen. Interesse melden, Nachweise hochladen und eigene Einteilungen absagen. Crew aus einem unterstützten Browser als App öffnen. |
 | **Erwartete Vergütung** | Pauschalen je Schicht hinterlegen. Das Portal addiert die Beträge der bestätigten Schichten, die noch laufen oder bevorstehen. |
