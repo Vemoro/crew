@@ -132,11 +132,16 @@ try {
   await mobileMenu.click();
   await staffMobile.getByRole("link", { name: "Schichten", exact: true }).click();
   await staffMobile.locator("#schichten").getByRole("link", { name: "Schicht ansehen", exact: true }).click();
-  await staffMobile.getByLabel("An welchem Eingang wartest du?").fill("Tor 4");
+  const entranceAnswer = "Tor 4\n" + "W".repeat(180);
+  await staffMobile.getByLabel("An welchem Eingang wartest du?").fill(entranceAnswer);
   await staffMobile.getByRole("button", { name: "Interesse melden" }).click();
   await staffMobile.getByText("Interesse gemeldet", { exact: true }).waitFor();
+  await staffMobile.locator("#bewerbungen").getByRole("link", { name: "Schicht ansehen", exact: true }).click();
+  await staffMobile.getByRole("heading", { name: "Meine Antworten", exact: true }).waitFor();
+  assert.equal(await staffMobile.locator(".shift-answers dd").textContent(), entranceAnswer);
+  assert.equal(await staffMobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   await admin.reload();
-  await admin.getByText("Tor 4", { exact: true }).waitFor();
+  await admin.locator("#shift-1").getByText(entranceAnswer, { exact: true }).waitFor();
   await admin.getByRole("button", { name: "Besetzung bestätigen" }).click();
   await admin.getByText("Eingeteilt", { exact: true }).waitFor();
   await staff.goto(origin);
