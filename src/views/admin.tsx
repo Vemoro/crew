@@ -246,7 +246,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
         formContext={formContext} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{eventShifts}</article>;
   }));
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
-  return page({ user, title: 'Disposition', children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
+  return page({ user, formContext, title: 'Disposition', children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
     {failure?.event && <p><a href={`#event-${failure.event}`}>{failure.type === 'correction' ? 'Zur Korrektur' : 'Zum Schichtformular'} mit der Fehlermeldung</a></p>}
     {failure?.shift && <p><a href={`#shift-${failure.shift}`}>Zur Schicht mit der Fehlermeldung</a></p>}
     {failure?.person && <p><a href={`#person-${failure.person}`}>Zum Personalprofil mit der Fehlermeldung</a></p>}

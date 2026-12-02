@@ -160,7 +160,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(staleConfirmation, /Bestätigung gehört zu einer früheren Sitzung/);
   await secondDispo("/dispo/sichtbarkeit", oldInvite, 422);
   await admin("/dispo/sichtbarkeit", { shift: 2, publishAudience: "invite" }, 422);
-  await admin("/abmelden", {}, 303);
+  await admin("/abmelden", { formContext: profileFormContext(await admin("/dispo")) }, 303);
   await admin("/anmelden", { email: "dispo@example.test", password }, 303);
   await admin("/dispo/sichtbarkeit", oldPool, 422);
   assert.doesNotMatch(await mira("/"), /Aufbau/);
@@ -309,11 +309,11 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   const conflicting = overlap.find(outcome => outcome.status === "rejected");
   assert.ok(conflicting);
   assert.match(conflicting.reason.message, /zeitgleich/);
-  await mira("/abmelden", {}, 303);
+  await mira("/abmelden", { formContext: profileFormContext(await mira("/")) }, 303);
   await mira("/nachweis/1", undefined, 404);
   for (let count = 0; count < 9; count += 1) {
     await mira("/anmelden", { email: "mira=abend@example.test", password }, 303);
-    await mira("/abmelden", {}, 303);
+    await mira("/abmelden", { formContext: profileFormContext(await mira("/")) }, 303);
   }
 });
 
