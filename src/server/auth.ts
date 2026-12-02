@@ -35,6 +35,7 @@ export async function verifyCredential(value: string, hash: string) {
 }
 
 type AuthDatabase = Pool | { dialect: PostgresDialect; type: 'postgres'; transaction: false };
+export const crewCookiePrefix = 'crew-auth';
 
 export function createAuth(database: AuthDatabase, origin: string, secret = process.env.CREW_AUTH_SECRET) {
   if (!secret || secret.length < 32) throw new Error('CREW_AUTH_SECRET braucht mindestens 32 Zeichen.');
@@ -42,7 +43,7 @@ export function createAuth(database: AuthDatabase, origin: string, secret = proc
     baseURL: origin,
     secret,
     database,
-    advanced: { cookiePrefix: 'crew-auth', database: { generateId: 'uuid' }, ipAddress: { disableIpTracking: true } },
+    advanced: { cookiePrefix: crewCookiePrefix, database: { generateId: 'uuid' }, ipAddress: { disableIpTracking: true } },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,

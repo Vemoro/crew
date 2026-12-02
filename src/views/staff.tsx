@@ -7,8 +7,8 @@ import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, R
   Submit, money, page, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, failure?: { message: string; form?: FormData }, {
-  savedApplication = false, switchingAccount = false,
-}: { savedApplication?: boolean; switchingAccount?: boolean } = {}) {
+  savedApplication = false, switchingAccount = false, staleSession,
+}: { savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string } = {}) {
   const registering = path === '/registrieren' && registrationOpen;
   const title = savedApplication ? 'Deine Bewerbung wurde gespeichert' : switchingAccount ? 'Konto wechseln'
     : registering ? 'Für den Personalpool bewerben' : 'Bei Crew anmelden';
@@ -18,6 +18,7 @@ export function authView(path: string, registrationOpen: boolean, failure?: { me
     {savedApplication && <p>Die automatische Anmeldung ist fehlgeschlagen. Melde dich mit der E-Mail-Adresse und dem Passwort deiner Bewerbung an.</p>}
     {switchingAccount && <p>Dein bisheriges Konto bleibt bis zum erfolgreichen Wechsel angemeldet. <a href="/">Zum bisherigen Konto</a></p>}
     <Alert message={failure?.message}/><Form action={registering ? '/registrieren' : '/anmelden'}>
+      {staleSession && <Hidden name="staleSession" value={staleSession}/>}
       {registering && <Field title="Name">{control => <input {...control} name="name" autoComplete="name" defaultValue={valueOf(failure?.form,'name')} required maxLength={100}/>}</Field>}
       <Field title="E-Mail-Adresse">{control => <input {...control} type="email" name="email" autoComplete="email" defaultValue={valueOf(failure?.form,'email')} required/>}</Field>
       <Field title="Passwort" hint={registering ? 'Mindestens 12 Zeichen.' : undefined}>{control =>

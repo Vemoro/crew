@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Pool } from 'pg';
 import { createCrewHandler } from '../src/server/request';
 import { webConfig } from '../src/server/web-config';
 import { createTestDatabase, encodeForm, seedPerson, type FormFields } from './runtime';
@@ -96,4 +97,55 @@ test('Kontowechsel legt die neue Sitzung und den Widerruf gemeinsam fest', async
   const suspended = await signIn('neu@example.test');
   assert.equal(suspended.status, 422);
   assert.equal(cookie(suspended), '');
+});
+
+test('Ein in der datenbankseitigen Sitzungsabfrage wartender Wechsel überschreibt keine neue Sitzung', async t => {
+  const { pool, url, close } = await createTestDatabase();
+  const delayedPool = new Pool({ connectionString: url, max: 1, allowExitOnIdle: true });
+  t.after(async () => { await delayedPool.end(); await close(); });
+  const origin = 'http://127.0.0.1:8080';
+  const config = webConfig({ CREW_ORIGIN: origin });
+  const secret = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = 'synthetic-crew-session-switch-secret';
+  const handle = createCrewHandler(pool, pool, config);
+  const delayed = createCrewHandler(pool, delayedPool, config);
+  if (secret === undefined) delete process.env.CREW_AUTH_SECRET;
+  else process.env.CREW_AUTH_SECRET = secret;
+  const password = 'synthetic-crew-switch-password';
+  await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
+  await seedPerson(pool, 'leni@example.test', 'Leni Süd', password);
+  await seedPerson(pool, 'andi@example.test', 'Andi West', password);
+  const visit = (handler: typeof handle, path: string, cookie = '', data?: FormFields) => handler(new Request(origin + path, {
+    method: data ? 'POST' : 'GET', headers: { Origin: origin, ...(cookie ? { Cookie: cookie } : {}) },
+    body: data && encodeForm(data),
+  }));
+  const signIn = (handler: typeof handle, email: string, cookie?: string, recovery?: string) =>
+    visit(handler, '/anmelden', cookie, { email, password, ...(recovery ? { staleSession: recovery } : {}) });
+  const cookie = (response: Response) => response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  const before = cookie(await signIn(handle, 'mira@example.test'));
+  const busy = await delayedPool.connect();
+  let winner: Response;
+  const waiting = signIn(delayed, 'andi@example.test', before);
+  try {
+    for (let attempt = 0; delayedPool.waitingCount < 1 && attempt < 100; attempt++) await Bun.sleep(20);
+    assert.equal(delayedPool.waitingCount, 1);
+    assert.match(await (await visit(handle, '/', before)).text(), /Mira Nord/);
+    winner = await signIn(handle, 'leni@example.test', before);
+    assert.equal(winner.status, 303);
+  } finally { busy.release(); }
+  const loser = await waiting;
+  assert.equal(loser.status, 422);
+  assert.equal(cookie(loser), '');
+  assert.match(await loser.text(), /Öffne Crew erneut/);
+  assert.equal((await pool.query('SELECT count(*)::int AS count FROM auth_sessions')).rows[0].count, 1);
+  assert.match(await (await visit(handle, '/', cookie(winner))).text(), /Leni Süd/);
+
+  const reopened = await (await visit(handle, '/anmelden', before)).text();
+  const recovery = /name="staleSession" value="([^"]+)"/.exec(reopened)?.[1];
+  assert.ok(recovery);
+  assert.equal((await signIn(handle, 'andi@example.test', before, 'invalid')).status, 422);
+  const retry = await signIn(handle, 'andi@example.test', before, recovery);
+  assert.equal(retry.status, 303);
+  assert.match(await (await visit(handle, '/', cookie(retry))).text(), /Andi West/);
+  assert.match(await (await visit(handle, '/', cookie(winner))).text(), /Leni Süd/);
 });

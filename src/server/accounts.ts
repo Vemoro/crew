@@ -1,7 +1,9 @@
+import { createHmac } from 'node:crypto';
 import { password as bunPassword } from 'bun';
 import { APIError } from 'better-auth/api';
+import { getSessionCookie } from 'better-auth/cookies';
 import type { Pool, PoolClient } from 'pg';
-import { createAuth, createPerson, createTransactionAuth, verifyCredential, type Person } from './auth';
+import { createAuth, createPerson, createTransactionAuth, crewCookiePrefix, verifyCredential, type Person } from './auth';
 import { first, writeTransaction, type Query } from './db';
 import { field } from './forms';
 import { InputError, normalizeEmail, requireInput, verifyPasswordLength } from './inputs';
@@ -47,7 +49,7 @@ function authenticationHeaders(request: Request) {
 }
 
 export function createAccountActions(pool: Pool, authPool: Pool, { origin, trustedProxy }: ReturnType<typeof webConfig>) {
-  const secret = process.env.CREW_AUTH_SECRET;
+  const secret = process.env.CREW_AUTH_SECRET ?? '';
   const auth = createAuth(authPool, origin, secret);
   const limit = createLimit();
   const currentSession = async (request: Request) => {
@@ -55,9 +57,17 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
     return (await auth.api.getSession({ headers: authenticationHeaders(request) }))?.session.id;
   };
 
-  async function signIn(db: PoolClient, request: Request, email: string, password: string, prior?: string) {
-    if (prior) {
-      requireInput(await sessionOwner(db, prior), 'Die bisherige Sitzung wurde inzwischen beendet. Öffne Crew erneut.');
+  function staleSessionProof(request: Request) {
+    const cookie = getSessionCookie(request, { cookiePrefix: crewCookiePrefix });
+    // Bind a fresh login form to the superseded cookie without exposing the cookie itself.
+    return cookie ? createHmac('sha256', secret).update('crew:stale-session:').update(cookie).digest('base64url') : undefined;
+  }
+
+  async function signIn(db: PoolClient, request: Request, email: string, password: string, prior: string | undefined, form: FormData) {
+    const proof = !prior && staleSessionProof(request);
+    if (prior || proof) {
+      requireInput(prior ? await sessionOwner(db, prior) : form.get('staleSession') === proof,
+        'Die bisherige Sitzung wurde inzwischen beendet. Öffne Crew erneut.');
     }
     const person = await first<Person & { auth_email: string }>(db, `SELECT p.*,u.email AS auth_email
       FROM people p JOIN auth_users u ON u.id=p.auth_id WHERE p.email=$1`, [email]);
@@ -96,7 +106,7 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
       });
     }
     try {
-      const result = await writeTransaction(pool, db => signIn(db, request, email, password, prior));
+      const result = await writeTransaction(pool, db => signIn(db, request, email, password, prior, form));
       clear();
       return result;
     } catch (error) {
@@ -114,5 +124,5 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
     });
   }
 
-  return { currentSession, submit, signOut };
+  return { currentSession, staleSessionProof, submit, signOut };
 }
