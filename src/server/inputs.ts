@@ -1,6 +1,10 @@
 export class InputError extends Error {}
 export class EvidenceInputError extends InputError {}
 
+export class InterestAnswerError extends InputError {
+  constructor(message: string, readonly index: number) { super(message); }
+}
+
 export function requireInput(condition: unknown, message: string): asserts condition {
   if (!condition) throw new InputError(message);
 }

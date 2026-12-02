@@ -7,7 +7,7 @@ import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, readForm, requireFormSession } from './forms';
-import { EvidenceInputError, InputError, requireInput } from './inputs';
+import { EvidenceInputError, InputError, InterestAnswerError, requireInput } from './inputs';
 import { webConfig } from './web-config';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
@@ -73,7 +73,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
-      return await shiftView(pool, user, shift, timezone, context, { message, form }) ?? notice(message, user);
+      return await shiftView(pool, user, shift, timezone, context, { message, form, answerIndex: error instanceof InterestAnswerError ? error.index : undefined }) ?? notice(message, user);
     }
     return notice(message, user, user?.role === 'staff' && profileFormPath(path));
   }

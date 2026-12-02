@@ -54,6 +54,7 @@ test("Schichtinteresse ist an die geladene Rückmeldung und die Anmeldesitzung g
   assert.equal(bad.status, 422);
   assert.match(bad.text, /name="replyRevision" value="0"/);
   assert.equal(profileFormContext(bad.text), original.formContext);
+  assert.match(bad.text, /<textarea[^>]*aria-describedby="[^"]+-error"[^>]*aria-invalid="true"[^>]*autoFocus=""/i);
   const [submitted, competing] = await Promise.all([
     visit("/interesse", cookie, { ...original, answer: "Tor 4" }),
     visit("/interesse", cookie, { ...second, answer: "Tor 6" }),

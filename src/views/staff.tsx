@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
 import { first, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
-import { canSee, missingQualifications, shiftQuery, type Reply, type Shift } from '../server/planning';
+import { canSee, changedInterest, missingQualifications, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, money, page, valueOf, type StatusName } from './ui';
@@ -113,7 +113,9 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     {profile}</> });
 }
 
-export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, failure?: { message: string; form: FormData }) {
+type InterestFailure = { message: string; form: FormData; answerIndex?: number };
+
+export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, failure?: InterestFailure) {
   const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts>$2', [id,new Date().toISOString()]);
   if (!shift || !await canSee(db, shift, user.id)) return null;
   const [missing, allMissing, response] = await Promise.all([
@@ -125,15 +127,17 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const canApply = !response || response.status === 'withdrawn';
   const reopen = failure && (!canApply || replyFormRevision(failure.form) !== revision || failure.form.get('formContext') !== formContext);
   const answers = reopen ? [] : failure?.form.getAll('answer') ?? [];
+  const answerIndex = !reopen && !missing.length ? failure?.answerIndex : undefined;
+  const alert = reopen && failure.answerIndex !== undefined ? changedInterest : failure?.message;
   return page({ user, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
-    <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/><Alert message={failure?.message}/>
+    <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/><Alert message={answerIndex === undefined ? alert : undefined}/>
     {allMissing.length > 0 && <p>Noch zu prüfen: {allMissing.join(', ')}</p>}
     {response && (!canApply || reopen) && <p><Status state={response.released_by_dispo ? 'released' : response.status}/></p>}
     {reopen ? <p><a href={`/schichten/${id}`}>Schichtdetails neu öffnen</a></p> : canApply && (missing.length
       ? <Box title="Vor der Bewerbung erforderlich"><p>{missing.join(', ')}</p><a href="/#profil">Qualifikationen ansehen</a></Box>
       : <Box title="Für die Schicht bewerben"><Form action="/interesse"><Hidden name="shift" value={id}/>
         <Hidden name="formContext" value={formContext}/><Hidden name="replyRevision" value={revision}/>
-        {questions.map((question, index) => <Field title={question} key={index}>{control => <textarea {...control} name="answer" maxLength={2000} required
+        {questions.map((question, index) => <Field title={question} key={index} error={answerIndex === index ? failure?.message : undefined}>{control => <textarea {...control} name="answer" maxLength={2000} required autoFocus={answerIndex === index}
           defaultValue={typeof answers[index] === 'string' ? answers[index].slice(0,2000) : ''}/>}</Field>)}
         <Submit>Interesse melden</Submit></Form></Box>)}</> });
 }
