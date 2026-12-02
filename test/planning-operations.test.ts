@@ -134,7 +134,7 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
     const stale = await visit("/dispo/einteilen", { cookie, data, expected: 422 });
     assert.match(stale.body, /href="#shift-1">Zur Schicht mit der Fehlermeldung/);
     assert.match(stale.body, /id="shift-1" tabindex="-1"><h3>Aufbau<\/h3><p[^>]+role="alert">[^<]+früheren Sitzung/);
-    assert.match(stale.body, /action="\/dispo\/einteilen"[^>]*>(?:<input[^>]*\/>)+<button type="submit">Besetzung bestätigen/);
+    assert.match(stale.body, /action="\/dispo\/einteilen"[^>]*>(?:<input[^>]*\/>)+<button type="submit" aria-label="Besetzung bestätigen: [^"]+">Besetzung bestätigen/);
   }
   await visit("/dispo/einteilen", { cookie: leni, data: boundPlacement, expected: 404 });
   await visit("/dispo/einteilen", { data: boundPlacement, expected: 422 });

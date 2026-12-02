@@ -26,7 +26,9 @@ for (const form of document.querySelectorAll<HTMLFormElement>('[data-confirm-dia
   dialog.addEventListener('close', () => trigger?.focus());
 }
 
-document.querySelector<HTMLElement>('[data-error-focus]')?.focus();
+const initialFocus = document.querySelector<HTMLElement>('[data-error-focus]')
+  ?? document.querySelector<HTMLElement>('[data-entry-focus]');
+initialFocus?.focus();
 
 const mobileMenu = document.querySelector<HTMLDetailsElement>('.mobile-nav');
 const confirmationCancel = document.querySelector<HTMLButtonElement>('[data-confirmation-cancel]');

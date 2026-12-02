@@ -209,7 +209,10 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   proof.set("evidence", new Blob(["%PDF-1.7 Neuer Testnachweis"], { type: "application/pdf" }), "neu.pdf");
   await mira("/qualifikation", proof, 303);
   const beforeReview = (await db.query("SELECT * FROM qualifications WHERE id=1")).rows;
-  assert.match(await admin("/nachweis/1/pruefung/1", undefined, 409), /\/dispo#person-2/);
+  assert.match(await admin("/nachweis/1/pruefung/1", undefined, 409), /\/dispo\?profil=2&amp;nachweis=1#nachweis-1/);
+  const currentReview = await admin("/dispo?profil=2&nachweis=1");
+  assert.match(currentReview, /id="person-2"[^>]*><details open=""/);
+  assert.match(currentReview, /data-entry-focus="true"><strong>staplerschein<\/strong>[\s\S]*?href="\/nachweis\/1\/pruefung\/2"/);
   assert.equal(await admin("/nachweis/1/pruefung/1", undefined, 409, origin, true), "");
   assert.equal(await admin("/nachweis/1/pruefung/2"), "%PDF-1.7 Neuer Testnachweis");
   assert.equal(await mira("/nachweis/1"), "%PDF-1.7 Neuer Testnachweis");
