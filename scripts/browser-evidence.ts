@@ -29,7 +29,7 @@ export async function checkEvidence(staff: Page, show: ShowScreenshot) {
   await staff.getByRole("status").filter({ hasText: "browsertest.pdf" }).waitFor();
   await staff.getByRole("button", { name: "Nachweis als PDF Andere Datei wählen" }).waitFor();
   await submit.click();
-  const link = staff.getByRole("link", { name: "PDF herunterladen" });
+  const link = staff.getByRole("link", { name: "PDF herunterladen: browsertest nachweis", exact: true });
   await link.waitFor();
   const [download] = await Promise.all([staff.waitForEvent("download"), link.click()]);
   assert.equal(download.suggestedFilename(), "qualifikationsnachweis.pdf");
