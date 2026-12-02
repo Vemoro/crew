@@ -34,7 +34,11 @@ Die Beispiele verwenden eine POSIX-Shell. In PowerShell entfernst du das Initial
 
 ## Bestehende Installation aktualisieren
 
-Vor dem Einsatz eines Builds mit Schemaschritt 2 sichere die PostgreSQL-Datenbank. Führe für den aktualisierten Quellstand `bun run migrate` aus, bevor du den neuen Webdienst für Anfragen freigibst. Bei Compose lautet der Befehl für den aktualisierten Dienst `docker compose exec crew bun run migrate`. Vorhandene Einsätze bleiben erhalten. Crew erkennt eine erneut gesendete Einsatzanlage anhand des ursprünglichen Formularversuchs. Lade für einen bewusst identischen zweiten Einsatz die Dispo-Übersicht neu und öffne „Einsatz anlegen“.
+Sperre während des Updates den öffentlichen Zugriff auf Crew und sichere die PostgreSQL-Datenbank vor dem Start des neuen Builds. Starte Compose aus dem aktualisierten Quellstand mit `docker compose up --build -d`. Der Container führt die Migration vor dem Start des Webdiensts aus. Bei nativem Betrieb führe aus dem aktualisierten Quellstand `bun run migrate` aus und starte danach den neuen Build. Prüfe `/ready`, bevor du den Zugriff wieder freigibst.
+
+Vorhandene Einsätze bleiben beim Schemaschritt 2 erhalten. Ein Build mit Schemaschritt 1 kann erst nach Wiederherstellung der Sicherung von vor dem Update gegen die Datenbank starten. [Sicherung und Wiederanlauf](sicherung.md)
+
+Lade eine vor dem Update geöffnete Dispo-Übersicht neu, bevor du einen Einsatz anlegst. Crew erkennt die erneute Übermittlung anhand des ursprünglichen Formularversuchs. Lade für einen bewusst identischen zweiten Einsatz die Dispo-Übersicht neu und öffne „Einsatz anlegen“.
 
 ## Zugang sperren oder wiederherstellen
 
