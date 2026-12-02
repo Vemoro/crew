@@ -211,7 +211,8 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   await db.query(`INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     VALUES (5,1,'Weiterer Einsatz','2099-01-03T10:00:00.000Z','2099-01-03T11:00:00.000Z',1,4000,'[]','[]','pool');
     INSERT INTO responses (shift,person,status,answers) VALUES (5,2,'assigned','[]')`);
-  await visit("/absagen", { cookie: mira, data: { shift: 5, revision: 1, status: "assigned" }, expected: 303 });
+  await visit("/absagen", { cookie: mira, data: { shift: 5, revision: 1, status: "assigned",
+    formContext: profileFormContext((await visit("/", { cookie: mira })).body) }, expected: 303 });
   assert.doesNotMatch((await visit("/schichten/5", { cookie: mira })).body, /Durch die Dispo freigegeben/);
   const shiftDetails = (await visit("/schichten/5", { cookie: mira })).body;
   assert.doesNotMatch(shiftDetails, /Tor 4|Treffpunkt und Hinweise/);
