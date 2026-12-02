@@ -112,7 +112,7 @@ function ReplyFields({ shift, response }: {shift: Shift; response: Reply}) {
   return <><Hidden name="shift" value={shift.id}/><Hidden name="person" value={response.person}/><Hidden name="revision" value={response.revision}/></>;
 }
 
-async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, failure?: Failure) {
+async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, failure?: Failure) {
   const [responses, invited] = await Promise.all([
     rows<NamedReply>(db, `SELECT r.*,p.name,p.access_suspended FROM responses r JOIN people p ON p.id=r.person
       WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`, [shift.id]),
@@ -126,7 +126,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
     upcoming={upcoming} needsQualification={needsQualification} missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
-  return <div className="shift" id={`shift-${shift.id}`} key={shift.id}><h3>{shift.title}</h3>
+  return <div className="shift" id={`shift-${shift.id}`} tabIndex={failure ? -1 : undefined} key={shift.id}><h3>{shift.title}</h3>
     <Alert message={audienceError ? undefined : failure?.message}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
@@ -141,7 +141,8 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"
       detail={<p>„{shift.title}“ ist anschließend für weitere Bewerbungen und Einteilungen geschlossen. Die erwartete Vergütung für diese Schicht entfällt im Portal.</p>}>
-      <Hidden name="shift" value={shift.id}/><Hidden name="revision" value={shift.placement_revision}/></Confirmation>}
+      <Hidden name="shift" value={shift.id}/><Hidden name="revision" value={shift.placement_revision}/>
+      <Hidden name="formContext" value={formContext}/></Confirmation>}
     {upcoming && shift.visibility === 'invite' && eligible.length > 0 && <Invitation shift={shift} staff={eligible}/>}
     {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Rückmeldungen.</Empty>}</div>;
 }
@@ -157,7 +158,7 @@ function NewEvent({ open, failure }: { open: boolean; failure?: Failure }) {
       <Submit>Einsatz anlegen</Submit></Form></details>;
 }
 
-export async function adminHome(db: Query, user: Person, timezone: string, failure?: Failure, openPerson?: number) {
+export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, failure?: Failure, openPerson?: number) {
   const [staff,events,shifts] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
@@ -167,7 +168,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, failu
   const now = new Date().toISOString();
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
-    const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,failure?.shift === shift.id ? failure : undefined)));
+    const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,formContext,failure?.shift === shift.id ? failure : undefined)));
     return <article id={`event-${event.id}`} key={event.id}><h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>

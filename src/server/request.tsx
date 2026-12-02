@@ -19,6 +19,10 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Prüfe den Empfängerkreis erneut an der aktuellen Schicht.');
   }
+  if (user.role === 'admin' && path === '/dispo/schicht-zuruecknehmen') {
+    requireFormSession(form, formSessionContext(session),
+      'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Rückfrage erneut an der aktuellen Schicht.');
+  }
 }
 
 function recordId(value: unknown) {
@@ -117,7 +121,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (!user && ['/anmelden', '/registrieren'].includes(path)) return authView(path, registrationOpen, { message, form });
     if (user?.role === 'admin' && form) {
       const details = await adminFailure(pool, path, form, error);
-      if (details) return adminHome(pool, user, timezone, details);
+      if (details) return adminHome(pool, user, timezone, context, details);
     }
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
@@ -144,7 +148,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (body) return respond(body, 200);
     }
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
-    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, undefined, recordId(query.get('profil'))), 200) : redirect('/dispo');
+    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, undefined, recordId(query.get('profil'))), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
     return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen), 200);
   }
