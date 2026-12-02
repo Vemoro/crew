@@ -3,34 +3,41 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { Person } from '../server/auth';
 import type { Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
+import { repeatedTimeOffset } from '../server/shift-time';
 import { Sidebar } from './navigation';
 
 const labels = {
   pending: 'In Prüfung', active: 'Im Pool', rejected: 'Abgelehnt', interested: 'Interesse gemeldet',
   assigned: 'Eingeteilt', withdrawn: 'Zurückgezogen', draft: 'Entwurf', pool: 'Im Pool sichtbar',
   invite: 'Nur auf Einladung', cancelled: 'Schicht zurückgenommen', released: 'Durch die Dispo freigegeben',
-  open: 'Nachweis angefordert', submitted: 'In Prüfung', done: 'Erledigt',
+  open: 'Nachweis angefordert', submitted: 'In Prüfung', done: 'Erledigt', request_withdrawn: 'Nachforderung zurückgenommen', running: 'Läuft',
 };
 const tones: Partial<Record<keyof typeof labels, string>> = {
   pending: 'warning', active: 'ok', rejected: 'danger', interested: 'info', assigned: 'ok',
-  draft: 'draft', open: 'warning', submitted: 'info', done: 'ok',
+  draft: 'draft', open: 'warning', submitted: 'info', done: 'ok', running: 'ok',
 };
 
 export type StatusName = keyof typeof labels;
 export const money = (cents: number) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
-export const date = (value: string, timezone: string) => new Intl.DateTimeFormat('de-DE',
-  { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(new Date(value));
+export function date(value: string, timezone: string) {
+  const label = new Intl.DateTimeFormat('de-DE',
+    { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(new Date(value));
+  const offset = repeatedTimeOffset(value, timezone);
+  return offset ? `${label} (UTC${offset})` : label;
+}
 
 export function Status({ state }: { state: StatusName }) {
   return <span className={`status ${tones[state] ?? 'neutral'}`}><span aria-hidden="true"/>{labels[state]}</span>;
 }
 
-export function Box({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
-  return <section id={id}><h2>{title}</h2>{children}</section>;
+export function Box({ title, id, tabIndex, children }: { title: string; id?: string; tabIndex?: number; children: ReactNode }) {
+  return <section id={id} tabIndex={tabIndex}><h2>{title}</h2>{children}</section>;
 }
 
 export function Empty({ children }: { children: ReactNode }) { return <p className="muted">{children}</p>; }
-export function Alert({ message }: { message?: string }) { return message ? <p className="form-error" role="alert">{message}</p> : null; }
+export function Alert({ message, focus = false, id }: { message?: string; focus?: boolean; id?: string }) {
+  return message ? <p id={id} className="form-error" role="alert" tabIndex={focus ? -1 : undefined} data-error-focus={focus || undefined}>{message}</p> : null;
+}
 type FieldControl = { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true };
 
 export function Field({ title, hint, error, children }: {
@@ -47,8 +54,11 @@ export function Field({ title, hint, error, children }: {
 }
 export function Hidden({ name, value }: { name: string; value: string | number }) { return <input type="hidden" name={name} value={value}/>; }
 export function Submit({ children }: { children: ReactNode }) { return <button type="submit">{children}</button>; }
-export function Form({ action, secondary, multipart, children }: { action: string; secondary?: boolean; multipart?: boolean; children: ReactNode }) {
+export function Form({ action, secondary, multipart, id, confirmation, children }: {
+  action: string; secondary?: boolean; multipart?: boolean; id?: string; confirmation?: string; children: ReactNode;
+}) {
   return <form method="post" action={action} className={secondary ? 'secondary' : undefined}
+    id={id} data-confirm-dialog={confirmation}
     encType={multipart ? 'multipart/form-data' : undefined}>{children}</form>;
 }
 
@@ -74,25 +84,29 @@ export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;
 }
 
-export function Qualifications({ entries, admin = false }: { entries: Qualification[]; admin?: boolean }) {
+export function Qualifications({ entries, reviewContext, editable = false }: { entries: Qualification[]; reviewContext?: string; editable?: boolean }) {
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
   return <ul className="items">{entries.map(q => <li key={q.id}><strong>{q.name}</strong>
     <span className="muted">{q.verified ? 'Geprüft' : 'Prüfung offen'}{q.valid_until ? ' · Gültig bis ' + q.valid_until : ''}</span>
-    {q.has_evidence && <a href={`/nachweis/${q.id}`}>PDF herunterladen</a>}
-    {admin && <QualificationReview qualification={q}/>}</li>)}</ul>;
+    {q.has_evidence && <>{' '}<a href={reviewContext !== undefined ? `/nachweis/${q.id}/pruefung/${q.revision}` : `/nachweis/${q.id}`}
+      aria-label={`PDF herunterladen: ${q.name}`}>PDF herunterladen</a></>}
+    {reviewContext !== undefined && <QualificationReview qualification={q} formContext={reviewContext}/>}
+    {editable && <>{' '}<a href={`/?nachweis=${q.id}#nachweis-ersetzen`} aria-label={`Nachweis bearbeiten: ${q.name}`}>Nachweis bearbeiten</a></>}</li>)}</ul>;
 }
 
-function QualificationReview({ qualification }: { qualification: Qualification }) {
-  const fields = <><Hidden name="qualification" value={qualification.id}/><Hidden name="revision" value={qualification.revision}/></>;
+function QualificationReview({ qualification, formContext }: { qualification: Qualification; formContext: string }) {
+  const fields = <><Hidden name="qualification" value={qualification.id}/><Hidden name="revision" value={qualification.revision}/>
+    <Hidden name="formContext" value={formContext}/></>;
   return qualification.verified ? <Confirmation id={`revoke-${qualification.id}`} toggle="Prüfung zurücknehmen" title="Prüfung zurücknehmen?"
     detail={<p>„{qualification.name}“ gilt danach als ungeprüft. Neue Bewerbungen oder Einteilungen können dadurch gesperrt sein. Bestehende Zusagen bleiben erhalten.</p>}
     action="/dispo/nachweis-zuruecknehmen" submit="Rücknahme bestätigen">{fields}</Confirmation>
     : <Form action="/dispo/nachweis">{fields}<Submit>Als geprüft markieren</Submit></Form>;
 }
 
-export function Requests({ entries }: { entries: QualificationRequest[] }) {
-  return entries.length ? <ul className="items">{entries.map(request => <li key={request.name}><strong>{request.name}</strong>
-    <Status state={request.state}/><p className="preserve">{request.note}</p></li>)}</ul> : null;
+export function Requests({ entries, actions }: { entries: QualificationRequest[]; actions?: (request: QualificationRequest, index: number) => ReactNode }) {
+  return entries.length ? <ul className="items">{entries.map((request,index) => <li key={request.name}><strong>{request.name}</strong>
+    <Status state={request.state === 'withdrawn' ? 'request_withdrawn' : request.state}/>
+    <p className="preserve">{request.note}</p>{actions?.(request,index)}</li>)}</ul> : null;
 }
 
 export function page({ user, registrationOpen = true, title, children }: {

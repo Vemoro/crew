@@ -108,11 +108,22 @@ try {
   await admin.getByLabel("Einsatzname").fill(" ");
   await admin.getByLabel("Ort", { exact: true }).fill("Musterhalle");
   await admin.getByLabel("Treffpunkt und Hinweise").fill("Treffpunkt Tor 4");
-  await admin.getByRole("button", { name: "Einsatz anlegen", exact: true }).click();
-  await admin.getByRole("alert").waitFor();
+  const [eventFailure] = await Promise.all([
+    admin.waitForResponse(response => response.url() === origin + "/dispo/einsatz" && response.request().method() === "POST"),
+    admin.getByRole("button", { name: "Einsatz anlegen", exact: true }).click(),
+  ]);
+  assert.equal(eventFailure.status(), 422);
+  const eventTitle = admin.getByLabel("Einsatzname", { exact: true });
+  const titleError = admin.getByText("Bitte prüfe die Eingabe. Erlaubt sind bis zu 120 Zeichen.", { exact: true });
+  await titleError.waitFor();
+  const titleErrorId = await titleError.getAttribute("id");
+  assert.ok(titleErrorId);
+  assert.equal(await eventTitle.getAttribute("aria-invalid"), "true");
+  assert.equal(await eventTitle.getAttribute("aria-describedby"), titleErrorId);
+  assert.ok(await eventTitle.evaluate(node => document.activeElement === node));
   assert.equal(await admin.getByLabel("Ort", { exact: true }).inputValue(), "Musterhalle");
   assert.equal(await admin.getByLabel("Treffpunkt und Hinweise").inputValue(), "Treffpunkt Tor 4");
-  await admin.getByLabel("Einsatzname").fill("Stadtfest West");
+  await eventTitle.fill("Stadtfest West");
   await admin.getByRole("button", { name: "Einsatz anlegen", exact: true }).click();
   await admin.getByText("Schicht hinzufügen", { exact: true }).click();
   await admin.getByLabel("Schichtname").fill("Aufbau");
@@ -127,6 +138,18 @@ try {
   assert.equal(await admin.getByLabel("Vergütung pro Person in Euro").inputValue(), "80");
   await admin.getByLabel("Ende").fill(future + "T18:00");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
+  await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
+  await admin.getByText("Wähle aus, wer die Schicht sehen soll.").waitFor();
+  assert.equal(await admin.getByLabel("Veröffentlichen für").getAttribute("aria-invalid"), "true");
+  await admin.getByLabel("Veröffentlichen für").selectOption("pool");
+  await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
+  await admin.getByRole("heading", { name: "Schicht veröffentlichen?" }).waitFor();
+  await admin.getByText("Die Schicht ist anschließend für den aktiven Pool sichtbar.").waitFor();
+  assert.equal(await admin.locator(":focus").textContent(), "Abbrechen");
+  await admin.keyboard.press("Escape");
+  await admin.locator("#shift-1").getByText("Entwurf", { exact: true }).waitFor();
+  await admin.getByLabel("Veröffentlichen für").selectOption("pool");
+  await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
   await admin.getByRole("button", { name: "Schicht veröffentlichen" }).click();
   await admin.getByText("Im Pool sichtbar", { exact: true }).waitFor();
   await staffMobile.goto(origin);
@@ -134,12 +157,17 @@ try {
   assert.ok(((await mobileMenu.boundingBox())?.height ?? 0) >= 44);
   await mobileMenu.click();
   await staffMobile.getByRole("link", { name: "Schichten", exact: true }).click();
-  await staffMobile.getByRole("link", { name: "Schicht ansehen" }).click();
-  await staffMobile.getByLabel("An welchem Eingang wartest du?").fill("Tor 4");
+  await staffMobile.locator("#schichten").getByRole("link", { name: "Schicht ansehen", exact: true }).click();
+  const entranceAnswer = "Tor 4\n" + "W".repeat(180);
+  await staffMobile.getByLabel("An welchem Eingang wartest du?").fill(entranceAnswer);
   await staffMobile.getByRole("button", { name: "Interesse melden" }).click();
   await staffMobile.getByText("Interesse gemeldet", { exact: true }).waitFor();
+  await staffMobile.locator("#bewerbungen").getByRole("link", { name: "Schicht ansehen", exact: true }).click();
+  await staffMobile.getByRole("heading", { name: "Meine Antworten", exact: true }).waitFor();
+  assert.equal(await staffMobile.locator(".shift-answers dd").textContent(), entranceAnswer);
+  assert.equal(await staffMobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   await admin.reload();
-  await admin.getByText("Tor 4", { exact: true }).waitFor();
+  await admin.locator("#shift-1").getByText(entranceAnswer, { exact: true }).waitFor();
   await admin.getByRole("button", { name: "Besetzung bestätigen" }).click();
   await admin.getByText("Eingeteilt", { exact: true }).waitFor();
   await staff.goto(origin);
@@ -152,6 +180,8 @@ try {
   await admin.getByLabel("Vergütung pro Person in Euro").fill("45");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
   await admin.getByLabel("Veröffentlichen für").selectOption("invite");
+  await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
+  await admin.getByText("Die Schicht wird erst für einzeln eingeladene Personen sichtbar.").waitFor();
   await admin.getByRole("button", { name: "Schicht veröffentlichen" }).click();
   await admin.getByRole("button", { name: "Poolmitglied einladen" }).waitFor();
   await checkMobilePlanning(browser, planning, origin, show, engine);
@@ -201,7 +231,7 @@ try {
   await admin.emulateMedia({ colorScheme: "dark" });
   await show(admin, "dispo-dunkel");
 
-  await staff.getByRole("link", { name: "Schicht ansehen", exact: true }).click();
+  await staff.locator("#schichten").getByRole("link", { name: "Schicht ansehen", exact: true }).click();
   await staff.getByRole("button", { name: "Interesse melden" }).click();
   await staff.getByText("Interesse gemeldet", { exact: true }).waitFor();
   await admin.reload();
