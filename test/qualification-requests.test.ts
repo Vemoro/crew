@@ -63,10 +63,10 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   await visit("/dispo/nachforderung", other, requested, 404);
   assert.deepEqual(await requestSnapshot(), beforeRequest);
   const invalid = await visit(requestPath, admin, { ...requested, name: " ", note: "Text aus aktueller Sitzung" }, 422);
-  assert.match(invalid.html, /<input[^>]*aria-invalid="true"[^>]*name="name"[^>]*autofocus=""/);
+  assert.match(invalid.html, /<input(?=[^>]*aria-invalid="true")(?=[^>]*name="name")(?=[^>]*autofocus="")[^>]*>/);
   assert.match(invalid.html, /name="note"[^>]*>Text aus aktueller Sitzung<\/textarea>/);
   const missingNote = await visit(requestPath, admin, { ...requested, note: " " }, 422);
-  assert.match(missingNote.html, /<textarea[^>]*aria-invalid="true"[^>]*name="note"[^>]*autofocus=""/);
+  assert.match(missingNote.html, /<textarea(?=[^>]*aria-invalid="true")(?=[^>]*name="note")(?=[^>]*autofocus="")[^>]*>/);
   assert.match(missingNote.html, /name="name" value="Funk"/);
   const freshRequest = { ...requested, formContext: await requestContext(secondDispo) };
   const outcomes = await Promise.allSettled([0, 1].map(() => visit(requestPath, secondDispo, freshRequest, 303)));
