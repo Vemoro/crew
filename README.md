@@ -26,7 +26,7 @@ Bei wiederkehrenden Veranstaltungen ändern sich Ort, Uhrzeit und Besetzung. Die
 
 Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Fragen zur Schicht beantwortet es direkt bei der Bewerbung. Aufgaben wie ein nachzureichender PDF-Nachweis bleiben sichtbar, bis die Dispo sie geprüft hat.
 
-Für einen neuen Eintrag wähle im Profil „Qualifikation einreichen“. Bei einem vorhandenen Eintrag verwende „Nachweis ersetzen“. Liegt bereits eine PDF vor, wähle eine neue PDF. Der Knopf „Nachweis ersetzen“ öffnet die Rückfrage. „Nachweis ersetzen bestätigen“ sendet das Formular. Ohne JavaScript bestätigst du den Ersatz über das Kontrollkästchen im Formular. Wenn sich der Nachweis inzwischen geändert hat, öffne den aktuellen Stand erneut. Nach einem Datumsfehler kannst du das Feld korrigieren und eine vorgesehene PDF erneut auswählen.
+Für einen neuen Eintrag wähle im Profil „Qualifikation einreichen“. Öffne einen vorhandenen Eintrag über „Nachweis bearbeiten“. Markiere „Vorhandene PDF behalten“, wenn du die Datei weiterverwenden möchtest. Wähle eine neue PDF aus, wenn du die Datei ersetzen möchtest. „Änderungen prüfen“ öffnet die Rückfrage. Nach der Bestätigung prüft die Dispo den neuen Stand. Ohne JavaScript bestätigst du die Änderungen über das Kontrollkästchen im Formular. Wenn sich der Nachweis inzwischen geändert hat, öffne den aktuellen Stand erneut.
 
 ## So läuft ein Einsatz
 

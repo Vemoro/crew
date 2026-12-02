@@ -85,7 +85,7 @@ export function Qualifications({ entries, admin = false, editable = false }: { e
     <span className="muted">{q.verified ? 'Geprüft' : 'Prüfung offen'}{q.valid_until ? ' · Gültig bis ' + q.valid_until : ''}</span>
     {q.has_evidence && <>{' '}<a href={`/nachweis/${q.id}`}>PDF herunterladen</a></>}
     {admin && <QualificationReview qualification={q}/>}
-    {editable && <>{' '}<a href={`/?nachweis=${q.id}#nachweis-ersetzen`} aria-label={`Nachweis ersetzen: ${q.name}`}>Nachweis ersetzen</a></>}</li>)}</ul>;
+    {editable && <>{' '}<a href={`/?nachweis=${q.id}#nachweis-ersetzen`} aria-label={`Nachweis bearbeiten: ${q.name}`}>Nachweis bearbeiten</a></>}</li>)}</ul>;
 }
 
 function QualificationReview({ qualification }: { qualification: Qualification }) {
