@@ -24,7 +24,7 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   const origin = await database.start();
   const base = origin;
   async function visit(path: string, { cookie, data, expected = 200 }: FormRequest = {}) {
-    const response = await fetch(base + path, { method: data ? "POST" : "GET", redirect: "manual",
+    const response = await fetch(base + path, { method: data ? "POST" : "GET", redirect: "manual", proxy: false,
       headers: { origin, ...(cookie ? { Cookie: cookie } : {}) }, body: data && encodeForm(data) });
     const body = await response.text();
     assert.equal(response.status, expected, `${path}: ${body}`);

@@ -21,7 +21,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   const origin = await database.start();
   const base = origin;
   async function visit(path: string, cookie: string | undefined, data?: FormFields, expected = 200) {
-    const response = await fetch(base + path, { method: data ? "POST" : "GET", redirect: "manual",
+    const response = await fetch(base + path, { method: data ? "POST" : "GET", redirect: "manual", proxy: false,
       headers: { origin, ...(cookie ? { Cookie: cookie } : {}) }, body: data && encodeForm(data) });
     const html = await response.text();
     assert.equal(response.status, expected, html);

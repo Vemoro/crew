@@ -26,7 +26,7 @@ test("Pool-Sperre und CLI-Passwortwiederherstellung widerrufen alte Sitzungen", 
   async function request(path: string, { cookie, data, expected = 200 }: FormRequest = {}) {
     const headers: Record<string, string> = { Origin: origin };
     if (cookie) headers.Cookie = cookie;
-    const response = await fetch(base + path, { headers, method: data ? "POST" : "GET",
+    const response = await fetch(base + path, { headers, proxy: false, method: data ? "POST" : "GET",
       body: data && encodeForm(data), redirect: "manual" });
     const html = await response.text();
     assert.equal(response.status, expected, `${path}: ${html}`);

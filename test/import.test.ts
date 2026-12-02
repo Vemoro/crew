@@ -74,15 +74,15 @@ test('SQLite-Import erhält Konten, Freigaben, Revisionen, Links, Zähler und PD
   assert.deepEqual(await first(target.pool, "INSERT INTO events (title,location) VALUES ('Neu','Halle') RETURNING id"), { id: 11 });
 
   const origin = await target.start('paused');
-  const login = (email: string) => fetch(`${origin}/anmelden`, { method: 'POST', redirect: 'manual', headers: { origin },
+  const login = (email: string) => fetch(`${origin}/anmelden`, { method: 'POST', redirect: 'manual', proxy: false, headers: { origin },
     body: new URLSearchParams({ email, password }) });
   assert.equal((await login('gesperrt@example.test')).status, 422);
-  assert.equal((await fetch(origin + '/nachweis/12', { headers: { cookie: `crew_session=${token}` } })).status, 404);
-  assert.equal((await fetch(origin + '/api/auth/sign-up/email', { method: 'POST', headers: { origin } })).status, 404);
+  assert.equal((await fetch(origin + '/nachweis/12', { proxy: false, headers: { cookie: `crew_session=${token}` } })).status, 404);
+  assert.equal((await fetch(origin + '/api/auth/sign-up/email', { proxy: false, method: 'POST', headers: { origin } })).status, 404);
   const mira = await login('mira=abend@example.test');
   assert.equal(mira.status, 303);
   const cookie = mira.headers.getSetCookie()[0].split(';')[0];
-  const result = await fetch(origin + '/nachweis/12', { headers: { cookie } });
+  const result = await fetch(origin + '/nachweis/12', { proxy: false, headers: { cookie } });
   assert.deepEqual(Buffer.from(await result.arrayBuffer()), proof);
   const admin = await login('dispo@example.test');
   assert.equal(admin.headers.get('location'), '/dispo');

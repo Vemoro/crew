@@ -118,7 +118,7 @@ async function waitForTestServer(app: ReturnType<typeof Bun.spawn>, listenPort: 
   const deadline = AbortSignal.timeout(5000);
   while (app.exitCode === null && !deadline.aborted) {
     try {
-      const ready = await fetch(`http://127.0.0.1:${listenPort}/ready`, { signal: deadline });
+      const ready = await fetch(`http://127.0.0.1:${listenPort}/ready`, { signal: deadline, proxy: false, redirect: 'manual' });
       if (ready.ok && app.exitCode === null) return app;
     } catch { /* Der Server startet oder die Bereitschaftsfrist ist abgelaufen. */ }
     await Bun.sleep(50);

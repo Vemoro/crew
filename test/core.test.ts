@@ -22,7 +22,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
       const body = fields instanceof FormData || fields instanceof URLSearchParams || !fields ? fields : encodeForm(fields);
       const headers: Record<string, string> = { Origin: source };
       if (session) headers.Cookie = session;
-      const response = await fetch(base + path, { method: body ? "POST" : "GET", body, headers, redirect: "manual" });
+      const response = await fetch(base + path, { method: body ? "POST" : "GET", body, headers, redirect: "manual", proxy: false });
       const cookie = response.headers.get("set-cookie");
       if (cookie) session = cookie.split(";")[0];
       const html = await response.text();
