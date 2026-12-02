@@ -109,8 +109,8 @@ export function Requests({ entries, actions }: { entries: QualificationRequest[]
     <p className="preserve">{request.note}</p>{actions?.(request,index)}</li>)}</ul> : null;
 }
 
-export function page({ user, registrationOpen = true, title, children }: {
-  user?: Person; registrationOpen?: boolean; title: string; children: ReactNode;
+export function page({ user, formContext = '', registrationOpen = true, title, children }: {
+  user?: Person; formContext?: string; registrationOpen?: boolean; title: string; children: ReactNode;
 }) {
   const document = <html lang="de"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>{`${title} · Crew`}</title><link rel="stylesheet" href="/crew.css"/><meta name="theme-color" content="#30231d"/>
@@ -118,7 +118,7 @@ export function page({ user, registrationOpen = true, title, children }: {
     <link rel="apple-touch-icon" href="/icon-180.png"/><script src="/pwa.js" type="module"/>
     <script src="/dialogs.js" type="module"/></head><body>
     <a href="#inhalt" className="skip">Zum Inhalt</a><div className="workspace">
-      <Sidebar user={user} registrationOpen={registrationOpen}/>
+      <Sidebar user={user} formContext={formContext} registrationOpen={registrationOpen}/>
       <main id="inhalt" tabIndex={-1}>{children}</main>
     </div></body></html>;
   return '<!doctype html>' + renderToStaticMarkup(document);

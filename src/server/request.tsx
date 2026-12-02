@@ -169,9 +169,9 @@ function createResponder(origin: string) {
   };
 }
 
-function noticePage(message: string, registrationOpen: boolean, user?: Person,
+function noticePage(message: string, registrationOpen: boolean, user?: Person, formContext?: string,
   link = { href: user?.role === 'admin' ? '/dispo' : '/', label: 'Zur Übersicht' }) {
-  return page({ user, registrationOpen, title: 'Hinweis', children:
+  return page({ user, formContext, registrationOpen, title: 'Hinweis', children:
     <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={link.href}>{link.label}</a></div> });
 }
 
@@ -180,10 +180,10 @@ function interestFailure(error: InputError, form: FormData) {
     invalidCount: error instanceof InterestAnswerCountError };
 }
 
-async function serveEvidence(db: Pool, path: string, user: Person | undefined, respond: ReturnType<typeof createResponder>) {
+async function serveEvidence(db: Pool, path: string, user: Person | undefined, formContext: string, respond: ReturnType<typeof createResponder>) {
   const review = await reviewFile(db, path, user);
   if (review?.evidence) return respond(new Uint8Array(review.evidence), 200, pdfHeaders);
-  if (review && !review.current) return respond(page({ user, title: 'Nachweisstand geändert', children:
+  if (review && !review.current) return respond(page({ user, formContext, title: 'Nachweisstand geändert', children:
     <div className="narrow"><h1>Nachweisstand geändert</h1>
       <p role="alert">Dieser Link gehört zu einem früheren Nachweisstand. Öffne den aktuellen Nachweis erneut.</p>
       <a href={`/dispo#person-${review.person}`}>Zum Personalprofil in der Dispo</a></div> }), 409);
@@ -200,7 +200,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   const accounts = createAccountActions(pool, createAuth(authPool, origin, secret), trustedProxy);
   const respond = createResponder(origin);
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
-  const notice = (message: string, user?: Person, link?: { href: string; label: string }) => noticePage(message, registrationOpen, user, link);
+  const notice = (message: string, user?: Person, context?: string, link?: { href: string; label: string }) => noticePage(message, registrationOpen, user, context, link);
 
   async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '') {
     const { message } = error;
@@ -218,13 +218,13 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
-      return await shiftView(pool, user, shift, timezone, context, interestFailure(error, form)) ?? notice(message, user);
+      return await shiftView(pool, user, shift, timezone, context, interestFailure(error, form)) ?? notice(message, user, context);
     }
-    return notice(message, user, user?.role === 'staff' ? staffFormReturn(path) : undefined);
+    return notice(message, user, context, user?.role === 'staff' ? staffFormReturn(path) : undefined);
   }
 
   async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams) {
-    const evidence = await serveEvidence(pool, path, user, respond);
+    const evidence = await serveEvidence(pool, path, user, context, respond);
     if (evidence) return evidence;
     const shift = recordId(/^\/schichten\/(\d+)$/.exec(path)?.[1]);
     if (shift && !user) return redirect(`/anmelden?schicht=${shift}`);
@@ -232,7 +232,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       const body = await shiftView(pool, user, shift, timezone, context);
       if (body) return respond(body, 200);
     }
-    if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
+    if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user, context), 404);
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
     return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen,
@@ -254,10 +254,10 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         const result = await get(path, user, formSessionContext(session), url.searchParams);
         return request.method === 'HEAD' ? new Response(null, result) : result;
       }
-      if (request.method !== 'POST') return respond(notice('Die Seite ist nicht verfügbar.', user), 405, { Allow: 'GET, HEAD, POST' });
+      if (request.method !== 'POST') return respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 405, { Allow: 'GET, HEAD, POST' });
       requireInput(request.headers.get('origin') === origin, 'Der Ursprung des Formulars stimmt nicht. Öffne Crew über seine konfigurierte Adresse.');
       requireInput(registrationOpen || path !== '/registrieren', 'Die Selbstregistrierung ist derzeit pausiert.');
-      const account = path === '/anmelden' || path === '/registrieren';
+      const account = ['/anmelden', '/registrieren', '/abmelden'].includes(path);
       requireInput(account || user, 'Bitte melde dich an.');
       form = await readForm(request);
       if (account) {
@@ -265,7 +265,6 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         return redirect(result.destination, result.cookies);
       }
       requireInput(session, 'Bitte melde dich an.');
-      if (path === '/abmelden') return redirect('/', await accounts.signOut(request, session));
       const submitted = form;
       if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {
         return respond(await reviewPublication(pool, session, form), 200);
@@ -277,7 +276,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone)
           : submitPlanning(db, path, submitted, timezone, current.auth_id, secret, formSessionContext(session));
       });
-      return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user), 404);
+      return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 404);
     } catch (error) {
       if (error instanceof InputError) {
         const current = await sessionOwner(pool, session);

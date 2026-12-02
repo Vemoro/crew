@@ -3,7 +3,7 @@ import { APIError } from 'better-auth/api';
 import type { Pool } from 'pg';
 import { createPerson, verifyCredential, type CrewAuth, type Person } from './auth';
 import { first, writeTransaction, type Query } from './db';
-import { field } from './forms';
+import { field, formSessionContext, requireFormSession } from './forms';
 import { InputError, normalizeEmail, requireInput, verifyPasswordLength } from './inputs';
 import { clientAddress } from './web-config';
 
@@ -81,6 +81,7 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
   }
 
   async function submit(request: Request, path: string, form: FormData, prior: string | undefined, peer?: string, shift?: number) {
+    if (path === '/abmelden') return signOut(request, form, prior);
     const email = normalizeEmail(field(form, 'email', 254));
     const password = form.get('password');
     requireInput(typeof password === 'string' && password.length <= 128, 'Anmeldedaten prüfen.');
@@ -100,13 +101,16 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
     return result;
   }
 
-  async function signOut(request: Request, sessionId: string) {
+  async function signOut(request: Request, form: FormData, sessionId?: string) {
     return writeTransaction(pool, async db => {
+      if (!sessionId || !await sessionOwner(db, sessionId)) return { destination: '/anmelden', cookies: [] };
+      requireFormSession(form, formSessionContext(sessionId),
+        'Dieses Menü gehört zu einer früheren Sitzung. Öffne die aktuelle Übersicht, um dich abzumelden.');
       const result = await auth.api.signOut({ headers: authenticationHeaders(request), returnHeaders: true });
       await db.query('DELETE FROM auth_sessions WHERE id=$1', [sessionId]);
-      return result.headers.getSetCookie();
+      return { destination: '/', cookies: result.headers.getSetCookie() };
     });
   }
 
-  return { currentSession, submit, signOut };
+  return { currentSession, submit };
 }

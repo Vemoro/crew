@@ -130,7 +130,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const { requestKey } = profileOptions;
   const qualifications = await loadQualifications(db, user.id);
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
-  if (user.status !== 'active') return page({ user, title: 'Meine Bewerbung', children: <>{heading}
+  if (user.status !== 'active') return page({ user, formContext: profileOptions.formContext, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
       {user.review_note && <p>{user.review_note}</p>}</Box>
       <Profile user={user} qualifications={qualifications} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
@@ -159,7 +159,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
   const tasks = responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
     .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
-  return page({ user, title: 'Meine Einsätze', children: <>{heading}
+  return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
     <Box title="Als Nächstes"><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
@@ -211,7 +211,7 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const savedAnswers = hasActiveReply ? JSON.parse(response.answers) as string[] : [];
   const answeredQuestions = questions.slice(0, savedAnswers.length);
   const released = response?.status === 'withdrawn' && Boolean(response.released_by_dispo);
-  return page({ user, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
+  return page({ user, formContext, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/>
     <Alert focus={Boolean(reopen || failure?.invalidCount)} message={answerIndex === undefined ? alert : undefined}/>
     {released && <p><Status state="released"/></p>}

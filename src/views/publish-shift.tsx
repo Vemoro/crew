@@ -2,7 +2,7 @@ import type { Person } from '../server/auth';
 import { Form, Hidden, page, Submit } from './ui';
 
 export function publishShiftPreview(user: Person, shift: number, draft: { title: string; event_title: string }, audience: 'pool' | 'invite', formContext: string) {
-  return page({ user, title: 'Schicht veröffentlichen', children: <section className="narrow" aria-labelledby="publish-title">
+  return page({ user, formContext, title: 'Schicht veröffentlichen', children: <section className="narrow" aria-labelledby="publish-title">
     <h1 id="publish-title">Schicht veröffentlichen?</h1>
     <p>„{draft.title}“ im Einsatz „{draft.event_title}“ wird veröffentlicht.</p>
     <p>{audience === 'pool' ? 'Die Schicht ist anschließend für den aktiven Pool sichtbar.'
