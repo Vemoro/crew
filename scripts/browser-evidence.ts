@@ -52,9 +52,10 @@ export async function checkEvidence(staff: Page, show: ShowScreenshot) {
   }), /Erlaubt sind PDF-Dateien bis 2 MB\./);
   assert.equal(await name.inputValue(), "Ungültige Browserdatei");
   await show(staff, "pdf-formatfehler");
-  await name.fill("Browsertest Nachweis");
+  await staff.getByRole("link", { name: "Nachweis ersetzen: browsertest nachweis" }).click();
   await file.setInputFiles({ name: "browsertest.pdf", mimeType: "application/pdf", buffer: contents });
-  await submit.click();
+  await staff.getByRole("button", { name: "Nachweis ersetzen bestätigen" }).click();
+  await staff.waitForURL(/\/#profil$/);
   await link.waitFor();
   assert.equal(await staff.getByText("ungültige browserdatei", { exact: true }).count(), 0);
   assert.equal(await link.count(), 1);

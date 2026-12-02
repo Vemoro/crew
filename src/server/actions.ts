@@ -21,7 +21,8 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
       evidence = Buffer.from(await file.arrayBuffer());
       if (evidence.subarray(0, 5).toString() !== '%PDF-') throw new EvidenceInputError('Die Datei ist keine PDF-Datei.');
     }
-    await submitQualification(db, user.id, name, validUntil, evidence);
+    const replacement = form.has('qualification') ? { id: id(form, 'qualification'), revision: id(form, 'revision') } : undefined;
+    await submitQualification(db, user.id, name, validUntil, evidence, replacement);
     return '/#profil';
   }
   if (path !== '/interesse' && path !== '/absagen') return null;

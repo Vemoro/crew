@@ -23,9 +23,9 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   const base = origin;
   const server = await startTestServer(database.url, origin);
   t.after(() => stopTestServer(server));
-  async function visit(path: string, cookie: string | undefined, data?: FormFields, expected = 200) {
+  async function visit(path: string, cookie: string | undefined, data?: FormFields | FormData, expected = 200) {
     const response = await fetch(base + path, { method: data ? "POST" : "GET", redirect: "manual",
-      headers: { origin, ...(cookie ? { Cookie: cookie } : {}) }, body: data && encodeForm(data) });
+      headers: { origin, ...(cookie ? { Cookie: cookie } : {}) }, body: data instanceof FormData || !data ? data : encodeForm(data) });
     const html = await response.text();
     assert.equal(response.status, expected, html);
     return { html, cookie: response.headers.get("set-cookie")?.split(";")[0] };
@@ -51,7 +51,12 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   await db.query("UPDATE shifts SET ends=$1 WHERE id=1", [new Date(Date.now() - 10000).toISOString()]);
   assert.doesNotMatch((await visit("/dispo", admin)).html, /Besetzung prüfen\. Fehlende geprüfte Nachweise/);
   await db.query("UPDATE shifts SET starts='2099-01-01T10:00:00.000Z',ends='2099-01-01T12:00:00.000Z' WHERE id=1");
-  await visit("/qualifikation", mira, { name: "Funk", formContext }, 303);
+  const replacement = new FormData();
+  for (const [field, value] of Object.entries({ name: "Funk", formContext, qualification: "1", revision: "2" })) {
+    replacement.set(field, value);
+  }
+  replacement.set("evidence", new Blob(["%PDF-1.7 Neuer Nachweis"], { type: "application/pdf" }), "funk.pdf");
+  await visit("/qualifikation", mira, replacement, 303);
   assert.match((await visit("/", mira)).html, /In Prüfung[\s\S]+Bitte den neuen Nachweis/);
   await visit("/dispo/nachweis", admin, { qualification: 1, revision: 3 }, 303);
   await visit("/dispo/nachweis-zuruecknehmen", admin, { qualification: 1, revision: 1 }, 422);

@@ -1,5 +1,5 @@
 import { first, type Query } from './db';
-import { requireInput } from './inputs';
+import { EvidenceInputError, QualificationEditError, requireInput } from './inputs';
 
 export interface Qualification {
   id: number; person: number; name: string; valid_until: string; verified: number; revision: number; has_evidence: boolean;
@@ -19,11 +19,24 @@ async function requirePlace(db: Query, person: number, name: string, message: st
   requireInput(count && (count.existing || count.total < 30), message);
 }
 
-export async function submitQualification(db: Query, person: number, name: string, validUntil: string, evidence: Buffer | null) {
-  await requirePlace(db, person, name, 'Alle 30 Plätze für Qualifikationen sind belegt oder durch Nachforderungen reserviert.');
-  await db.query(`INSERT INTO qualifications (id,person,name,valid_until,evidence) VALUES (${nextId},$1,$2,$3,$4)
-    ON CONFLICT (person,name) DO UPDATE SET valid_until=excluded.valid_until,evidence=excluded.evidence,
-    verified=0,revision=qualifications.revision+1`, [person, name, validUntil, evidence]);
+export async function submitQualification(db: Query, person: number, name: string, validUntil: string, evidence: Buffer | null,
+  replacement?: { id: number; revision: number }) {
+  if (replacement) {
+    const changed = await db.query(`UPDATE qualifications SET valid_until=$1,evidence=$2,verified=0,revision=revision+1
+      WHERE id=$3 AND revision=$4 AND person=$5 AND name=$6 AND ($2::bytea IS NOT NULL OR evidence IS NULL)`,
+    [validUntil, evidence, replacement.id, replacement.revision, person, name]);
+    if (changed.rowCount !== 1) {
+      if (!evidence && await first(db, `SELECT 1 FROM qualifications
+        WHERE id=$1 AND revision=$2 AND person=$3 AND name=$4 AND evidence IS NOT NULL`,
+      [replacement.id, replacement.revision, person, name])) throw new EvidenceInputError('Wähle die neue PDF aus.');
+      throw new QualificationEditError('Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.');
+    }
+  } else {
+    await requirePlace(db, person, name, 'Alle 30 Plätze für Qualifikationen sind belegt oder durch Nachforderungen reserviert.');
+    const created = await db.query(`INSERT INTO qualifications (id,person,name,valid_until,evidence)
+      VALUES (${nextId},$1,$2,$3,$4) ON CONFLICT (person,name) DO NOTHING`, [person, name, validUntil, evidence]);
+    if (created.rowCount !== 1) throw new QualificationEditError('Diese Qualifikation ist vorhanden. Wähle am Eintrag „Nachweis ersetzen“.');
+  }
   await db.query(`UPDATE qualification_requests SET state='submitted' WHERE person=$1 AND name=$2 AND state='open'`, [person, name]);
 }
 

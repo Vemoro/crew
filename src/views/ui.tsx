@@ -74,12 +74,13 @@ export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;
 }
 
-export function Qualifications({ entries, admin = false }: { entries: Qualification[]; admin?: boolean }) {
+export function Qualifications({ entries, admin = false, editable = false }: { entries: Qualification[]; admin?: boolean; editable?: boolean }) {
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
   return <ul className="items">{entries.map(q => <li key={q.id}><strong>{q.name}</strong>
     <span className="muted">{q.verified ? 'Geprüft' : 'Prüfung offen'}{q.valid_until ? ' · Gültig bis ' + q.valid_until : ''}</span>
     {q.has_evidence && <a href={`/nachweis/${q.id}`}>PDF herunterladen</a>}
-    {admin && <QualificationReview qualification={q}/>}</li>)}</ul>;
+    {admin && <QualificationReview qualification={q}/>}
+    {editable && <a href={`/?nachweis=${q.id}#nachweis-ersetzen`} aria-label={`Nachweis ersetzen: ${q.name}`}>Nachweis ersetzen</a>}</li>)}</ul>;
 }
 
 function QualificationReview({ qualification }: { qualification: Qualification }) {
