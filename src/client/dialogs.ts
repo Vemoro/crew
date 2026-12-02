@@ -7,7 +7,31 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-open-di
   dialog.addEventListener("close", () => button.focus());
 }
 
+for (const form of document.querySelectorAll<HTMLFormElement>('[data-confirm-dialog]')) {
+  const dialog = document.getElementById(form.dataset.confirmDialog ?? '');
+  if (!(dialog instanceof HTMLDialogElement)) continue;
+  const fallback = form.querySelector<HTMLElement>('[data-confirm-fallback]');
+  const checkbox = fallback?.querySelector('input');
+  if (fallback && checkbox) {
+    checkbox.disabled = true;
+    fallback.hidden = true;
+  }
+  let trigger: HTMLElement | null = null;
+  form.addEventListener('submit', event => {
+    if (dialog.open && dialog.contains(event.submitter)) return;
+    event.preventDefault();
+    trigger = event.submitter ?? form.querySelector('button[type="submit"]');
+    if (!dialog.open) dialog.showModal();
+  });
+  dialog.addEventListener('close', () => trigger?.focus());
+}
+
+const initialFocus = document.querySelector<HTMLElement>('[data-error-focus]')
+  ?? document.querySelector<HTMLElement>('[data-entry-focus]');
+initialFocus?.focus();
+
 const mobileMenu = document.querySelector<HTMLDetailsElement>('.mobile-nav');
+const confirmationCancel = document.querySelector<HTMLButtonElement>('[data-confirmation-cancel]');
 const trigger = mobileMenu?.querySelector('summary');
 const navigationLinks = [...document.querySelectorAll<HTMLAnchorElement>('.sidebar nav a')];
 const desktopPanel = document.querySelector('.desktop-nav');
@@ -68,10 +92,15 @@ window.addEventListener('popstate', updateLocation);
 updateLocation();
 
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || !mobileMenu?.open || document.querySelector('dialog[open]')) return;
-  event.preventDefault();
-  mobileMenu.open = false;
-  trigger?.focus();
+  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (mobileMenu?.open) {
+    event.preventDefault();
+    mobileMenu.open = false;
+    trigger?.focus();
+  } else if (confirmationCancel) {
+    event.preventDefault();
+    confirmationCancel.click();
+  }
 });
 mobileMenu?.addEventListener('click', event => {
   const link = event.target instanceof Element ? event.target.closest('a') : undefined;
