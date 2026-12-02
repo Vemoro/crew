@@ -88,7 +88,14 @@ const eventCreationSchema = `
 ALTER TABLE events ADD COLUMN creation_request uuid UNIQUE, ADD COLUMN creator_auth_id uuid,
   ADD CONSTRAINT event_creation_owner CHECK ((creation_request IS NULL) = (creator_auth_id IS NULL));
 `;
-const migrations = [schema, eventCreationSchema];
+const migrations = [schema,
+  'ALTER TABLE people ADD COLUMN application_revision integer NOT NULL DEFAULT 1',
+  `ALTER TABLE qualification_requests
+    ADD COLUMN revision integer NOT NULL DEFAULT 1,
+    DROP CONSTRAINT qualification_requests_state_check,
+    ADD CONSTRAINT qualification_requests_state_check CHECK (state IN ('open','submitted','done','withdrawn'))`,
+  eventCreationSchema,
+];
 
 export async function schemaReady(db: Query) {
   const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
