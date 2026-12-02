@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCrewHandler } from '../src/server/request';
 import { webConfig } from '../src/server/web-config';
-import { createTestDatabase, encodeForm, seedPerson, type FormFields } from './runtime';
+import { createTestDatabase, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
 
 test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   const { pool, close } = await createTestDatabase();
@@ -41,7 +41,8 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   }
   const admin = await logIn('dispo@example.test');
   const staff = await logIn('mira.1@example.test');
-  const invite = (person: number, cookie = admin) => visit('/dispo/einladen', cookie, { shift: 11, person });
+  const formContext = profileFormContext(await (await visit('/dispo', admin)).text());
+  const invite = (person: number, cookie = admin) => visit('/dispo/einladen', cookie, { shift: 11, person, formContext });
   const panel = (body: string, shift: number) => body.split(`id="shift-${shift}"`)[1].split('class="shift"')[0];
   assert.equal((await invite(first.id, staff)).status, 404);
   assert.deepEqual((await Promise.all([invite(first.id), invite(first.id)])).map(reply => reply.status), [303, 303]);
