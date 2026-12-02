@@ -2,20 +2,37 @@ import type { Pool } from 'pg';
 import { adminHome, type Failure } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
 import { page } from '../views/ui';
+import { publishShiftPreview } from '../views/publish-shift';
 import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
-import { readForm } from './forms';
-import { EvidenceInputError, InputError, requireInput } from './inputs';
+import { formSessionContext, id, readForm, requireFormSession } from './forms';
+import { EvidenceInputError, InputError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
 import { webConfig } from './web-config';
+
+const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
 
 function recordId(value: unknown) {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
 }
 
-async function adminFailure(pool: Pool, path: string, form: FormData, message: string): Promise<Failure | undefined> {
+const pdfHeaders = { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="qualifikationsnachweis.pdf"' };
+
+async function reviewFile(pool: Pool, path: string, user?: Person) {
+  const match = /^\/nachweis\/(\d+)\/pruefung\/(\d+)$/.exec(path);
+  if (!match || user?.role !== 'admin') return undefined;
+  const id = recordId(match[1]);
+  const revision = recordId(match[2]);
+  if (!id || !revision) return undefined;
+  return first<{ evidence: Buffer | null; person: number; current: boolean }>(pool,
+    'SELECT person, revision=$2 AS current, CASE WHEN revision=$2 THEN evidence END AS evidence FROM qualifications WHERE id=$1 AND revision >= $2',
+    [id, revision]);
+}
+
+async function adminFailure(pool: Pool, path: string, form: FormData, error: InputError): Promise<Failure | undefined> {
+  const { message } = error;
   const event = recordId(form.get('event'));
   const shift = recordId(form.get('shift'));
   const person = recordId(form.get('person'));
@@ -24,7 +41,9 @@ async function adminFailure(pool: Pool, path: string, form: FormData, message: s
     return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message, form };
   }
   if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen','/dispo/sichtbarkeit'].includes(path)
-    && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) return { shift, message };
+    && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
+    return { shift, message, audienceError: error instanceof VisibilityInputError };
+  }
   if (person && ['/dispo/kontozugang','/dispo/nachforderung','/dispo/freigabe'].includes(path)
     && await first(pool, "SELECT 1 FROM people WHERE id=$1 AND role='staff'", [person])) {
     if (path === '/dispo/freigabe') return { type: 'application', person, message };
@@ -37,47 +56,73 @@ async function adminFailure(pool: Pool, path: string, form: FormData, message: s
   }
 }
 
-export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
-  const { origin, trustedProxy, registrationOpen } = config;
-  const accounts = createAccountActions(pool, createAuth(authPool, origin), trustedProxy);
+async function reviewPublication(pool: Pool, session: string, form: FormData) {
+  const current = await sessionOwner(pool, session);
+  requireInput(current?.role === 'admin', 'Bitte melde dich erneut als Dispo an.');
+  const shift = id(form, 'shift');
+  const audience = publishAudience(form.get('audience'));
+  const draft = await first<{ title: string; event_title: string }>(pool,
+    `SELECT s.title,e.title AS event_title FROM shifts s JOIN events e ON e.id=s.event
+     WHERE s.id=$1 AND s.visibility='draft' AND s.starts>$2 AND s.cancelled_at IS NULL`, [shift, new Date().toISOString()]);
+  requireInput(draft, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
+  return publishShiftPreview(current, shift, draft, audience);
+}
+
+function createResponder(origin: string) {
   const baseHeaders = {
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store',
     'Content-Security-Policy': "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     ...(origin.startsWith('https:') ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
   };
-  function respond(body: BodyInit | null, status: number, headers: Record<string, string> = {}, cookies: string[] = []) {
+  return (body: BodyInit | null, status: number, headers: Record<string, string> = {}, cookies: string[] = []) => {
     const responseHeaders = new Headers({ ...baseHeaders, 'Content-Type': 'text/html; charset=utf-8', ...headers });
     for (const cookie of cookies) responseHeaders.append('Set-Cookie', cookie);
     return new Response(body, { status, headers: responseHeaders });
-  }
-  const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
-  const notice = (message: string, user?: Person) => page({ user, registrationOpen, title: 'Hinweis', children:
-    <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={user?.role === 'admin' ? '/dispo' : '/'}>Zur Übersicht</a></div> });
+  };
+}
 
-  async function failure(path: string, error: InputError, user?: Person, form?: FormData) {
+function noticePage(message: string, registrationOpen: boolean, user?: Person, toProfile = false) {
+  return page({ user, registrationOpen, title: 'Hinweis', children:
+    <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={toProfile ? '/#profil' : user?.role === 'admin' ? '/dispo' : '/'}>{toProfile ? 'Zum aktuellen Profil' : 'Zur Übersicht'}</a></div> });
+}
+
+export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  const { origin, trustedProxy, registrationOpen } = config;
+  const accounts = createAccountActions(pool, createAuth(authPool, origin), trustedProxy);
+  const respond = createResponder(origin);
+  const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
+  const notice = (message: string, user?: Person, toProfile = false) => noticePage(message, registrationOpen, user, toProfile);
+
+  async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '') {
     const { message } = error;
-    if (error instanceof EvidenceInputError && form && user?.role === 'staff') {
-      return staffHome(pool, user, timezone, { message, form });
+    if (user?.role === 'staff' && form && (error instanceof EvidenceInputError || error instanceof QualificationEditError)) {
+      return staffHome(pool, user, timezone, error instanceof EvidenceInputError
+        ? { formContext: context, evidenceFailure: { message, form, field: error.field }, replacementId: recordId(form.get('qualification')) }
+        : { formContext: context, qualificationError: message });
     }
     if (!user && ['/anmelden', '/registrieren'].includes(path)) return authView(path, registrationOpen, { message, form });
     if (user?.role === 'admin' && form) {
-      const details = await adminFailure(pool, path, form, message);
+      const details = await adminFailure(pool, path, form, error);
       if (details) return adminHome(pool, user, timezone, details);
     }
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
       return await shiftView(pool, user, shift, timezone, { message, form }) ?? notice(message, user);
     }
-    return notice(message, user);
+    return notice(message, user, user?.role === 'staff' && profileFormPath(path));
   }
 
-  async function get(path: string, user?: Person) {
+  async function get(path: string, user: Person | undefined, context: string, replacementId?: number) {
+    const review = await reviewFile(pool, path, user);
+    if (review?.evidence) return respond(new Uint8Array(review.evidence), 200, pdfHeaders);
+    if (review && !review.current) return respond(page({ user, title: 'Nachweisstand geändert', children:
+      <div className="narrow"><h1>Nachweisstand geändert</h1>
+        <p role="alert">Dieser Link gehört zu einem früheren Nachweisstand. Öffne den aktuellen Nachweis erneut.</p>
+        <a href={`/dispo#person-${review.person}`}>Zum Personalprofil in der Dispo</a></div> }), 409);
     const evidence = recordId(/^\/nachweis\/(\d+)$/.exec(path)?.[1]);
     if (evidence && user) {
       const file = await first<{ evidence: Buffer; person: number }>(pool, 'SELECT person,evidence FROM qualifications WHERE id=$1', [evidence]);
-      if (file?.evidence && (user.role === 'admin' || user.id === file.person)) return respond(new Uint8Array(file.evidence), 200, {
-        'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="qualifikationsnachweis.pdf"',
-      });
+      if (file?.evidence && (user.role === 'admin' || user.id === file.person)) return respond(new Uint8Array(file.evidence), 200, pdfHeaders);
     }
     const shift = recordId(/^\/schichten\/(\d+)$/.exec(path)?.[1]);
     if (shift && user?.role === 'staff' && user.status === 'active') {
@@ -87,11 +132,12 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
-    return respond(user ? await staffHome(pool, user, timezone) : authView(path, registrationOpen), 200);
+    return respond(user ? await staffHome(pool, user, timezone, { formContext: context, replacementId }) : authView(path, registrationOpen), 200);
   }
 
   return async (request: Request, peer?: string) => {
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url);
+    const path = url.pathname;
     let user: Person | undefined;
     let session: string | undefined;
     let form: FormData | undefined;
@@ -104,7 +150,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);
       if (request.method === 'GET' || request.method === 'HEAD') {
-        const result = await get(path, user);
+        const result = await get(path, user, formSessionContext(session), recordId(url.searchParams.get('nachweis')));
         return request.method === 'HEAD' ? new Response(null, result) : result;
       }
       if (request.method !== 'POST') return respond(notice('Die Seite ist nicht verfügbar.', user), 405, { Allow: 'GET, HEAD, POST' });
@@ -120,16 +166,20 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       requireInput(session, 'Bitte melde dich an.');
       if (path === '/abmelden') return redirect('/', await accounts.signOut(request, session));
       const submitted = form;
+      if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {
+        return respond(await reviewPublication(pool, session, form), 200);
+      }
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, session);
         requireInput(current, 'Bitte melde dich an.');
+        if (current.role === 'staff' && profileFormPath(path)) requireFormSession(submitted, formSessionContext(session));
         return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone) : submitPlanning(db, path, submitted, timezone);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user), 404);
     } catch (error) {
       if (error instanceof InputError) {
         const current = await sessionOwner(pool, session);
-        return respond(await failure(path, error, current, form), 422);
+        return respond(await failure(path, error, current, form, formSessionContext(session)), 422);
       }
       console.error('Crew-Anfrage fehlgeschlagen.', error instanceof Error ? error.name : typeof error);
       return respond(notice('Die Anfrage konnte nicht abgeschlossen werden.'), 500);

@@ -1,5 +1,5 @@
 import { first, type Query } from './db';
-import { requireInput } from './inputs';
+import { EvidenceInputError, QualificationEditError, requireInput } from './inputs';
 
 export interface Qualification {
   id: number; person: number; name: string; valid_until: string; verified: number; revision: number; has_evidence: boolean;
@@ -19,12 +19,31 @@ async function requirePlace(db: Query, person: number, name: string, message: st
   requireInput(count && (count.existing || count.total < 30), message);
 }
 
+async function submitRequest(db: Query, person: number, name: string) {
+  await db.query(`UPDATE qualification_requests SET state='submitted' WHERE person=$1 AND name=$2 AND state='open'`, [person, name]);
+}
+
 export async function submitQualification(db: Query, person: number, name: string, validUntil: string, evidence: Buffer | null) {
   await requirePlace(db, person, name, 'Alle 30 Plätze für Qualifikationen sind belegt oder durch Nachforderungen reserviert.');
-  await db.query(`INSERT INTO qualifications (id,person,name,valid_until,evidence) VALUES (${nextId},$1,$2,$3,$4)
-    ON CONFLICT (person,name) DO UPDATE SET valid_until=excluded.valid_until,evidence=excluded.evidence,
-    verified=0,revision=qualifications.revision+1`, [person, name, validUntil, evidence]);
-  await db.query(`UPDATE qualification_requests SET state='submitted' WHERE person=$1 AND name=$2 AND state='open'`, [person, name]);
+  const created = await db.query(`INSERT INTO qualifications (id,person,name,valid_until,evidence)
+    VALUES (${nextId},$1,$2,$3,$4) ON CONFLICT (person,name) DO NOTHING`, [person, name, validUntil, evidence]);
+  if (created.rowCount !== 1) throw new QualificationEditError('Diese Qualifikation ist vorhanden. Wähle am Eintrag „Nachweis bearbeiten“.');
+  await submitRequest(db, person, name);
+}
+
+export async function replaceQualification(db: Query, person: number, id: number, revision: number,
+  validUntil: string, evidence: Buffer | null, keep: boolean) {
+  const changed = await first<{ name: string }>(db, `UPDATE qualifications
+    SET valid_until=$1,evidence=CASE WHEN $6 THEN evidence ELSE $2 END,verified=0,revision=revision+1
+    WHERE id=$3 AND revision=$4 AND person=$5
+    AND CASE WHEN $6 THEN evidence IS NOT NULL ELSE ($2::bytea IS NOT NULL OR evidence IS NULL) END RETURNING name`,
+  [validUntil, evidence, id, revision, person, keep]);
+  if (!changed) {
+    if (!keep && !evidence && await first(db, 'SELECT 1 FROM qualifications WHERE id=$1 AND revision=$2 AND person=$3 AND evidence IS NOT NULL',
+      [id, revision, person])) throw new EvidenceInputError('Wähle eine neue PDF oder bestätige, dass du die vorhandene PDF behältst.');
+    throw new QualificationEditError('Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.');
+  }
+  await submitRequest(db, person, changed.name);
 }
 
 export async function reviewQualification(db: Query, id: number, revision: number, verified: number) {

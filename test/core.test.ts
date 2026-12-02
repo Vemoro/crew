@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { missingQualifications, type Shift } from "../src/server/planning";
-import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, type FormFields } from "./runtime";
+import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, profileFormContext, type FormFields } from "./runtime";
 
 function future(days: number) {
   const date = new Date();
@@ -21,11 +21,11 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   t.after(() => stopTestServer(server));
   function client() {
     let session: string | undefined;
-    return async (path: string, fields?: FormFields | FormData | URLSearchParams, status = 200, source = origin) => {
+    return async (path: string, fields?: FormFields | FormData | URLSearchParams, status = 200, source = origin, head = false) => {
       const body = fields instanceof FormData || fields instanceof URLSearchParams || !fields ? fields : encodeForm(fields);
       const headers: Record<string, string> = { Origin: source };
       if (session) headers.Cookie = session;
-      const response = await fetch(base + path, { method: body ? "POST" : "GET", body, headers, redirect: "manual" });
+      const response = await fetch(base + path, { method: head ? "HEAD" : body ? "POST" : "GET", body, headers, redirect: "manual" });
       const cookie = response.headers.get("set-cookie");
       if (cookie) session = cookie.split(";")[0];
       const html = await response.text();
@@ -78,9 +78,25 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await addShift("Abbau", "45", 7, "18:00", "20:00");
   await addShift("Einlass", "25", 7, "15:00", "17:00");
   assert.doesNotMatch(await mira("/"), /Aufbau/);
-  await admin("/dispo/sichtbarkeit", { shift: 1, visibility: "pool" }, 303);
-  await admin("/dispo/sichtbarkeit", { shift: 2, visibility: "invite" }, 303);
-  await admin("/dispo/sichtbarkeit", { shift: 3, visibility: "pool" }, 303);
+  const draftBefore = (await db.query("SELECT visibility,placement_revision FROM shifts WHERE id=1")).rows;
+  const missingAudience = await admin("/dispo/sichtbarkeit", { shift: 1, audience: "" }, 422);
+  assert.match(missingAudience, /aria-invalid="true"[^>]*name="audience"/);
+  assert.match(missingAudience, /Wähle aus, wer die Schicht sehen soll/);
+  await admin("/dispo/sichtbarkeit", { shift: 1, visibility: "pool" }, 422);
+  await mira("/dispo/sichtbarkeit", { shift: 1, audience: "pool" }, 404);
+  await mira("/dispo/sichtbarkeit", { shift: 1, publishAudience: "pool" }, 404);
+  const preview = await admin("/dispo/sichtbarkeit", { shift: 1, audience: "pool" }, 200);
+  assert.match(preview, /„Aufbau“ im Einsatz „Stadtfest West“/);
+  assert.match(preview, /für den aktiven Pool sichtbar/);
+  assert.match(preview, /name="publishAudience" value="pool"/);
+  assert.doesNotMatch(await mira("/"), /Aufbau/);
+  assert.deepEqual((await db.query("SELECT visibility,placement_revision FROM shifts WHERE id=1")).rows, draftBefore);
+  await admin("/dispo/sichtbarkeit", { shift: 1, publishAudience: "pool" }, 303);
+  await admin("/dispo/sichtbarkeit", { shift: 1, publishAudience: "invite" }, 422);
+  const invitationPreview = await admin("/dispo/sichtbarkeit", { shift: 2, audience: "invite" }, 200);
+  assert.match(invitationPreview, /erst für einzeln eingeladene Personen sichtbar/);
+  await admin("/dispo/sichtbarkeit", { shift: 2, publishAudience: "invite" }, 303);
+  await admin("/dispo/sichtbarkeit", { shift: 3, publishAudience: "pool" }, 303);
   assert.doesNotMatch(await pending("/"), /Stadtfest West/);
   await pending("/schichten/1", undefined, 404);
   await leni("/schichten/2", undefined, 404);
@@ -90,13 +106,37 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(await mira("/schichten/2"), /Abbau/);
   assert.match(await mira("/interesse", { shift: 1, answer: "Tor 4" }, 422), /fehlen geprüfte Qualifikationen/);
   const proof = new FormData();
+  const formContext = profileFormContext(await mira("/"));
+  proof.set("formContext", formContext);
   proof.set("name", "Staplerschein");
   proof.set("evidence", new Blob(["%PDF-1.7 Testnachweis"], { type: "application/pdf" }), "muster.pdf");
   await mira("/qualifikation", proof, 303);
   assert.match(await mira("/nachweis/1"), /PDF/);
   assert.match(await admin("/nachweis/1"), /PDF/);
   await leni("/nachweis/1", undefined, 404);
-  await admin("/dispo/nachweis", { qualification: 1, revision: 1 }, 303);
+  assert.match(await admin("/dispo"), /href="\/nachweis\/1\/pruefung\/1"/);
+  assert.equal(await admin("/nachweis/1/pruefung/1"), "%PDF-1.7 Testnachweis");
+  proof.set("qualification", "1");
+  proof.set("revision", "1");
+  proof.set("confirmReplacement", "yes");
+  proof.set("validUntil", future(20));
+  proof.set("evidence", new Blob(["%PDF-1.7 Neuer Testnachweis"], { type: "application/pdf" }), "neu.pdf");
+  await mira("/qualifikation", proof, 303);
+  const beforeReview = (await db.query("SELECT * FROM qualifications WHERE id=1")).rows;
+  assert.match(await admin("/nachweis/1/pruefung/1", undefined, 409), /\/dispo#person-2/);
+  assert.equal(await admin("/nachweis/1/pruefung/1", undefined, 409, origin, true), "");
+  assert.equal(await admin("/nachweis/1/pruefung/2"), "%PDF-1.7 Neuer Testnachweis");
+  assert.equal(await mira("/nachweis/1"), "%PDF-1.7 Neuer Testnachweis");
+  assert.equal(await mira("/nachweis/1/pruefung/2", undefined, 404), await mira("/nachweis/999/pruefung/2", undefined, 404));
+  await leni("/nachweis/1/pruefung/2", undefined, 404);
+  await client()("/nachweis/1/pruefung/2", undefined, 404);
+  await admin("/dispo/nachweis", { qualification: 1, revision: 1 }, 422);
+  assert.deepEqual((await db.query("SELECT * FROM qualifications WHERE id=1")).rows, beforeReview);
+  await admin("/dispo/nachweis", { qualification: 1, revision: 2 }, 303);
+  await admin("/nachweis/1/pruefung/2", undefined, 409);
+  assert.equal(await admin("/nachweis/1/pruefung/4", undefined, 404),
+    await admin("/nachweis/999/pruefung/1", undefined, 404));
+  assert.equal(await admin("/nachweis/1/pruefung/3"), "%PDF-1.7 Neuer Testnachweis");
   assert.match(await mira("/interesse", { shift: 1 }, 422), /beantworte alle Fragen/);
   const unanswered = new URLSearchParams([["shift", "1"], ["answer", "Beispiel Tor 4"], ["answer", " "]]);
   const invalidAnswers = await mira("/interesse", unanswered, 422);
@@ -106,10 +146,12 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(await admin("/dispo"), /An welchem Eingang wartest du\?[\s\S]+Tor 4/);
   assert.match(await mira("/"), /sicherheitsfreigabe prüfen lassen/);
   assert.match(await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422), /Fehlende geprüfte Qualifikationen/);
-  await mira("/qualifikation", { name: "Sicherheitsfreigabe", validUntil: future(1) }, 303);
+  await mira("/qualifikation", { name: "Sicherheitsfreigabe", validUntil: future(1), formContext }, 303);
   await admin("/dispo/nachweis", { qualification: 2, revision: 1 }, 303);
   await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422);
-  await mira("/qualifikation", { name: "Sicherheitsfreigabe", validUntil: future(8) }, 303);
+  const replacement = await mira("/?nachweis=2");
+  assert.match(replacement, /name="revision" value="2"/);
+  await mira("/qualifikation", { validUntil: future(8), formContext, qualification: 2, revision: 2, confirmReplacement: "yes" }, 303);
   await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422);
   await admin("/dispo/nachweis", { qualification: 2, revision: 1 }, 422);
   await admin("/dispo/nachweis", { qualification: 2, revision: 3 }, 303);
@@ -148,7 +190,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await addShift("Parallele Probe A", "60", 8, "14:00", "18:00");
   await addShift("Parallele Probe B", "60", 8, "15:00", "18:00");
   for (const shift of [4, 5]) {
-    await admin("/dispo/sichtbarkeit", { shift, visibility: "pool" }, 303);
+    await admin("/dispo/sichtbarkeit", { shift, publishAudience: "pool" }, 303);
     await mira("/interesse", { shift }, 303);
   }
   const overlap = await Promise.allSettled([4, 5].map(shift => admin("/dispo/einteilen", { shift, person: 2, revision: 1 }, 303)));

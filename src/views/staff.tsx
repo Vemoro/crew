@@ -31,29 +31,70 @@ export async function loadRequests(db: Query, person: number) {
   return rows<QualificationRequest>(db, `SELECT name,note,state FROM qualification_requests WHERE person=$1 ORDER BY state='done',name`, [person]);
 }
 
-type EvidenceFailure = { message: string; form: FormData };
+type EvidenceFailure = { message: string; form: FormData; field: 'evidence' | 'validUntil' };
+type ProfileOptions = { formContext: string; evidenceFailure?: EvidenceFailure; qualificationError?: string; replacementId?: number };
 
-function Profile({ user, qualifications, evidenceFailure }: { user: Person; qualifications: Qualification[]; evidenceFailure?: EvidenceFailure }) {
+function Profile({ user, qualifications, formContext, evidenceFailure, qualificationError, replacementId }: ProfileOptions & {
+  user: Person; qualifications: Qualification[];
+}) {
+  const failedReplacement = evidenceFailure?.form.get('qualification');
+  const replacement = qualifications.find(entry => entry.id === replacementId && (!failedReplacement ||
+    evidenceFailure?.form.get('revision') === String(entry.revision)));
+  const stale = Boolean(failedReplacement && !replacement);
   return <Box title="Profil und Qualifikationen" id="profil">
-    <Form action="/verfuegbarkeit"><Field title="Typische Verfügbarkeit oder Hinweis">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={user.availability}/>}</Field>
+    <Form action="/verfuegbarkeit"><Hidden name="formContext" value={formContext}/>
+      <Field title="Typische Verfügbarkeit oder Hinweis">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={user.availability}/>}</Field>
       <Submit>Verfügbarkeit speichern</Submit></Form>
-    <Qualifications entries={qualifications}/>
-    {user.status !== 'rejected' && <Form action="/qualifikation" multipart>
-      <h3>Qualifikation einreichen oder erneuern</h3><p className="muted">Wenn du dieselbe Bezeichnung verwendest, ersetzt du den bisherigen Eintrag. Die Dispo prüft den neuen Stand.</p>
-      <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
-        defaultValue={valueOf(evidenceFailure?.form, 'name')}/>}</Field>
-      <Field title="Gültig bis (optional)">{control => <input {...control} name="validUntil" type="date"
-        defaultValue={valueOf(evidenceFailure?.form, 'validUntil')}/>}</Field>
-      <Field title="Nachweis als PDF" hint="Optional, bis 2 MB." error={evidenceFailure?.message}>{control =>
+    <Qualifications entries={qualifications} editable={user.status !== 'rejected'}/>
+    <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
+    {user.status !== 'rejected' && <QualificationForm formContext={formContext} evidenceFailure={stale ? undefined : evidenceFailure}
+      replacement={replacement}/>}
+  </Box>;
+}
+
+function QualificationForm({ formContext, evidenceFailure, replacement }: {
+  formContext: string; evidenceFailure?: EvidenceFailure; replacement?: Qualification;
+}) {
+  const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
+  const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
+  return <section id={replacement ? 'nachweis-ersetzen' : undefined} tabIndex={replacement ? -1 : undefined}>
+    <Form action={replacement ? '/qualifikation#nachweis-hinweis' : '/qualifikation'} multipart id={replacement ? 'nachweis-formular' : undefined}
+      confirmation={replacement ? 'nachweis-rueckfrage' : undefined}>
+      <Hidden name="formContext" value={formContext}/>
+      {replacement ? <><h3>Nachweis bearbeiten: {replacement.name}</h3>
+        <p>Die Dispo prüft den neuen Stand.</p>
+        <Hidden name="qualification" value={replacement.id}/><Hidden name="revision" value={replacement.revision}/></> : <>
+        <h3>Qualifikation einreichen</h3>
+        <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
+          defaultValue={valueOf(evidenceFailure?.form, 'name')}/>}</Field></>}
+      <Field title="Gültig bis (optional)" error={dateError}>{control => <input {...control} name="validUntil" type="date"
+        autoFocus={Boolean(dateError)} defaultValue={dateError ? '' : valueOf(evidenceFailure?.form, 'validUntil', replacement?.valid_until)}/>}</Field>
+      {replacement?.has_evidence && <Field title="Vorhandene PDF behalten">{control =>
+        <input {...control} type="checkbox" name="keepEvidence" value="yes"
+          defaultChecked={valueOf(evidenceFailure?.form, 'keepEvidence') === 'yes'}/>}</Field>}
+      <Field title="Nachweis als PDF" hint={replacement?.has_evidence ? 'Wähle hier eine neue PDF bis 2 MB, wenn du die Datei ersetzen möchtest.' : 'Optional, bis 2 MB.'} error={fileError}>{control =>
         <div className="file-picker">
-          <input {...control} name="evidence" type="file" accept="application/pdf" autoFocus={Boolean(evidenceFailure)}/>
+          <input {...control} name="evidence" type="file" accept="application/pdf" autoFocus={Boolean(fileError)}/>
           <div className="file-picker-control" hidden>
             <button type="button" className="quiet"><span id={`${control.id}-choose`}>Datei wählen</span></button>
             <span className="muted" role="status">Keine Datei ausgewählt</span>
           </div>
         </div>}</Field>
-      <Submit>Qualifikation einreichen</Submit></Form>}
-  </Box>;
+      {dateError && <p className="muted">Wenn du eine PDF einreichen möchtest, wähle sie vor dem erneuten Absenden aus.</p>}
+      {replacement && <div data-confirm-fallback><Field title="Ich bestätige die Änderungen am Nachweis.">{control =>
+        <input {...control} type="checkbox" name="confirmReplacement" value="yes" required/>}</Field></div>}
+      {replacement && <p><a href="/#profil">Zurück zum Profil</a></p>}
+      <Submit>{replacement ? 'Änderungen prüfen' : 'Qualifikation einreichen'}</Submit>
+    </Form>
+    {replacement && <dialog id="nachweis-rueckfrage" aria-labelledby="nachweis-rueckfrage-titel" aria-describedby="nachweis-rueckfrage-folge">
+      <h3 id="nachweis-rueckfrage-titel">Nachweis ändern?</h3>
+      <p id="nachweis-rueckfrage-folge">Die Änderungen an „{replacement.name}“ werden gespeichert. Eine neu ausgewählte PDF ersetzt die bisherige Datei. Die Dispo prüft den neuen Stand.</p>
+      <div className="dialog-actions">
+        <form method="dialog"><button className="quiet" type="submit" autoFocus>Abbrechen</button></form>
+        <button form="nachweis-formular" type="submit" name="confirmReplacement" value="yes">Änderungen bestätigen</button>
+      </div>
+    </dialog>}
+  </section>;
 }
 
 function ShiftList({ shifts, render, timezone, empty }: { shifts: Shift[]; render: (shift: Shift) => ReactNode; timezone: string; empty: string }) {
@@ -68,9 +109,9 @@ function Cancellation({ shift, revision }: { shift: Shift; revision: number }) {
   </Confirmation>;
 }
 
-export async function staffHome(db: Query, user: Person, timezone: string, evidenceFailure?: EvidenceFailure) {
+export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions) {
   const qualifications = await loadQualifications(db, user.id);
-  const profile = <Profile user={user} qualifications={qualifications} evidenceFailure={evidenceFailure}/>;
+  const profile = <Profile user={user} qualifications={qualifications} {...profileOptions}/>;
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
