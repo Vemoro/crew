@@ -109,6 +109,12 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.doesNotMatch(await mira("/"), /Treffpunkt Tor 4/);
   await admin("/dispo/einladen", { shift: 2, person: 2 }, 303);
   assert.match(await mira("/schichten/2"), /Abbau/);
+  const requirements = await mira("/schichten/1");
+  assert.match(requirements, /Vor der Bewerbung erforderlich<\/h2><p>staplerschein<\/p>/);
+  assert.match(requirements, /Vor der Einteilung erforderlich<\/h2><p>sicherheitsfreigabe<\/p>/);
+  assert.equal(requirements.match(/staplerschein/g)?.length, 1);
+  assert.equal(requirements.match(/sicherheitsfreigabe/g)?.length, 1);
+  assert.doesNotMatch(requirements, /Interesse melden/);
   assert.match(await mira("/interesse", { shift: 1, answer: "Tor 4" }, 422), /fehlen geprüfte Qualifikationen/);
   const proof = new FormData();
   const formContext = profileFormContext(await mira("/"));
@@ -138,6 +144,10 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await admin("/dispo/nachweis", { qualification: 1, revision: 1 }, 422);
   assert.deepEqual((await db.query("SELECT * FROM qualifications WHERE id=1")).rows, beforeReview);
   await admin("/dispo/nachweis", { qualification: 1, revision: 2 }, 303);
+  const readyToApply = await mira("/schichten/1");
+  assert.doesNotMatch(readyToApply, /Vor der Bewerbung erforderlich|staplerschein/);
+  assert.match(readyToApply, /Vor der Einteilung erforderlich<\/h2><p>sicherheitsfreigabe<\/p>/);
+  assert.match(readyToApply, /Interesse melden/);
   await admin("/nachweis/1/pruefung/2", undefined, 409);
   assert.equal(await admin("/nachweis/1/pruefung/4", undefined, 404),
     await admin("/nachweis/999/pruefung/1", undefined, 404));
