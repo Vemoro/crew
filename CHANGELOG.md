@@ -20,6 +20,7 @@
 ### Konsistenz und Betrieb
 
 - Veraltete Formulare dürfen neuere Bewerbungs-, Pool- oder Verfügbarkeitsdaten nicht überschreiben. Personal- und Dispo-Aktionen binden die Übermittlung an die ursprüngliche Sitzung. Crew übernimmt einen Kontowechsel erst mit erfolgreicher Anmeldung.
+- Das PostgreSQL-Schema wechselt von Version 1 auf 5. Vor dem Update sichern, mit `bun run migrate` migrieren und den Zugriff erst nach erfolgreicher Prüfung von `/ready` freigeben. Für den Rückweg zur alten Version wird die Sicherung vor der Migration benötigt. [Bestehende PostgreSQL-Installation aktualisieren](docs/installation.md#bestehende-postgresql-installation-aktualisieren)
 - Tests für HTTPS-Proxy, HTTP und Browser laufen auf isolierten Ports. Die Quellpaket-Dokumentation erklärt Installation, Integritätsprüfung und Freigabe.
 
 ## 0.1.0.0
