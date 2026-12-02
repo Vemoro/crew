@@ -111,7 +111,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     return notice(message, user, user?.role === 'staff' && profileFormPath(path));
   }
 
-  async function get(path: string, user: Person | undefined, context: string, replacementId?: number) {
+  async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams) {
     const review = await reviewFile(pool, path, user);
     if (review?.evidence) return respond(new Uint8Array(review.evidence), 200, pdfHeaders);
     if (review && !review.current) return respond(page({ user, title: 'Nachweisstand geändert', children:
@@ -129,9 +129,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (body) return respond(body, 200);
     }
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
-    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone), 200) : redirect('/dispo');
+    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, undefined, query), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
-    return respond(user ? await staffHome(pool, user, timezone, { formContext: context, replacementId }) : authView(path, registrationOpen), 200);
+    return respond(user ? await staffHome(pool, user, timezone, { formContext: context, replacementId: recordId(query.get('nachweis')) }) : authView(path, registrationOpen), 200);
   }
 
   return async (request: Request, peer?: string) => {
@@ -149,7 +149,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);
       if (request.method === 'GET' || request.method === 'HEAD') {
-        const result = await get(path, user, formSessionContext(session), recordId(url.searchParams.get('nachweis')));
+        const result = await get(path, user, formSessionContext(session), url.searchParams);
         return request.method === 'HEAD' ? new Response(null, result) : result;
       }
       if (request.method !== 'POST') return respond(notice('Die Seite ist nicht verfügbar.', user), 405, { Allow: 'GET, HEAD, POST' });

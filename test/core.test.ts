@@ -48,6 +48,19 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await mira("/dispo/freigabe", { person: 2, status: "active" }, 404);
   await admin("/dispo/freigabe", { person: 2, status: "active" }, 303);
   await admin("/dispo/freigabe", { person: 3, status: "active" }, 303);
+  await mira("/dispo?suche=mira", undefined, 303);
+  const foundByName = await admin("/dispo?suche=LeNi&status=active");
+  assert.match(foundByName, /id="person-3"/);
+  assert.doesNotMatch(foundByName, /id="person-2"/);
+  assert.match(foundByName, /Aktive Poolmitglieder<\/span><strong>2<\/strong>/);
+  const foundByEmail = await admin("/dispo?suche=ABEND%40example.test");
+  assert.match(foundByEmail, /id="person-2"/);
+  assert.doesNotMatch(foundByEmail, /id="person-3"/);
+  assert.match(await admin("/dispo?status=pending"), /id="person-4"/);
+  const noMatch = await admin("/dispo?suche=abend&status=pending");
+  assert.match(noMatch, /Keine Personen passen zu den Filtern/);
+  assert.match(noMatch, /href="\/dispo#personal">Filter zurücksetzen/);
+  assert.doesNotMatch(noMatch, /id="person-2"/);
   assert.match(await admin("/dispo/einsatz", { title: "Stadtfest West", location: "Musterhalle", reference: "Desk DEMO-1",
     instructions: "Treffpunkt Tor 4" }, 422, "https://not-crew.example.test"), /Ursprung/);
   await admin("/dispo/einsatz", { title: "Stadtfest West", location: "Musterhalle", reference: "Desk DEMO-1",
@@ -81,6 +94,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   const invitationPreview = await admin("/dispo/sichtbarkeit", { shift: 2, audience: "invite" }, 200);
   assert.match(invitationPreview, /erst für einzeln eingeladene Personen sichtbar/);
   await admin("/dispo/sichtbarkeit", { shift: 2, publishAudience: "invite" }, 303);
+  assert.match(await admin("/dispo?suche=nicht-vorhanden"), /<option value="2">Mira &lt;Nord&gt; · mira=abend@example\.test<\/option>/);
   await admin("/dispo/sichtbarkeit", { shift: 3, publishAudience: "pool" }, 303);
   assert.doesNotMatch(await pending("/"), /Stadtfest West/);
   await pending("/schichten/1", undefined, 404);
