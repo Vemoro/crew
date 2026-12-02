@@ -28,11 +28,12 @@ sha256sum --check "$backup.sha256" &&
 docker compose -p crew-restore up -d --wait postgres &&
 docker compose -p crew-restore exec -T postgres psql -X -U crew -d crew \
   --single-transaction -v ON_ERROR_STOP=1 < "$backup" &&
+docker compose -p crew-restore run --rm -T --no-deps crew bun run migrate &&
 docker compose -p crew-restore run --rm -T --no-deps crew bun run admin invalidate-sessions &&
 docker compose -p crew-restore up -d crew
 ```
 
-Für einen nativen Restore verwende `psql` mit denselben Optionen und der Verbindungsadresse der leeren Zieldatenbank. Beende alle aus dem Dump übernommenen Sitzungen mit `bun run admin invalidate-sessions`, bevor der Webdienst erreichbar wird. Prüfe die Anmeldung, Planung und stichprobenartig PDF-Nachweise. Führe zwischen Sicherung und Wiederanlauf erfolgte Profilbereinigungen erneut aus. [Profilbereinigung](personendaten.md)
+Für einen nativen Restore verwende `psql` mit denselben Optionen und der Verbindungsadresse der leeren Zieldatenbank. Führe `bun run migrate` mit dem Crew-Stand des neuen Webdienstes aus, damit auch ältere PostgreSQL-Dumps das passende Schema erhalten. Beende alle aus dem Dump übernommenen Sitzungen mit `bun run admin invalidate-sessions`, bevor der Webdienst erreichbar wird. Prüfe die Anmeldung, Planung und stichprobenartig PDF-Nachweise. Führe zwischen Sicherung und Wiederanlauf erfolgte Profilbereinigungen erneut aus. [Profilbereinigung](personendaten.md)
 
 `bun scripts/check-restore.ts` erzeugt in der CI und lokal synthetische Daten in getrennten Compose-Projekten. Die Probe prüft einen beschädigten Dump, den Wiederanlauf und den Sitzungswiderruf. Sie entfernt danach die Container und Volumes der Prüfprojekte.
 
