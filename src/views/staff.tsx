@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
 import { first, rows, type Query } from '../server/db';
-import { canSee, missingQualifications, missingRequirements, shiftQuery, type Reply, type Shift } from '../server/planning';
+import { canSee, missingRequirements, missingRequirementsForShift, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, money, page, valueOf, type StatusName } from './ui';
@@ -142,14 +142,23 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     : states.get(shift.id)?.released_by_dispo ? 'released' : states.get(shift.id)?.status ?? 'interested';
   const upcoming = responses.filter(shift => shift.ends > now && state(shift) === 'assigned');
   const open = offers.filter(shift => !states.has(shift.id) || !['assigned','interested'].includes(state(shift)));
-  const tasks = (await Promise.all(responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
-    .map(async shift => (await missingQualifications(db, shift, user.id, 'assign', timezone))
-      .map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` }))))).flat();
+  const verified = qualifications.filter(qualification => qualification.verified === 1);
+  const missingNames = (shift: Shift) => missingRequirementsForShift(shift, verified, timezone).map(requirement => requirement.name);
+  const upcomingProofs = new Map(upcoming.filter(shift => shift.starts > now)
+    .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
+  const tasks = responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
+    .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
   return page({ user, title: 'Meine Einsätze', children: <>{heading}
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(upcoming.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
     <Box title="Als Nächstes"><ShiftList shifts={upcoming} timezone={timezone} empty="Du bist für keine bevorstehende Schicht eingeteilt."
-      render={shift => <><p className="preserve">{shift.instructions}</p>{shift.starts > now && <Cancellation shift={shift} revision={states.get(shift.id)!.revision}/>}</>}/></Box>
+      render={shift => {
+        const missing = upcomingProofs.get(shift.id);
+        return <><p className="preserve">{shift.instructions}</p>
+          {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
+            <a href="/#profil">Qualifikationen ansehen</a></div> : null}
+          {shift.starts > now && <Cancellation shift={shift} revision={states.get(shift.id)!.revision}/>}</>;
+      }}/></Box>
     <Box title="Offene Schichten" id="schichten"><ShiftList shifts={open} timezone={timezone} empty="Zurzeit gibt es keine neuen Schichtangebote für dich."
       render={shift => <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a>}/></Box>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={[...responses,...cancelledInvites]} timezone={timezone} empty="Deine Bewerbungen und Zusagen erscheinen hier."
