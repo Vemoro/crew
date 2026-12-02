@@ -18,6 +18,11 @@ function recordId(value: unknown) {
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
 }
 
+function profileQuery(context: string, query: URLSearchParams) {
+  const requestKey = query.get('nachforderung') ?? undefined;
+  return { formContext: context, replacementId: requestKey === undefined ? recordId(query.get('nachweis')) : undefined, requestKey };
+}
+
 const pdfHeaders = { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="qualifikationsnachweis.pdf"' };
 
 async function reviewFile(pool: Pool, path: string, user?: Person) {
@@ -133,7 +138,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, undefined, recordId(query.get('profil'))), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
-    return respond(user ? await staffHome(pool, user, timezone, { formContext: context, replacementId: recordId(query.get('nachweis')) }) : authView(path, registrationOpen), 200);
+    return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen), 200);
   }
 
   return async (request: Request, peer?: string) => {

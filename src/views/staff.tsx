@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
 import { first, rows, type Query } from '../server/db';
@@ -35,8 +36,12 @@ export async function loadRequests(db: Query, person: number, includeWithdrawn =
 type EvidenceFailure = { message: string; form: FormData; field: 'evidence' | 'validUntil' };
 type ProfileOptions = { formContext: string; evidenceFailure?: EvidenceFailure; qualificationError?: string; replacementId?: number };
 
-function Profile({ user, qualifications, formContext, evidenceFailure, qualificationError, replacementId }: ProfileOptions & {
-  user: Person; qualifications: Qualification[];
+function requestedNameKey(context: string, request: QualificationRequest) {
+  return createHash('sha256').update('crew-request-name\0').update(JSON.stringify([context, request.name, request.revision])).digest('hex');
+}
+
+function Profile({ user, qualifications, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestMissing }: ProfileOptions & {
+  user: Person; qualifications: Qualification[]; requestName?: string; requestMissing?: boolean;
 }) {
   const failedReplacement = evidenceFailure?.form.get('qualification');
   const replacement = qualifications.find(entry => entry.id === replacementId && (!failedReplacement ||
@@ -48,17 +53,19 @@ function Profile({ user, qualifications, formContext, evidenceFailure, qualifica
       <Submit>Verfügbarkeit speichern</Submit></Form>
     <Qualifications entries={qualifications} editable={user.status !== 'rejected'}/>
     <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
+    {user.status === 'rejected' && requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar."/>}
     {user.status !== 'rejected' && <QualificationForm formContext={formContext} evidenceFailure={stale ? undefined : evidenceFailure}
-      replacement={replacement}/>}
+      replacement={replacement} requestName={requestName} requestMissing={requestMissing}/>}
   </Box>;
 }
 
-function QualificationForm({ formContext, evidenceFailure, replacement }: {
-  formContext: string; evidenceFailure?: EvidenceFailure; replacement?: Qualification;
+function QualificationForm({ formContext, evidenceFailure, replacement, requestName, requestMissing }: {
+  formContext: string; evidenceFailure?: EvidenceFailure; replacement?: Qualification; requestName?: string; requestMissing?: boolean;
 }) {
   const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
   const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
-  return <section id={replacement ? 'nachweis-ersetzen' : undefined} tabIndex={replacement ? -1 : undefined}>
+  return <section id={replacement ? 'nachweis-ersetzen' : 'qualifikation-einreichen'} tabIndex={-1}>
+    {requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar. Du kannst eine Qualifikation im Profil einreichen."/>}
     <Form action={replacement ? '/qualifikation#nachweis-hinweis' : '/qualifikation'} multipart id={replacement ? 'nachweis-formular' : undefined}
       confirmation={replacement ? 'nachweis-rueckfrage' : undefined}>
       <Hidden name="formContext" value={formContext}/>
@@ -67,7 +74,7 @@ function QualificationForm({ formContext, evidenceFailure, replacement }: {
         <Hidden name="qualification" value={replacement.id}/><Hidden name="revision" value={replacement.revision}/></> : <>
         <h3>Qualifikation einreichen</h3>
         <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
-          defaultValue={valueOf(evidenceFailure?.form, 'name')}/>}</Field></>}
+          autoFocus={Boolean(requestName)} defaultValue={valueOf(evidenceFailure?.form, 'name', requestName)}/>}</Field></>}
       <Field title="Gültig bis (optional)" error={dateError}>{control => <input {...control} name="validUntil" type="date"
         autoFocus={Boolean(dateError)} defaultValue={dateError ? '' : valueOf(evidenceFailure?.form, 'validUntil', replacement?.valid_until)}/>}</Field>
       {replacement?.has_evidence && <Field title="Vorhandene PDF behalten">{control =>
@@ -110,13 +117,14 @@ function Cancellation({ shift, revision }: { shift: Shift; revision: number }) {
   </Confirmation>;
 }
 
-export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions) {
+export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string }) {
+  const { requestKey } = profileOptions;
   const qualifications = await loadQualifications(db, user.id);
-  const profile = <Profile user={user} qualifications={qualifications} {...profileOptions}/>;
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
-      {user.review_note && <p>{user.review_note}</p>}</Box>{profile}</> });
+      {user.review_note && <p>{user.review_note}</p>}</Box>
+      <Profile user={user} qualifications={qualifications} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
   const now = new Date().toISOString();
   const [responses, relations, cancelledInvites, offers, requests] = await Promise.all([
     rows<Shift>(db, shiftQuery + ' JOIN responses r ON r.shift=s.id WHERE r.person=$1 ORDER BY s.starts', [user.id]),
@@ -128,6 +136,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     loadRequests(db, user.id),
   ]);
   const states = new Map(relations.map(item => [item.shift,item]));
+  const requestName = requestKey ? requests.find(request => request.state === 'open' &&
+    requestedNameKey(profileOptions.formContext, request) === requestKey)?.name : undefined;
   const state = (shift: Shift): StatusName => shift.cancelled_at ? 'cancelled'
     : states.get(shift.id)?.released_by_dispo ? 'released' : states.get(shift.id)?.status ?? 'interested';
   const upcoming = responses.filter(shift => shift.ends > now && state(shift) === 'assigned');
@@ -146,9 +156,11 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       render={shift => <><p><Status state={state(shift)}/></p>{state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
         <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={states.get(shift.id)!.revision}/>
         <Submit>Interesse zurückziehen</Submit></Form>}</>}/></Box>
-    <Box title="Aufgaben" id="aufgaben"><Requests entries={requests}/>{user.review_note && <p>{user.review_note}</p>}
+    <Box title="Aufgaben" id="aufgaben"><Requests entries={requests} actions={request => request.state === 'open' &&
+      <a href={`/?nachforderung=${requestedNameKey(profileOptions.formContext, request)}#qualifikation-einreichen`}
+        aria-label={`Bezeichnung übernehmen: ${request.name}`}>Bezeichnung übernehmen</a>}/>{user.review_note && <p>{user.review_note}</p>}
       {tasks.length ? <ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}</Box>
-    {profile}</> });
+    <Profile user={user} qualifications={qualifications} {...profileOptions} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
 }
 
 export async function shiftView(db: Query, user: Person, id: number, timezone: string, failure?: { message: string; form: FormData }) {
