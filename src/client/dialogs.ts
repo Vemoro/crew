@@ -56,15 +56,14 @@ markCurrentSection();
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
-  if (confirmationCancel) {
+  if (mobileMenu?.open) {
+    event.preventDefault();
+    mobileMenu.open = false;
+    trigger?.focus();
+  } else if (confirmationCancel) {
     event.preventDefault();
     confirmationCancel.click();
-    return;
   }
-  if (!mobileMenu?.open) return;
-  event.preventDefault();
-  mobileMenu.open = false;
-  trigger?.focus();
 });
 mobileMenu?.addEventListener('click', event => {
   const link = event.target instanceof Element ? event.target.closest('a') : undefined;
