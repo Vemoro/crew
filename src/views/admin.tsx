@@ -6,36 +6,47 @@ import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, R
   Submit, date, page, valueOf } from './ui';
 
 export interface Failure {
-  message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request';
+  message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
   event?: number; shift?: number; person?: number; audienceError?: boolean;
 }
-type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'>;
+type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
+  & { application_revision: number };
 type NamedReply = Reply & { name: string; access_suspended: number };
 
-async function staffReview(db: Query, person: Staff, failure?: Failure) {
-  const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id)]);
+async function staffReview(db: Query, person: Staff, formContext: string, failure?: Failure, selected = false) {
+  const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const suspended = Boolean(person.access_suspended);
   const accessTitle = suspended ? 'Zugang wieder freigeben?' : 'Zugang sperren?';
-  return <li id={`person-${person.id}`} key={person.id}><details open={Boolean(failure)}><summary>{person.name}{' '}
+  const focusable = selected || failure?.type === 'application' || failure?.type === 'request-withdrawal' || failure?.type === 'account-access';
+  return <li id={`person-${person.id}`} tabIndex={focusable ? -1 : undefined} key={person.id}><details open={selected || Boolean(failure)}><summary>{person.name}{' '}
     {suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}</summary>
     <Alert message={failure?.message}/><p>{person.email}</p><p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
-    <Qualifications entries={qualifications} admin/><Requests entries={requests}/>
+    {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
+    {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
+    <Qualifications entries={qualifications} admin/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
+      <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
+        action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
+        detail={<><p><strong>{request.name}</strong> · {person.name}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
+        <Hidden name="person" value={person.id}/><Hidden name="name" value={request.name}/><Hidden name="revision" value={request.revision}/>
+      </Confirmation>}/>
     {person.status === 'active' && !suspended && <details open={Boolean(values)}><summary>Nachweis anfordern</summary>
       <Form action="/dispo/nachforderung"><Hidden name="person" value={person.id}/>
         <Field title="Bezeichnung (wie im Personalnachweis)">{control => <input {...control} name="name" maxLength={100} required defaultValue={valueOf(values,'name')}/>}</Field>
         <Field title="Anforderung für das Personalportal">{control => <textarea {...control} name="note" maxLength={1000} required defaultValue={valueOf(values,'note')}/>}</Field>
         <Submit>Nachweis anfordern</Submit></Form></details>}
     {person.status !== 'active' ? <Form action="/dispo/freigabe"><Hidden name="person" value={person.id}/>
-      <Field title="Rückmeldung an die Person (optional)">{control => <textarea {...control} name="note" maxLength={1000}/>}</Field>
-      <Field title="Entscheidung">{control => <select {...control} name="status"><option value="pending">In Prüfung belassen</option>
+      <Hidden name="revision" value={person.application_revision}/>
+      <Field title="Rückmeldung an die Person (optional)">{control => <textarea {...control} name="note" maxLength={1000} defaultValue={person.review_note}/>}</Field>
+      <Field title="Entscheidung">{control => <select {...control} name="status" defaultValue={person.status}><option value="pending">In Prüfung belassen</option>
         <option value="active">In den Pool aufnehmen</option><option value="rejected">Ablehnen</option></select>}</Field>
       <Submit>Entscheidung speichern</Submit></Form>
       : <Confirmation id={`access-${person.id}`} title={accessTitle} toggle={accessTitle.slice(0,-1)} action="/dispo/kontozugang"
         submit={suspended ? 'Zugang freigeben' : 'Sperre bestätigen'} danger={!suspended}
         detail={<><p><strong>{person.name}</strong></p><p>{suspended ? 'Die Person kann sich wieder anmelden. Frühere Sitzungen bleiben ungültig.'
           : 'Die Person wird abgemeldet. Bestätigte Schichten bleiben reserviert, bis die Dispo sie prüft.'}</p></>}>
-        <Hidden name="person" value={person.id}/><Hidden name="revision" value={person.access_revision}/><Hidden name="action" value={suspended ? 'resume' : 'suspend'}/>
+        <Hidden name="person" value={person.id}/><Hidden name="revision" value={person.access_revision}/>
+        <Hidden name="action" value={suspended ? 'resume' : 'suspend'}/><Hidden name="formContext" value={formContext}/>
       </Confirmation>}
   </details></li>;
 }
@@ -78,8 +89,8 @@ function Invitation({ shift, staff }: { shift: Shift; staff: Staff[] }) {
       </Form></dialog></>;
 }
 
-function ShiftReply({ shift, response, upcoming, needsQualification, missing }: {
-  shift: Shift; response: NamedReply; upcoming: boolean; needsQualification: boolean; missing: string[];
+function ShiftReply({ shift, response, upcoming, needsQualification, missing, formContext }: {
+  shift: Shift; response: NamedReply; upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string;
 }) {
   const answers = JSON.parse(response.answers) as string[];
   const questions = JSON.parse(shift.questions) as string[];
@@ -93,7 +104,7 @@ function ShiftReply({ shift, response, upcoming, needsQualification, missing }: 
     {upcoming && response.status === 'assigned' && <Confirmation id={`release-${shift.id}-${response.person}`} toggle="Platz freigeben" title="Platz freigeben?"
       action="/dispo/platz-freigeben" submit="Platzfreigabe bestätigen"
       detail={<p>Der Platz von {response.name} in „{shift.title}“ wird wieder frei. Für diese Person entfällt die erwartete Vergütung für die Schicht.</p>}>
-      <ReplyFields shift={shift} response={response}/></Confirmation>}
+      <ReplyFields shift={shift} response={response}/><Hidden name="formContext" value={formContext}/></Confirmation>}
   </li>;
 }
 
@@ -102,7 +113,7 @@ function ReplyFields({ shift, response }: {shift: Shift; response: Reply}) {
   return <><Hidden name="shift" value={shift.id}/><Hidden name="person" value={response.person}/><Hidden name="revision" value={response.revision}/></>;
 }
 
-async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, failure?: Failure) {
+async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, failure?: Failure) {
   const [responses, invited] = await Promise.all([
     rows<NamedReply>(db, `SELECT r.*,p.name,p.access_suspended FROM responses r JOIN people p ON p.id=r.person
       WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`, [shift.id]),
@@ -114,9 +125,10 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
-    upcoming={upcoming} needsQualification={needsQualification} missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
+    upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
+    missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
-  return <div className="shift" id={`shift-${shift.id}`} key={shift.id}><h3>{shift.title}</h3>
+  return <div className="shift" id={`shift-${shift.id}`} tabIndex={failure ? -1 : undefined} key={shift.id}><h3>{shift.title}</h3>
     <Alert message={audienceError ? undefined : failure?.message}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
@@ -131,7 +143,8 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"
       detail={<p>„{shift.title}“ ist anschließend für weitere Bewerbungen und Einteilungen geschlossen. Die erwartete Vergütung für diese Schicht entfällt im Portal.</p>}>
-      <Hidden name="shift" value={shift.id}/><Hidden name="revision" value={shift.placement_revision}/></Confirmation>}
+      <Hidden name="shift" value={shift.id}/><Hidden name="revision" value={shift.placement_revision}/>
+      <Hidden name="formContext" value={formContext}/></Confirmation>}
     {upcoming && shift.visibility === 'invite' && eligible.length > 0 && <Invitation shift={shift} staff={eligible}/>}
     {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Rückmeldungen.</Empty>}</div>;
 }
@@ -147,16 +160,17 @@ function NewEvent({ open, failure }: { open: boolean; failure?: Failure }) {
       <Submit>Einsatz anlegen</Submit></Form></details>;
 }
 
-export async function adminHome(db: Query, user: Person, timezone: string, failure?: Failure) {
+export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, failure?: Failure, openPerson?: number) {
   const [staff,events,shifts] = await Promise.all([
-    rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
+    rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision
+      FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
     rows<CrewEvent>(db,'SELECT * FROM events ORDER BY id DESC'), rows<Shift>(db,shiftQuery+' ORDER BY s.starts'),
   ]);
-  const people = await Promise.all(staff.map(person => staffReview(db,person,failure?.person === person.id ? failure : undefined)));
+  const people = await Promise.all(staff.map(person => staffReview(db,person,formContext,failure?.person === person.id ? failure : undefined,person.id === openPerson)));
   const now = new Date().toISOString();
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
-    const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,failure?.shift === shift.id ? failure : undefined)));
+    const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,formContext,failure?.shift === shift.id ? failure : undefined)));
     return <article id={`event-${event.id}`} key={event.id}><h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
