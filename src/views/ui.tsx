@@ -30,8 +30,8 @@ export function Box({ title, id, children }: { title: string; id?: string; child
 }
 
 export function Empty({ children }: { children: ReactNode }) { return <p className="muted">{children}</p>; }
-export function Alert({ message, focus = false }: { message?: string; focus?: boolean }) {
-  return message ? <p className="form-error" role="alert" tabIndex={focus ? -1 : undefined} data-error-focus={focus || undefined}>{message}</p> : null;
+export function Alert({ message, focus = false, id }: { message?: string; focus?: boolean; id?: string }) {
+  return message ? <p id={id} className="form-error" role="alert" tabIndex={focus ? -1 : undefined} data-error-focus={focus || undefined}>{message}</p> : null;
 }
 type FieldControl = { id: string; 'aria-describedby'?: string; 'aria-invalid'?: true };
 
@@ -83,9 +83,9 @@ export function Qualifications({ entries, admin = false, editable = false }: { e
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
   return <ul className="items">{entries.map(q => <li key={q.id}><strong>{q.name}</strong>
     <span className="muted">{q.verified ? 'Geprüft' : 'Prüfung offen'}{q.valid_until ? ' · Gültig bis ' + q.valid_until : ''}</span>
-    {q.has_evidence && <a href={`/nachweis/${q.id}`}>PDF herunterladen</a>}
+    {q.has_evidence && <>{' '}<a href={`/nachweis/${q.id}`}>PDF herunterladen</a></>}
     {admin && <QualificationReview qualification={q}/>}
-    {editable && <a href={`/?nachweis=${q.id}#nachweis-ersetzen`} aria-label={`Nachweis ersetzen: ${q.name}`}>Nachweis ersetzen</a>}</li>)}</ul>;
+    {editable && <>{' '}<a href={`/?nachweis=${q.id}#nachweis-ersetzen`} aria-label={`Nachweis ersetzen: ${q.name}`}>Nachweis ersetzen</a></>}</li>)}</ul>;
 }
 
 function QualificationReview({ qualification }: { qualification: Qualification }) {
