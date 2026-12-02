@@ -306,16 +306,21 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const ambiguous = ambiguousShifts(shifts, timezone);
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
-    const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,formContext,
+    const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
+    const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
+    const renderShift = (shift: Shift) => planningShift(db,shift,staff,timezone,formContext,
       ambiguous.has(shift.id),
-      failure?.shift === shift.id ? failure : undefined)));
+      failure?.shift === shift.id ? failure : undefined);
+    const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id)}
-        formContext={formContext} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{eventShifts}</article>;
+        formContext={formContext} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
+      {historyViews.length > 0 && <details data-shift-history="true" open={history.some(shift => shift.id === failure?.shift)}>
+        <summary>Frühere und zurückgenommene Schichten</summary>{historyViews}</details>}</article>;
   }));
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
   return page({ user, formContext, title: 'Disposition', children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
