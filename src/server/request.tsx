@@ -122,7 +122,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, session);
         requireInput(current, 'Bitte melde dich an.');
-        return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone) : submitPlanning(db, path, submitted, timezone);
+        return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone)
+          : submitPlanning(db, path, submitted, timezone, current.auth_id);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user), 404);
     } catch (error) {

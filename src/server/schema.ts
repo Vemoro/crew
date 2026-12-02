@@ -84,13 +84,21 @@ CREATE TABLE auth_verifications (
 CREATE INDEX auth_verifications_identifier ON auth_verifications(identifier);
 `;
 
+const eventCreationSchema = `
+ALTER TABLE events ADD COLUMN creation_request uuid UNIQUE, ADD COLUMN creator_auth_id uuid,
+  ADD CONSTRAINT event_creation_owner CHECK ((creation_request IS NULL) = (creator_auth_id IS NULL));
+`;
+const migrations = [schema, eventCreationSchema];
+
 export async function ensureSchema(db: Query) {
   await db.query('CREATE TABLE IF NOT EXISTS crew_schema (version integer PRIMARY KEY)');
-  const result = await db.query<{ version: number }>('SELECT version FROM crew_schema');
-  if (result.rows.some(row => row.version !== 1)) throw new Error('Unbekannte Version des Crew-Datenbankschemas.');
-  if (result.rowCount === 0) {
-    await db.query(schema);
-    await db.query('INSERT INTO crew_schema VALUES (1)');
+  const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
+  if (rows.length > migrations.length || rows.some(({ version }, index) => version !== index + 1)) {
+    throw new Error('Unbekannte Version des Crew-Datenbankschemas.');
+  }
+  for (let index = rows.length; index < migrations.length; index++) {
+    await db.query(migrations[index]);
+    await db.query('INSERT INTO crew_schema VALUES ($1)', [index + 1]);
   }
 }
 

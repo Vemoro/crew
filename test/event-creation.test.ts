@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createCrewHandler } from '../src/server/request';
+import { migrate } from '../src/server/schema';
+import { webConfig } from '../src/server/web-config';
+import { createTestDatabase, encodeForm, seedPerson, type FormFields } from './runtime';
+
+test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich nach Rollback wiederholen', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const previous = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = 'synthetic-event-creation-test-signing-secret';
+  t.after(() => {
+    if (previous === undefined) delete process.env.CREW_AUTH_SECRET;
+    else process.env.CREW_AUTH_SECRET = previous;
+  });
+  const origin = 'http://127.0.0.1:41768';
+  const config = webConfig({ CREW_ORIGIN: origin });
+  const handle = createCrewHandler(pool, pool, config, 'Europe/Berlin');
+  const password = 'synthetic-event-creation';
+  await seedPerson(pool, 'dispo@example.test', 'Dispo', password, 'admin');
+  await seedPerson(pool, 'second@example.test', 'Zweite Dispo', password, 'admin');
+  await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
+  const fields = { title: 'Stadtfest', location: 'Musterhalle', reference: 'Demo-17', instructions: 'Tor 4' };
+  const request = (path: string, cookie?: string, data?: FormFields, source = origin) => handle(new Request(origin + path, {
+    method: data ? 'POST' : 'GET', headers: { Origin: source, ...(cookie ? { Cookie: cookie } : {}) },
+    body: data && encodeForm(data),
+  }));
+  async function logIn(email: string) {
+    const response = await request('/anmelden', undefined, { email, password });
+    assert.equal(response.status, 303);
+    return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  }
+  const actor = await logIn('dispo@example.test');
+  const other = await logIn('second@example.test');
+  const staff = await logIn('mira@example.test');
+  const token = (body: string) => {
+    const matched = /name="creationRequest" value="([a-f0-9-]+)"/.exec(body);
+    assert.ok(matched, 'Das Formular enthält die Kennung des Anlageversuchs.');
+    return matched[1];
+  };
+  const open = async () => ({ ...fields, creationRequest: token(await (await request('/dispo', actor)).text()) });
+  const post = (data: FormFields, cookie = actor, source = origin) => request('/dispo/einsatz', cookie, data, source);
+  const events = async () => (await pool.query('SELECT id,title,location,reference,instructions FROM events ORDER BY id')).rows;
+  const form = await open();
+  assert.equal((await post(form, staff)).status, 404);
+  assert.equal((await post(form, actor, 'https://other.example.test')).status, 422);
+  assert.equal((await post(fields)).status, 422);
+  assert.deepEqual(await events(), []);
+
+  const invalid = await post({ ...form, title: '' });
+  assert.equal(invalid.status, 422);
+  const invalidBody = await invalid.text();
+  assert.equal(token(invalidBody), form.creationRequest);
+  assert.match(invalidBody, /Musterhalle/);
+
+  const first = await Promise.all([post(form), post(form)]);
+  assert.deepEqual(first.map(result => result.status), [303, 303]);
+  const location = first[0].headers.get('location');
+  assert.match(location ?? '', /^\/dispo#event-\d+$/);
+  assert.equal(first[1].headers.get('location'), location);
+  assert.equal((await post({ ...form, title: 'Andere Nutzlast' })).headers.get('location'), location);
+  assert.equal((await post(form, other)).status, 422);
+  const stored = await events();
+  assert.deepEqual(stored, [{ id: Number(location?.split('-').at(-1)), ...fields }]);
+
+  const separate = await open();
+  assert.notEqual(separate.creationRequest, form.creationRequest);
+  await pool.query(`CREATE FUNCTION refuse_event() RETURNS trigger LANGUAGE plpgsql
+    AS $$ BEGIN RAISE EXCEPTION 'synthetic rollback'; END; $$;
+    CREATE TRIGGER refuse_event AFTER INSERT ON events FOR EACH ROW EXECUTE FUNCTION refuse_event();`);
+  assert.equal((await post(separate)).status, 500);
+  assert.deepEqual(await events(), stored);
+  await pool.query('DROP TRIGGER refuse_event ON events; DROP FUNCTION refuse_event();');
+  const retry = await post(separate);
+  assert.equal(retry.status, 303);
+  assert.notEqual(retry.headers.get('location'), location);
+  assert.equal((await events()).length, 2);
+});
+
+test('Migration 2 erhält bestehende Einsatz- und Schichtdaten und ist wiederholbar', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  await pool.query(`ALTER TABLE events DROP COLUMN creation_request, DROP COLUMN creator_auth_id;
+    DELETE FROM crew_schema WHERE version=2;
+    INSERT INTO events (id,title,location,reference,instructions,revision)
+      VALUES (1,'Altbestand','Musterhalle','Alt-21','Tor 8',4);
+    INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
+      VALUES (1,1,'Abbau','2031-02-01T10:00:00.000Z','2031-02-01T12:00:00.000Z',1,2200,'[]','[]','pool');`);
+  const before = (await pool.query('SELECT * FROM events JOIN shifts ON shifts.event=events.id')).rows;
+  await migrate(pool);
+  await migrate(pool);
+  const migrated = (await pool.query('SELECT * FROM events JOIN shifts ON shifts.event=events.id')).rows;
+  assert.deepEqual(migrated, before.map(event => ({ ...event, creation_request: null, creator_auth_id: null })));
+  assert.deepEqual((await pool.query('SELECT version FROM crew_schema ORDER BY version')).rows, [{ version: 1 }, { version: 2 }]);
+});

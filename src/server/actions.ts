@@ -1,6 +1,6 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
-import { expiration, field, id, lines, localTime } from './forms';
+import { eventCreationRequest, expiration, field, id, lines, localTime } from './forms';
 import { EvidenceInputError, qualificationName, requireInput } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { requestQualification, reviewQualification, submitQualification } from './qualifications';
@@ -76,7 +76,23 @@ async function changeShift(db: Query, shift: number, path: string, form: FormDat
   return `/dispo#shift-${shift}`;
 }
 
-export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string) {
+async function addEvent(db: Query, form: FormData, creator: string) {
+  const request = eventCreationRequest(form);
+  requireInput(request, 'Bitte prüfe das Einsatzformular und sende es erneut.');
+  const prior = await first<{ id: number; creator_auth_id: string }>(db,
+    'SELECT id,creator_auth_id FROM events WHERE creation_request=$1', [request]);
+  if (prior) {
+    requireInput(prior.creator_auth_id === creator, 'Öffne das Formular für diesen Einsatz erneut.');
+    return `/dispo#event-${prior.id}`;
+  }
+  const result = await db.query<{ id: number }>(`INSERT INTO events
+    (title,location,reference,instructions,creation_request,creator_auth_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+  [field(form, 'title', 120), field(form, 'location', 180), field(form, 'reference', 250, false),
+    field(form, 'instructions', 2000, false), request, creator]);
+  return `/dispo#event-${result.rows[0].id}`;
+}
+
+export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string, creator: string) {
   switch (path) {
     case '/dispo/einsatz-korrigieren': {
       const event = id(form, 'event');
@@ -114,11 +130,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       await requestQualification(db, person, qualificationName(field(form, 'name', 100)), field(form, 'note', 1000));
       return `/dispo#person-${person}`;
     }
-    case '/dispo/einsatz': {
-      const created = await first<{ id: number }>(db, 'INSERT INTO events (title,location,reference,instructions) VALUES ($1,$2,$3,$4) RETURNING id',
-        [field(form, 'title', 120), field(form, 'location', 180), field(form, 'reference', 250, false), field(form, 'instructions', 2000, false)]);
-      return `/dispo#event-${created?.id}`;
-    }
+    case '/dispo/einsatz': return addEvent(db, form, creator);
     case '/dispo/schicht': return addShift(db, form);
     case '/dispo/sichtbarkeit':
     case '/dispo/einladen':

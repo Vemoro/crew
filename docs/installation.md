@@ -32,6 +32,10 @@ HOST=127.0.0.1 PORT=8080 TZ=Europe/Berlin bun run start
 
 Die Beispiele verwenden eine POSIX-Shell. In PowerShell entfernst du das Initialpasswort mit `Remove-Item Env:CREW_ADMIN_PASSWORD`. Starte für Entwicklungsänderungen nach der Schemaeinrichtung `bun run dev --host 127.0.0.1 --port 8080`.
 
+## Bestehende Installation aktualisieren
+
+Vor dem Einsatz eines Builds mit Schemaschritt 2 sichere die PostgreSQL-Datenbank. Führe für den aktualisierten Quellstand `bun run migrate` aus, bevor du den neuen Webdienst für Anfragen freigibst. Bei Compose lautet der Befehl für den aktualisierten Dienst `docker compose exec crew bun run migrate`. Vorhandene Einsätze bleiben erhalten. Crew erkennt eine erneut gesendete Einsatzanlage anhand des ursprünglichen Formularversuchs. Lade für einen bewusst identischen zweiten Einsatz die Dispo-Übersicht neu und öffne „Einsatz anlegen“.
+
 ## Zugang sperren oder wiederherstellen
 
 Die Dispo öffnet das Profil eines aktiven Poolmitglieds und kann den Zugang dort sperren oder wieder freigeben. Eine Sperre beendet bestehende Sitzungen. Bevorstehende bestätigte Schichten bleiben reserviert und zeigen der Dispo den Prüfbedarf. Nach der Wiederfreigabe meldet sich die Person neu an.

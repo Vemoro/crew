@@ -1,5 +1,6 @@
 import type { Person } from '../server/auth';
 import { rows, type Query } from '../server/db';
+import { eventCreationRequest } from '../server/forms';
 import { missingQualifications, shiftQuery, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { loadQualifications, loadRequests } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
@@ -130,7 +131,9 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
 function NewEvent({ open, failure }: { open: boolean; failure?: Failure }) {
   const form = failure?.form;
   return <details id="neuer-einsatz" open={open}><summary>Einsatz anlegen</summary><Alert message={failure?.message}/>
-    <Form action="/dispo/einsatz"><div className="form-grid">
+    <Form action="/dispo/einsatz">
+      <Hidden name="creationRequest" value={eventCreationRequest(form) ?? crypto.randomUUID()}/>
+      <div className="form-grid">
       <Field title="Einsatzname">{control => <input {...control} name="title" required maxLength={120} defaultValue={valueOf(form,'title')}/>}</Field>
       <Field title="Ort">{control => <input {...control} name="location" required maxLength={180} defaultValue={valueOf(form,'location')}/>}</Field></div>
       <Field title="Externe Referenz (optional)">{control => <input {...control} name="reference" maxLength={250} defaultValue={valueOf(form,'reference')}/>}</Field>

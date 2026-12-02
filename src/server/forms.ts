@@ -17,6 +17,12 @@ export function id(form: FormData, key: string) {
   return value;
 }
 
+export function eventCreationRequest(form?: FormData) {
+  const value = form?.get('creationRequest');
+  return typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value)
+    ? value : undefined;
+}
+
 export function lines(form: FormData, key: string) {
   const values = field(form, key, 2000, false).split(/\r?\n/).map(value => value.trim()).filter(Boolean);
   requireInput(values.length <= 10 && values.every(value => value.length <= 200), "Bis zu zehn Zeilen mit je 200 Zeichen sind möglich.");
