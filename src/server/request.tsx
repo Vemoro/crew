@@ -58,7 +58,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (error instanceof EvidenceInputError && form && user?.role === 'staff') {
       return staffHome(pool, user, timezone, { message, form });
     }
-    if (path === '/anmelden' || (!user && path === '/registrieren')) return authView(path, registrationOpen, { message, form });
+    if (path === '/anmelden' || (!user && path === '/registrieren')) {
+      return authView(path, registrationOpen, { message, form }, { switchingAccount: Boolean(user) });
+    }
     if (user?.role === 'admin' && form) {
       const details = await adminFailure(pool, path, form, message);
       if (details) return adminHome(pool, user, timezone, details);
@@ -115,7 +117,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (account) {
         const result = await accounts.submit(request, path, form, session, peer);
         if ('applicationSaved' in result) {
-          return respond(authView('/anmelden', registrationOpen, undefined, user ? 'switch' : 'new'), 200);
+          return respond(authView('/anmelden', registrationOpen, undefined, { savedApplication: true, switchingAccount: Boolean(user) }), 200);
         }
         return redirect(result.destination, result.cookies);
       }

@@ -63,7 +63,11 @@ test("Gespeicherte Bewerbungen bleiben bei unterbrochener Erstanmeldung nutzbar"
   assert.match(await second.text(), /Dein bisheriges Konto bleibt bis zum erfolgreichen Wechsel angemeldet/);
   const wrong = await signIn("wechsel@example.test", existing, "kein-richtiges-passwort");
   assert.equal(wrong.status, 422);
-  assert.match(await wrong.text(), /action="\/anmelden"/);
+  const retry = await wrong.text();
+  assert.match(retry, /action="\/anmelden"/);
+  assert.match(retry, /Zum bisherigen Konto/);
+  assert.match(retry, /Zum neuen Konto wechseln/);
+  assert.doesNotMatch(retry, /kein-richtiges-passwort|Deine Bewerbung wurde gespeichert/);
   assert.match(await (await visit("/", undefined, existing)).text(), /Bestehendes Konto/);
   assert.deepEqual((await context("wechsel@example.test")).rows, [{ status: "pending", credentials: 1 }]);
   await db.query("DELETE FROM interrupted_sign_in");
