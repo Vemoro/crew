@@ -64,10 +64,11 @@ function ShiftList({ shifts, render, timezone, empty }: { shifts: Shift[]; rende
     <ShiftFacts shift={shift} timezone={timezone}/>{render(shift)}</li>)}</ul> : <Empty>{empty}</Empty>;
 }
 
-function Cancellation({ shift, revision }: { shift: Shift; revision: number }) {
+function Cancellation({ shift, revision, formContext }: { shift: Shift; revision: number; formContext: string }) {
   return <Confirmation id={`cancel-${shift.id}`} title="Einsatz absagen?" toggle="Einsatz absagen" action="/absagen" submit="Absage bestätigen"
     detail={<><p><strong>{shift.event_title} · {shift.title}</strong></p><p>Dein Platz wird wieder frei. Die Schicht entfällt aus deiner erwarteten Vergütung.</p></>}>
     <Hidden name="shift" value={shift.id}/><Hidden name="status" value="assigned"/><Hidden name="revision" value={revision}/>
+    <Hidden name="formContext" value={formContext}/>
   </Confirmation>;
 }
 
@@ -100,12 +101,13 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(upcoming.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
     <Box title="Als Nächstes"><ShiftList shifts={upcoming} timezone={timezone} empty="Du bist für keine bevorstehende Schicht eingeteilt."
-      render={shift => <><p className="preserve">{shift.instructions}</p>{shift.starts > now && <Cancellation shift={shift} revision={states.get(shift.id)!.revision}/>}</>}/></Box>
+      render={shift => <><p className="preserve">{shift.instructions}</p>{shift.starts > now && <Cancellation shift={shift} revision={states.get(shift.id)!.revision} formContext={profileOptions.formContext}/>}</>}/></Box>
     <Box title="Offene Schichten" id="schichten"><ShiftList shifts={open} timezone={timezone} empty="Zurzeit gibt es keine neuen Schichtangebote für dich."
       render={shift => <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a>}/></Box>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={[...responses,...cancelledInvites]} timezone={timezone} empty="Deine Bewerbungen und Zusagen erscheinen hier."
       render={shift => <><p><Status state={state(shift)}/></p>{state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
         <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={states.get(shift.id)!.revision}/>
+        <Hidden name="formContext" value={profileOptions.formContext}/>
         <Submit>Interesse zurückziehen</Submit></Form>}</>}/></Box>
     <Box title="Aufgaben" id="aufgaben"><Requests entries={requests}/>{user.review_note && <p>{user.review_note}</p>}
       {tasks.length ? <ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}</Box>

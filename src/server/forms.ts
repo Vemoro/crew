@@ -7,9 +7,9 @@ export function formSessionContext(session?: string) {
   return session ? createHash('sha256').update('crew-form-session\0').update(session).digest('hex') : '';
 }
 
-export function requireFormSession(form: FormData, context: string) {
-  requireInput(context && form.get('formContext') === context,
-    'Das Formular gehört zu einer früheren Sitzung. Bitte öffne dein aktuelles Profil und gib die Änderungen dort ein.');
+export function requireFormSession(form: FormData, context: string, message =
+  'Das Formular gehört zu einer früheren Sitzung. Bitte öffne dein aktuelles Profil und gib die Änderungen dort ein.') {
+  requireInput(context && form.get('formContext') === context, message);
 }
 
 export function field(form: FormData, key: string, max: number, required = true) {

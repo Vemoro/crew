@@ -11,6 +11,8 @@ import { EvidenceInputError, InputError, requireInput } from './inputs';
 import { webConfig } from './web-config';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
+const responseReturn = { href: '/#bewerbungen', label: 'Zu meinen Rückmeldungen' };
+const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
 
 function recordId(value: unknown) {
   const id = Number(value);
@@ -52,8 +54,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     return new Response(body, { status, headers: responseHeaders });
   }
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
-  const notice = (message: string, user?: Person, toProfile = false) => page({ user, registrationOpen, title: 'Hinweis', children:
-    <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={toProfile ? '/#profil' : user?.role === 'admin' ? '/dispo' : '/'}>{toProfile ? 'Zum aktuellen Profil' : 'Zur Übersicht'}</a></div> });
+  const notice = (message: string, user?: Person, link = { href: user?.role === 'admin' ? '/dispo' : '/', label: 'Zur Übersicht' }) => page({ user, registrationOpen, title: 'Hinweis', children:
+    <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={link.href}>{link.label}</a></div> });
 
   async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '') {
     const { message } = error;
@@ -69,7 +71,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
       return await shiftView(pool, user, shift, timezone, { message, form }) ?? notice(message, user);
     }
-    return notice(message, user, user?.role === 'staff' && profileFormPath(path));
+    return notice(message, user, user?.role === 'staff' ? staffReturn(path) : undefined);
   }
 
   async function get(path: string, user: Person | undefined, context: string) {
@@ -124,7 +126,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, session);
         requireInput(current, 'Bitte melde dich an.');
-        if (current.role === 'staff' && profileFormPath(path)) requireFormSession(submitted, formSessionContext(session));
+        if (current.role === 'staff') requirePersonalFormSession(path, submitted, formSessionContext(session));
         return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone) : submitPlanning(db, path, submitted, timezone);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user), 404);
@@ -137,6 +139,17 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       return respond(notice('Die Anfrage konnte nicht abgeschlossen werden.'), 500);
     }
   };
+}
+
+function staffReturn(path: string) {
+  if (path === '/absagen') return responseReturn;
+  if (profileFormPath(path)) return profileReturn;
+}
+
+function requirePersonalFormSession(path: string, form: FormData, context: string) {
+  if (profileFormPath(path)) requireFormSession(form, context);
+  if (path === '/absagen') requireFormSession(form, context,
+    'Das Formular gehört zu einer früheren Sitzung. Bitte öffne deine aktuellen Rückmeldungen.');
 }
 
 let handler: ReturnType<typeof createCrewHandler> | undefined;
