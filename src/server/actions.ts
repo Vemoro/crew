@@ -46,6 +46,7 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE event=$1 AND draft_request=$2', [event, attempt]);
   if (previous) return `/dispo#shift-${previous.id}`;
   requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1', [event]), 'Einsatz nicht gefunden.');
+  const title = checkedShiftField('title', () => field(form, 'title', 120));
   const starts = localTime(field(form, 'starts', 16));
   const ends = localTime(field(form, 'ends', 16));
   requireInput(starts < ends && starts > new Date().toISOString(), 'Die Schicht muss in der Zukunft starten und danach enden.');
@@ -75,7 +76,7 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   }
   const created = await db.query<{ id: number }>(`INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9) RETURNING id`,
-  [event, checkedShiftField('title', () => field(form, 'title', 120)), starts, ends, slots, cents,
+  [event, title, starts, ends, slots, cents,
     JSON.stringify([...requirements.values()]), JSON.stringify(checkedShiftField('questions', () => lines(form, 'questions'))), attempt]);
   await db.query('UPDATE events SET revision=revision+1 WHERE id=$1', [event]);
   return `/dispo#shift-${created.rows[0].id}`;
