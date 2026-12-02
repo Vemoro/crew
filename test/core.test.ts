@@ -171,7 +171,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.doesNotMatch(await mira("/"), /Treffpunkt Tor 4/);
   assert.match(await mira("/"), /Vor der Bewerbung fehlen geprüfte Nachweise: staplerschein/);
   assert.doesNotMatch(await mira("/"), /Vor der Bewerbung fehlen geprüfte Nachweise: sicherheitsfreigabe/);
-  await admin("/dispo/einladen", { shift: 2, person: 2 }, 303);
+  await admin("/dispo/einladen", { shift: 2, person: 2, formContext: profileFormContext(await admin("/dispo")) }, 303);
   assert.match(await mira("/schichten/2"), /Abbau/);
   const requirements = await mira("/schichten/1");
   assert.match(requirements, /Vor der Bewerbung erforderlich<\/h2><p>staplerschein<\/p>/);

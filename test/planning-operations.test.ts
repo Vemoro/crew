@@ -13,6 +13,8 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   await seedPerson(db, "leni@example.test", "Leni", password);
   await seedPerson(db, "andi@example.test", "Andi", password);
   await seedPerson(db, "dispo-sued@example.test", "Dispo Süd", password, "admin");
+  const blocked = await seedPerson(db, "noa@example.test", "Noa", password);
+  await db.query("UPDATE people SET access_suspended=1 WHERE id=$1", [blocked.id]);
   await db.query("INSERT INTO events (id,title,location,instructions) VALUES (1,'Stadtfest','Alte Halle','Tor 1')");
   const slot = (id: number, title: string, starts: string, ends: string, cents: number) => db.query(`INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     VALUES ($1,1,$2,$3,$4,1,$5,'[]','[]','invite')`, [id,title,starts,ends,cents]);
@@ -171,9 +173,37 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.equal((await byId(1)).placement_revision, beforeCancel.placement_revision + 1);
   await visit("/schichten/1", { cookie: leni, expected: 404 });
   await visit("/dispo/einsatz-korrigieren", { cookie: admin, data: { ...correction, revision: 2 }, expected: 422 });
-  await visit("/dispo/einladen", { cookie: admin, data: { shift: 1, person: 4 }, expected: 422 });
-  await visit("/dispo/einladen", { cookie: admin, data: { shift: 2, person: 4 }, expected: 303 });
-  await visit("/dispo/einladen", { cookie: admin, data: { shift: 2, person: 4 }, expected: 303 });
+  const invitePath = "/dispo/einladen";
+  const invite = { shift: 2, person: 4 };
+  const boundInvite = { ...invite, formContext };
+  const invitations = async () => (await db.query("SELECT * FROM invitations ORDER BY shift,person")).rows;
+  const beforeInviting = await invitations();
+  const beforeInvitingShift = await byId(2);
+  for (const [cookie, data] of [[secondDispo, boundInvite], [newSession, boundInvite], [admin, invite]] as const) {
+    const old = await visit(invitePath, { cookie, data, expected: 422 });
+    assert.match(old.body, /href="#shift-2">Zur Schicht mit der Fehlermeldung/);
+    assert.match(old.body, /id="shift-2" tabindex="-1"><h3>Abbau<\/h3><p[^>]+role="alert">[^<]+früheren Sitzung/);
+    assert.match(old.body, /data-open-dialog="invite-2"/);
+  }
+  await visit(invitePath, { cookie: mira, data: boundInvite, expected: 404 });
+  await visit(invitePath, { data: boundInvite, expected: 422 });
+  const closed = await visit(invitePath, { cookie: admin, data: { ...boundInvite, shift: 1 }, expected: 422 });
+  assert.match(closed.body, /Eine Einladung benötigt eine offene Einladungsschicht/);
+  const suspended = await visit(invitePath, { cookie: admin, data: { ...boundInvite, person: blocked.id }, expected: 422 });
+  assert.match(suspended.body, /Eine Einladung benötigt eine offene Einladungsschicht/);
+  assert.deepEqual(await invitations(), beforeInviting);
+  assert.deepEqual(await byId(2), beforeInvitingShift);
+  assert.doesNotMatch((await visit("/", { cookie: andi })).body, /Stadtfest · Abbau/);
+  await visit("/schichten/2", { cookie: andi, expected: 404 });
+  const currentHome = (await visit("/dispo", { cookie: secondDispo })).body;
+  const currentDialog = /<dialog id="invite-2"[^>]*>[\s\S]+?<form action="\/dispo\/einladen"[^>]*>(.*?)<\/form>/s.exec(currentHome);
+  assert.ok(currentDialog);
+  const currentInvite = { ...invite, formContext: profileFormContext(currentDialog[1]) };
+  await Promise.all([0, 1].map(() => visit(invitePath, { cookie: secondDispo, data: currentInvite, expected: 303 })));
+  assert.match((await visit("/", { cookie: andi })).body, /Stadtfest · Abbau/);
+  assert.match((await visit("/schichten/2", { cookie: andi })).body, /Abbau/);
+  assert.doesNotMatch((await visit("/", { cookie: leni })).body, /Stadtfest · Abbau/);
+  await visit("/schichten/2", { cookie: leni, expected: 404 });
   assert.equal((await byId(2)).placement_revision, 2);
   await visit("/dispo/schicht-zuruecknehmen", { cookie: admin, data: { ...cancel, shift: 2, revision: 1 }, expected: 422 });
   await visit("/interesse", { cookie: mira, data: { shift: 1 }, expected: 422 });
