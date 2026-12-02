@@ -18,9 +18,10 @@ test("Pool-Sperre und CLI-Passwortwiederherstellung widerrufen alte Sitzungen", 
     INSERT INTO qualifications (id,person,name,evidence) VALUES (1,2,'Funk',decode('255044462D','hex'));
     INSERT INTO events (id,title,location) VALUES (1,'Stadtfest','Musterhalle');
     INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
-      VALUES (1,1,'Einlass','2099-01-01T10:00:00.000Z','2099-01-01T14:00:00.000Z',1,8000,'[]','[]','invite');
+      VALUES (1,1,'Einlass','2099-01-01T10:00:00.000Z','2099-01-01T14:00:00.000Z',1,8000,'[]','[]','invite'),
+        (2,1,'Aufbau','2099-01-02T10:00:00.000Z','2099-01-02T12:00:00.000Z',1,4000,'[]','[]','pool');
     INSERT INTO invitations (shift,person) VALUES (1,2);
-    INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','[]');
+    INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','[]'),(2,2,'interested','[]');
   `);
   const origin = "http://127.0.0.1:42695";
   const base = origin;
@@ -72,6 +73,11 @@ test("Pool-Sperre und CLI-Passwortwiederherstellung widerrufen alte Sitzungen", 
   const planning = await request("/dispo", { cookie: admin });
   assert.match(planning.html, /Zugang gesperrt\. Besetzung prüfen\./);
   assert.match(planning.html, /1 von 1 Plätzen besetzt/);
+  const interested = (html: string) => html.split('id="shift-2"')[1] ?? '';
+  assert.match(interested(planning.html), /Zugang gesperrt[\s\S]+href="\/dispo\?profil=2#person-2">Personalprofil öffnen/);
+  assert.doesNotMatch(interested(planning.html), /Besetzung bestätigen/);
+  const profile = await request("/dispo?profil=2", { cookie: admin });
+  assert.match(profile.html, /id="person-2" tabindex="-1"><details open="">/);
   await rejectOldConfirmation(resume);
   await login("mira@example.test", password, 422);
   await request("/dispo/kontozugang", { data: resume, cookie: admin, expected: 303 });
@@ -80,6 +86,9 @@ test("Pool-Sperre und CLI-Passwortwiederherstellung widerrufen alte Sitzungen", 
   for (const cookie of [first, second]) await request("/nachweis/1", { cookie, expected: 404 });
   const renewed = await login("mira@example.test", password);
   await request("/nachweis/1", { cookie: renewed });
+  const released = await request("/dispo", { cookie: admin });
+  assert.doesNotMatch(interested(released.html), /Personalprofil öffnen/);
+  assert.match(interested(released.html), /Besetzung bestätigen/);
 
   const entrypoint = fileURLToPath(new URL("../src/cli/admin.ts", import.meta.url));
   const invalid = spawnSync(process.execPath, [entrypoint, "reset-password", "mira@example.test"], {
