@@ -1,4 +1,8 @@
 export class InputError extends Error {}
+export class FormSessionError extends InputError {}
+export class FormFieldError extends InputError {
+  constructor(message: string, readonly field: string) { super(message); }
+}
 export class QualificationEditError extends InputError {}
 export class VisibilityInputError extends InputError {}
 export class EvidenceInputError extends InputError {
