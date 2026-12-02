@@ -7,7 +7,7 @@ import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, R
 
 export interface Failure {
   message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
-  event?: number; shift?: number; person?: number; audienceError?: boolean;
+  event?: number; shift?: number; person?: number; audienceError?: boolean; field?: string;
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number };
@@ -71,14 +71,19 @@ function Correction({ event, shifts, timezone, formContext, failure }: {
   event: CrewEvent; shifts: Shift[]; timezone: string; formContext: string; failure?: Failure;
 }) {
   const form = failure?.form;
-  return <details open={Boolean(failure)}><summary>Ort und Hinweise korrigieren</summary><Alert message={failure?.message}/>
+  const locationError = failure?.field === 'location' ? failure.message : undefined;
+  const instructionsError = failure?.field === 'instructions' ? failure.message : undefined;
+  return <details open={Boolean(failure)}><summary>Ort und Hinweise korrigieren</summary>
+    <Alert message={locationError || instructionsError ? undefined : failure?.message}/>
     {shifts.length ? <><p>Die Änderung betrifft diese Schichten</p><ul>{shifts.map(shift => <li key={shift.id}>{shift.title} · {date(shift.starts,timezone)}</li>)}</ul></>
       : <p>Derzeit sind keine bevorstehenden Schichten betroffen.</p>}
     <p>Begonnene, vergangene und zurückgenommene Schichten behalten ihre bisherigen Angaben.</p>
     <Form action="/dispo/einsatz-korrigieren"><Hidden name="event" value={event.id}/><Hidden name="revision" value={event.revision}/>
       <Hidden name="formContext" value={formContext}/>
-      <Field title="Korrigierter Ort">{control => <input {...control} name="location" required maxLength={180} defaultValue={valueOf(form,'location',event.location)}/>}</Field>
-      <Field title="Korrigierter Treffpunkt und Hinweise">{control => <textarea {...control} name="instructions" maxLength={2000} defaultValue={valueOf(form,'instructions',event.instructions)}/>}</Field>
+      <Field title="Korrigierter Ort" error={locationError}>{control => <input {...control} name="location" required
+        maxLength={180} autoFocus={Boolean(locationError)} defaultValue={valueOf(form,'location',event.location)}/>}</Field>
+      <Field title="Korrigierter Treffpunkt und Hinweise" error={instructionsError}>{control => <textarea {...control} name="instructions"
+        maxLength={2000} autoFocus={Boolean(instructionsError)} defaultValue={valueOf(form,'instructions',event.instructions)}/>}</Field>
       <Submit>Angaben aktualisieren</Submit></Form></details>;
 }
 
