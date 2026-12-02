@@ -161,6 +161,25 @@ function ReplyFields({ shift, response, formContext }: {shift: Shift; response: 
     <Hidden name="revision" value={response.revision}/><Hidden name="formContext" value={formContext}/></>;
 }
 
+function shiftLabel(shift: Shift, timezone: string, title = shift.title) {
+  return `${shift.event_title} · ${title} · ${date(shift.starts, timezone)}`;
+}
+
+function visibleText(value: string) {
+  return value.normalize().replace(/\s+/g, ' ').trim();
+}
+
+function ambiguousShifts(shifts: Shift[], timezone: string) {
+  const idsByLabel = new Map<string, number[]>();
+  for (const shift of shifts) {
+    const label = visibleText(shiftLabel(shift, timezone));
+    const ids = idsByLabel.get(label);
+    if (ids) ids.push(shift.id);
+    else idsByLabel.set(label, [shift.id]);
+  }
+  return new Set([...idsByLabel.values()].filter(ids => ids.length > 1).flat());
+}
+
 async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
   const [responses, invited] = await Promise.all([
     rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended FROM responses r JOIN people p ON p.id=r.person
@@ -173,11 +192,12 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
-  const shiftLabel = `${shift.event_title} · ${title} · ${date(shift.starts, timezone)}`;
-  const replyName = (response: NamedReply) => responses.some(other => other.person !== response.person && other.name === response.name)
+  const label = shiftLabel(shift, timezone, title);
+  const replyName = (response: NamedReply) => responses.some(other =>
+    other.person !== response.person && visibleText(other.name) === visibleText(response.name))
     ? `${response.name} (${response.email})` : response.name;
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
-    personLabel={replyName(response)} shiftLabel={shiftLabel} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
+    personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={failure ? -1 : undefined} key={shift.id}><h3>{title}</h3>
@@ -251,10 +271,11 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     person.id === openPerson ? reviewTarget : undefined)));
   const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
   const now = new Date().toISOString();
+  const ambiguous = ambiguousShifts(shifts, timezone);
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
     const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,formContext,
-      shifts.some(other => other.id !== shift.id && other.event_title === shift.event_title && other.title === shift.title && other.starts === shift.starts),
+      ambiguous.has(shift.id),
       failure?.shift === shift.id ? failure : undefined)));
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
