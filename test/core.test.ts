@@ -160,7 +160,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(staleConfirmation, /Bestätigung gehört zu einer früheren Sitzung/);
   await secondDispo("/dispo/sichtbarkeit", oldInvite, 422);
   await admin("/dispo/sichtbarkeit", { shift: 2, publishAudience: "invite" }, 422);
-  await admin("/abmelden", {}, 303);
+  await admin("/abmelden", { formContext: profileFormContext(await admin("/dispo")) }, 303);
   await admin("/anmelden", { email: "dispo@example.test", password }, 303);
   await admin("/dispo/sichtbarkeit", oldPool, 422);
   assert.doesNotMatch(await mira("/"), /Aufbau/);
@@ -209,7 +209,10 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   proof.set("evidence", new Blob(["%PDF-1.7 Neuer Testnachweis"], { type: "application/pdf" }), "neu.pdf");
   await mira("/qualifikation", proof, 303);
   const beforeReview = (await db.query("SELECT * FROM qualifications WHERE id=1")).rows;
-  assert.match(await admin("/nachweis/1/pruefung/1", undefined, 409), /\/dispo#person-2/);
+  assert.match(await admin("/nachweis/1/pruefung/1", undefined, 409), /\/dispo\?profil=2&amp;nachweis=1#nachweis-1/);
+  const currentReview = await admin("/dispo?profil=2&nachweis=1");
+  assert.match(currentReview, /id="person-2"[^>]*><details open=""/);
+  assert.match(currentReview, /data-entry-focus="true"><strong>staplerschein<\/strong>[\s\S]*?href="\/nachweis\/1\/pruefung\/2"/);
   assert.equal(await admin("/nachweis/1/pruefung/1", undefined, 409, origin, true), "");
   assert.equal(await admin("/nachweis/1/pruefung/2"), "%PDF-1.7 Neuer Testnachweis");
   assert.equal(await mira("/nachweis/1"), "%PDF-1.7 Neuer Testnachweis");
@@ -309,11 +312,11 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   const conflicting = overlap.find(outcome => outcome.status === "rejected");
   assert.ok(conflicting);
   assert.match(conflicting.reason.message, /zeitgleich/);
-  await mira("/abmelden", {}, 303);
+  await mira("/abmelden", { formContext: profileFormContext(await mira("/")) }, 303);
   await mira("/nachweis/1", undefined, 404);
   for (let count = 0; count < 9; count += 1) {
     await mira("/anmelden", { email: "mira=abend@example.test", password }, 303);
-    await mira("/abmelden", {}, 303);
+    await mira("/abmelden", { formContext: profileFormContext(await mira("/")) }, 303);
   }
 });
 

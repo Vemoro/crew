@@ -84,9 +84,13 @@ export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;
 }
 
-export function Qualifications({ entries, reviewContext, editable = false }: { entries: Qualification[]; reviewContext?: string; editable?: boolean }) {
+export function Qualifications({ entries, reviewContext, editable = false, focusId }: {
+  entries: Qualification[]; reviewContext?: string; editable?: boolean; focusId?: number;
+}) {
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
-  return <ul className="items">{entries.map(q => <li key={q.id}><strong>{q.name}</strong>
+  return <ul className="items">{entries.map(q => <li key={q.id} id={reviewContext !== undefined ? `nachweis-${q.id}` : undefined}
+    tabIndex={q.id === focusId ? -1 : undefined}
+    data-entry-focus={q.id === focusId || undefined}><strong>{q.name}</strong>
     <span className="muted">{q.verified ? 'Geprüft' : 'Prüfung offen'}{q.valid_until ? ' · Gültig bis ' + q.valid_until : ''}</span>
     {q.has_evidence && <>{' '}<a href={reviewContext !== undefined ? `/nachweis/${q.id}/pruefung/${q.revision}` : `/nachweis/${q.id}`}
       aria-label={`PDF herunterladen: ${q.name}`}>PDF herunterladen</a></>}
@@ -109,8 +113,8 @@ export function Requests({ entries, actions }: { entries: QualificationRequest[]
     <p className="preserve">{request.note}</p>{actions?.(request,index)}</li>)}</ul> : null;
 }
 
-export function page({ user, registrationOpen = true, title, children }: {
-  user?: Person; registrationOpen?: boolean; title: string; children: ReactNode;
+export function page({ user, formContext = '', registrationOpen = true, title, children }: {
+  user?: Person; formContext?: string; registrationOpen?: boolean; title: string; children: ReactNode;
 }) {
   const document = <html lang="de"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>{`${title} · Crew`}</title><link rel="stylesheet" href="/crew.css"/><meta name="theme-color" content="#30231d"/>
@@ -118,7 +122,7 @@ export function page({ user, registrationOpen = true, title, children }: {
     <link rel="apple-touch-icon" href="/icon-180.png"/><script src="/pwa.js" type="module"/>
     <script src="/dialogs.js" type="module"/></head><body>
     <a href="#inhalt" className="skip">Zum Inhalt</a><div className="workspace">
-      <Sidebar user={user} registrationOpen={registrationOpen}/>
+      <Sidebar user={user} formContext={formContext} registrationOpen={registrationOpen}/>
       <main id="inhalt" tabIndex={-1}>{children}</main>
     </div></body></html>;
   return '<!doctype html>' + renderToStaticMarkup(document);
