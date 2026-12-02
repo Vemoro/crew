@@ -84,13 +84,34 @@ CREATE TABLE auth_verifications (
 CREATE INDEX auth_verifications_identifier ON auth_verifications(identifier);
 `;
 
+const eventCreationSchema = `
+ALTER TABLE events ADD COLUMN creation_request uuid UNIQUE, ADD COLUMN creator_auth_id uuid,
+  ADD CONSTRAINT event_creation_owner CHECK ((creation_request IS NULL) = (creator_auth_id IS NULL));
+`;
+const migrations = [schema,
+  'ALTER TABLE people ADD COLUMN application_revision integer NOT NULL DEFAULT 1',
+  `ALTER TABLE qualification_requests
+    ADD COLUMN revision integer NOT NULL DEFAULT 1,
+    DROP CONSTRAINT qualification_requests_state_check,
+    ADD CONSTRAINT qualification_requests_state_check CHECK (state IN ('open','submitted','done','withdrawn'))`,
+  eventCreationSchema,
+  'ALTER TABLE shifts ADD COLUMN draft_request uuid UNIQUE',
+];
+
+export async function schemaReady(db: Query) {
+  const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
+  return rows.length === migrations.length && rows.every(({ version }, index) => version === index + 1);
+}
+
 export async function ensureSchema(db: Query) {
   await db.query('CREATE TABLE IF NOT EXISTS crew_schema (version integer PRIMARY KEY)');
-  const result = await db.query<{ version: number }>('SELECT version FROM crew_schema');
-  if (result.rows.some(row => row.version !== 1)) throw new Error('Unbekannte Version des Crew-Datenbankschemas.');
-  if (result.rowCount === 0) {
-    await db.query(schema);
-    await db.query('INSERT INTO crew_schema VALUES (1)');
+  const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
+  if (rows.length > migrations.length || rows.some(({ version }, index) => version !== index + 1)) {
+    throw new Error('Unbekannte Version des Crew-Datenbankschemas.');
+  }
+  for (let index = rows.length; index < migrations.length; index++) {
+    await db.query(migrations[index]);
+    await db.query('INSERT INTO crew_schema VALUES ($1)', [index + 1]);
   }
 }
 
