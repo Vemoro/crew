@@ -8,7 +8,7 @@ import { submitPlanning, submitStaff } from './actions';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, id, readForm, requireFormSession } from './forms';
-import { EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
+import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
 import { schemaReady } from './schema';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
@@ -214,6 +214,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
 
   async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '', staleSession?: string) {
     const { message } = error;
+    if (error instanceof AvailabilityConflictError && user?.role === 'staff') {
+      return staffHome(pool, user, timezone, { formContext: context, availabilityConflict: { message, value: error.value } });
+    }
     if (user?.role === 'staff' && form && (error instanceof EvidenceInputError || error instanceof QualificationEditError)) {
       return staffHome(pool, user, timezone, error instanceof EvidenceInputError
         ? { formContext: context, evidenceFailure: { message, form, field: error.field }, replacementId: recordId(form.get('qualification')) }

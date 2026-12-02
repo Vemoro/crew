@@ -44,13 +44,29 @@ export async function loadRequests(db: Query, person: number, includeWithdrawn =
 }
 
 type EvidenceFailure = { message: string; form: FormData; field: 'evidence' | 'validUntil' };
-type ProfileOptions = { formContext: string; evidenceFailure?: EvidenceFailure; qualificationError?: string; replacementId?: number };
+type AvailabilityConflict = { message: string; value: string };
+type ProfileOptions = {
+  formContext: string; evidenceFailure?: EvidenceFailure; qualificationError?: string; replacementId?: number; availabilityConflict?: AvailabilityConflict;
+};
+
+function AvailabilityForm({ user, formContext, conflict }: { user: Person; formContext: string; conflict?: AvailabilityConflict }) {
+  return <Form action="/verfuegbarkeit">
+    <Hidden name="formContext" value={formContext}/><Hidden name="availabilityVersion" value={user.updatedAt.toISOString()}/>
+    {conflict && <><Alert message={conflict.message}/><p><strong>Gespeicherte Verfügbarkeit</strong></p>
+      <p className="preserve">{user.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p></>}
+    <Field title="Typische Verfügbarkeit oder Hinweis" hint={conflict ? 'Dein bisher nicht gespeicherter Entwurf.' : undefined}>
+      {control => <textarea {...control} name="availability" maxLength={1000} defaultValue={conflict?.value ?? user.availability}
+        autoFocus={Boolean(conflict)}/>}</Field>
+    {conflict && <p><a href="/#profil">Entwurf verwerfen</a></p>}
+    <Submit>{conflict ? 'Änderung übernehmen' : 'Verfügbarkeit speichern'}</Submit>
+  </Form>;
+}
 
 function requestedNameKey(context: string, request: QualificationRequest) {
   return createHash('sha256').update('crew-request-name\0').update(JSON.stringify([context, request.name, request.revision])).digest('hex');
 }
 
-function Profile({ user, qualifications, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestMissing }: ProfileOptions & {
+function Profile({ user, qualifications, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestMissing, availabilityConflict }: ProfileOptions & {
   user: Person; qualifications: Qualification[]; requestName?: string; requestMissing?: boolean;
 }) {
   const failedReplacement = evidenceFailure?.form.get('qualification');
@@ -58,9 +74,7 @@ function Profile({ user, qualifications, formContext, evidenceFailure, qualifica
     evidenceFailure?.form.get('revision') === String(entry.revision)));
   const stale = Boolean(failedReplacement && !replacement);
   return <Box title="Profil und Qualifikationen" id="profil" tabIndex={-1}>
-    <Form action="/verfuegbarkeit"><Hidden name="formContext" value={formContext}/>
-      <Field title="Typische Verfügbarkeit oder Hinweis">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={user.availability}/>}</Field>
-      <Submit>Verfügbarkeit speichern</Submit></Form>
+    <AvailabilityForm user={user} formContext={formContext} conflict={availabilityConflict}/>
     <Qualifications entries={qualifications} editable={user.status !== 'rejected'}/>
     <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
     {user.status === 'rejected' && requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar."/>}

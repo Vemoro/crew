@@ -1,4 +1,7 @@
 export class InputError extends Error {}
+export class AvailabilityConflictError extends InputError {
+  constructor(readonly value: string) { super('Die Verfügbarkeit wurde inzwischen geändert. Prüfe deinen Entwurf und den gespeicherten Stand.'); }
+}
 export class FormSessionError extends InputError {}
 export class ShiftAttemptError extends FormSessionError {}
 export class FormFieldError extends InputError {
