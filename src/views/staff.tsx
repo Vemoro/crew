@@ -172,8 +172,10 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   ]);
   const questions = JSON.parse(shift.questions) as string[];
   const answers = failure?.form.getAll('answer') ?? [];
+  const released = response?.status === 'withdrawn' && Boolean(response.released_by_dispo);
   return page({ user, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/><Alert message={failure?.message}/>
+    {released && <p><Status state="released"/></p>}
     {allMissing.length > 0 && <p>Noch zu prüfen: {allMissing.join(', ')}</p>}
     {response && response.status !== 'withdrawn' ? <p><Status state={response.status}/></p> : missing.length
       ? <Box title="Vor der Bewerbung erforderlich"><p>{missing.join(', ')}</p><a href="/#profil">Qualifikationen ansehen</a></Box>
