@@ -30,11 +30,17 @@ export async function createTestDatabase({ initialize = true } = {}) {
   const name = `crew_test_${randomBytes(8).toString('hex')}`;
   const target = new URL(base);
   target.pathname = `/${name}`;
-  await root.query(`CREATE DATABASE ${name}`);
+  try {
+    await root.query(`CREATE DATABASE ${name}`);
+  } catch (error) {
+    await root.end();
+    throw error;
+  }
   const pool = createPool(target.href);
   const close = async () => {
-    await pool.end();
-    try { await root.query(`DROP DATABASE ${name} WITH (FORCE)`); } finally { await root.end(); }
+    try { await pool.end(); } finally {
+      try { await root.query(`DROP DATABASE ${name} WITH (FORCE)`); } finally { await root.end(); }
+    }
   };
   try {
     if (initialize) await migrate(pool);
@@ -70,20 +76,13 @@ export async function createHttpTest(t: TestContext, options?: { initialize?: bo
   } };
 }
 
-export async function startTestServer(url: string, origin: string, registration = 'open', trustedProxy = '', port?: number) {
-  const listenPort = String(port ?? new URL(origin).port);
-  const app = Bun.spawn(testServerCommand, { stdout: 'inherit', stderr: 'inherit',
-    env: testServerEnvironment(url, origin, registration, trustedProxy, listenPort) });
-  return waitForTestServer(app, listenPort);
-}
-
-export async function startDynamicTestServer(url: string, { origin, registration = 'open', trustedProxy = '' }: {
-  origin?: string; registration?: string; trustedProxy?: string;
+export async function startDynamicTestServer(url: string, { origin, port = 0, registration = 'open', trustedProxy = '' }: {
+  origin?: string; port?: number; registration?: string; trustedProxy?: string;
 } = {}) {
   const startup = Promise.withResolvers<{ port: string; origin: string }>();
   let endpoint: { port: string; origin: string } | undefined;
   const app = Bun.spawn([testServerCommand[0], '--preload', originPreload, testServerCommand[1]], { stdout: 'pipe', stderr: 'inherit',
-    env: { ...testServerEnvironment(url, '', registration, trustedProxy, '0'), TEST: '' },
+    env: { ...testServerEnvironment(url, '', registration, trustedProxy, String(port)), TEST: '' },
     ipc(message) { if (endpoint && message === endpoint.origin) startup.resolve(endpoint); } });
   const timeout = setTimeout(() => startup.reject(new Error('Der Crew-Testserver hat Port und Origin nicht bestätigt.')), 5000);
   const decoder = new TextDecoder();
@@ -95,6 +94,10 @@ export async function startDynamicTestServer(url: string, { origin, registration
       for (const line of lines) {
         const announced = /^➜ Listening on: http:\/\/127\.0\.0\.1:(\d+)\/$/.exec(line.trim())?.[1];
         if (announced && !endpoint) {
+          if (port && Number(announced) !== port) {
+            startup.reject(new Error('Der Crew-Testserver lauscht am falschen Port.'));
+            return;
+          }
           endpoint = { port: announced, origin: origin ?? `http://127.0.0.1:${announced}` };
           app.send(endpoint.origin);
         }
