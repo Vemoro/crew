@@ -121,9 +121,11 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
     instructions: "Treffpunkt Tor 4", creationRequest }, 303);
 
   async function addShift(title: string, pay: string, day: number, start: string, end: string, fields: FormFields = {}) {
-    const shiftAttempt = /name="shiftAttempt" value="([^"]+)"/.exec(await admin("/dispo"))?.[1];
-    assert.ok(shiftAttempt);
-    await admin("/dispo/schicht", { title, pay, event: 1, slots: 1, shiftAttempt,
+    const form = await admin("/dispo");
+    const shiftAttempt = /name="shiftAttempt" value="([^"]+)"/.exec(form)?.[1];
+    const formContext = /name="formContext" value="([a-f0-9]+)"/.exec(form)?.[1];
+    assert.ok(shiftAttempt && formContext);
+    await admin("/dispo/schicht", { title, pay, event: 1, slots: 1, shiftAttempt, formContext,
       starts: `${future(day)}T${start}`, ends: `${future(day)}T${end}`, ...fields }, 303);
   }
   await addShift("Aufbau", "80", 7, "14:00", "18:00", {

@@ -36,20 +36,40 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
     assert.ok(attempt);
     return attempt;
   };
-  const getAttempt = async () => formAttempt(await (await visit('/dispo', admin)).text());
+  const sessionContext = (body: string) => {
+    const context = /name="formContext" value="([a-f0-9]+)"/.exec(body)?.[1];
+    assert.ok(context);
+    return context;
+  };
+  const reopen = async (cookie = admin) => {
+    const body = await (await visit('/dispo', cookie)).text();
+    return { shiftAttempt: formAttempt(body), formContext: sessionContext(body) };
+  };
   const post = (fields: FormFields, cookie = admin, source = origin) => visit('/dispo/schicht', cookie, fields, source);
   const shifts = async () => (await pool.query('SELECT id,event,title,draft_request FROM shifts ORDER BY id')).rows;
   const revisions = async () => (await pool.query('SELECT revision FROM events ORDER BY id')).rows.map(row => row.revision);
   const draft = { event: 1, title: 'Muster Schicht', slots: 1, pay: '14,00',
     starts: '2099-05-09T12:00', ends: '2099-05-09T13:00' };
-  const fields = { ...draft, shiftAttempt: await getAttempt() };
+  const fields = { ...draft, ...await reopen() };
   const old = await post(draft);
   assert.equal(old.status, 422);
   assert.match(await old.text(), /Schichtformular ist nicht mehr aktuell/);
   assert.equal((await post(fields, peer)).status, 422);
   assert.equal((await post({ ...fields, event: 2 })).status, 422);
   assert.equal((await post(fields, staff)).status, 404);
+  assert.equal((await post(fields, '')).status, 422);
   assert.equal((await post(fields, admin, 'https://other.example.test')).status, 422);
+  const signedInAgain = await login('dispo-a@example.test');
+  const stale = await post({ ...fields, questions: 'Alte synthetische Frage' }, signedInAgain);
+  assert.equal(stale.status, 422);
+  const staleBody = await stale.text();
+  assert.match(staleBody, /früheren Sitzung/);
+  assert.doesNotMatch(staleBody, /Alte synthetische Frage|Muster Schicht/);
+  assert.notEqual(formAttempt(staleBody), fields.shiftAttempt);
+  assert.notEqual(sessionContext(staleBody), fields.formContext);
+  assert.equal((await post({ ...fields, formContext: '' })).status, 422);
+  assert.deepEqual(await revisions(), [1, 1]);
+  assert.deepEqual(await shifts(), []);
   const invalidTitle = await post({ ...fields, title: ' ', pay: 'ungültig' });
   assert.equal(invalidTitle.status, 422);
   const titleCard = await invalidTitle.text();
@@ -86,22 +106,21 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
   assert.match(location ?? '', /^\/dispo#shift-\d+$/);
   const confirmed = await shifts();
   assert.equal(confirmed.length, 1);
-  const signedInAgain = await login('dispo-a@example.test');
   assert.equal((await post({ ...fields, title: 'Andere Eingabe', starts: '' }, signedInAgain)).headers.get('location'), location);
   assert.equal((await post(fields, peer)).status, 422);
   assert.equal((await post({ ...fields, event: 2 })).status, 422);
   assert.deepEqual(await shifts(), confirmed);
   assert.deepEqual(await revisions(), [2, 1]);
 
-  const next = { ...fields, shiftAttempt: await getAttempt() };
+  const next = { ...draft, ...await reopen(signedInAgain) };
   await pool.query(`CREATE FUNCTION refuse_event_revision() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN IF NEW.id=1 THEN RAISE EXCEPTION 'Synthetische Unterbrechung'; END IF; RETURN NEW; END $$;
     CREATE TRIGGER refuse_event_revision AFTER UPDATE ON events FOR EACH ROW EXECUTE FUNCTION refuse_event_revision();`);
-  assert.equal((await post(next)).status, 500);
+  assert.equal((await post(next, signedInAgain)).status, 500);
   assert.deepEqual(await shifts(), confirmed);
   assert.deepEqual(await revisions(), [2, 1]);
   await pool.query('DROP TRIGGER refuse_event_revision ON events; DROP FUNCTION refuse_event_revision();');
-  const retried = await post(next);
+  const retried = await post(next, signedInAgain);
   assert.equal(retried.status, 303);
   assert.notEqual(retried.headers.get('location'), location);
   assert.equal((await shifts()).length, 2);

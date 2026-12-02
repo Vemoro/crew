@@ -1,6 +1,6 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
-import { eventCreationRequest, expiration, field, id, lines, localTime } from './forms';
+import { eventCreationRequest, expiration, field, id, lines, localTime, requireFormSession } from './forms';
 import { EvidenceInputError, FormFieldError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
@@ -43,12 +43,13 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
   return '/#bewerbungen';
 }
 
-async function addShift(db: Query, form: FormData, creator: string, secret: string) {
+async function addShift(db: Query, form: FormData, creator: string, secret: string, formContext: string) {
   const event = id(form, 'event');
   const attempt = shiftAttempt(form.get('shiftAttempt'), secret, event, creator);
   if (!attempt) throw new ShiftAttemptError('Das Schichtformular ist nicht mehr aktuell. Nutze das geöffnete Formular für einen neuen Versuch.');
   const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE event=$1 AND draft_request=$2', [event, attempt]);
   if (previous) return `/dispo#shift-${previous.id}`;
+  requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Schichtentwurf erneut am aktuellen Einsatz ein.');
   requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1', [event]), 'Einsatz nicht gefunden.');
   const title = field(form, 'title', 120);
   const starts = localTime(field(form, 'starts', 16), 'starts');
@@ -110,7 +111,8 @@ async function addEvent(db: Query, form: FormData, creator: string) {
   return `/dispo#event-${result.rows[0].id}`;
 }
 
-export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string, creator: string, shiftSecret: string) {
+export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string,
+  creator: string, shiftSecret: string, formContext: string) {
   switch (path) {
     case '/dispo/einsatz-korrigieren': {
       const event = id(form, 'event');
@@ -159,7 +161,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       return `/dispo?profil=${person}#person-${person}`;
     }
     case '/dispo/einsatz': return addEvent(db, form, creator);
-    case '/dispo/schicht': return addShift(db, form, creator, shiftSecret);
+    case '/dispo/schicht': return addShift(db, form, creator, shiftSecret, formContext);
     case '/dispo/sichtbarkeit':
     case '/dispo/einladen':
     case '/dispo/einteilen': {
