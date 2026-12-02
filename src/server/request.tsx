@@ -242,7 +242,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         requireInput(current, 'Bitte melde dich an.');
         requireCurrentFormSession(current, path, submitted, session);
         return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone)
-          : submitPlanning(db, path, submitted, timezone, current.auth_id, secret);
+          : submitPlanning(db, path, submitted, timezone, current.auth_id, secret, formSessionContext(session));
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user), 404);
     } catch (error) {

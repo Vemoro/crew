@@ -59,12 +59,16 @@ async function staffReview(db: Query, person: Staff, formContext: string, failur
   </details></li>;
 }
 
-function ShiftForm({ event, timezone, attempt, failure }: { event: CrewEvent; timezone: string; attempt: string; failure?: Failure }) {
+function ShiftForm({ event, timezone, attempt, formContext, failure }: {
+  event: CrewEvent; timezone: string; attempt: string; formContext: string; failure?: Failure;
+}) {
   const form = failure?.form;
   const error = (field: string) => failure?.field === field ? failure.message : undefined;
-  return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary><Alert message={failure?.field ? undefined : failure?.message}/>
+  return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary>
+    <Alert message={failure?.field ? undefined : failure?.message} focus={!form}/>
     <Form action="/dispo/schicht"><Hidden name="event" value={event.id}/>
       <Hidden name="shiftAttempt" value={valueOf(form, 'shiftAttempt', attempt)}/>
+      <Hidden name="formContext" value={formContext}/>
       <Field title="Schichtname" error={error('title')}>{control => <input {...control} name="title" required maxLength={120}
         autoFocus={Boolean(error('title'))} defaultValue={valueOf(form,'title')}/>}</Field>
       <div className="form-grid"><Field title="Beginn" error={error('starts')}>{control => <input {...control} name="starts" type="datetime-local"
@@ -224,12 +228,12 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
     const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,formContext,failure?.shift === shift.id ? failure : undefined)));
-    return <article id={`event-${event.id}`} tabIndex={failure?.type === 'correction' && failure.event === event.id ? -1 : undefined} key={event.id}>
+    return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id)}
-        failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{eventShifts}</article>;
+        formContext={formContext} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{eventShifts}</article>;
   }));
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
   return page({ user, title: 'Disposition', children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
