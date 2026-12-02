@@ -28,7 +28,7 @@ Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und be
 
 ## So läuft ein Einsatz
 
-1. **Personal aufnehmen.** Bewerbende geben ihre Grunddaten und typische Verfügbarkeit an. Die Dispo entscheidet über die Aufnahme in den Pool und prüft Qualifikationen und PDF-Nachweise.
+1. **Personal aufnehmen.** Bewerbende geben ihre Grunddaten und typische Verfügbarkeit an. Falls nach dem Speichern der Bewerbung die automatische Anmeldung scheitert, zeigt Crew einen Weg zur Anmeldung mit dem gewählten Passwort. Die Dispo entscheidet über die Aufnahme in den Pool und prüft Qualifikationen und PDF-Nachweise.
 2. **Schichten vorbereiten.** Die Dispo erfasst Ort, Zeitraum, Plätze und Pauschale. Je Schicht kann sie Qualifikationen und Pflichtfragen festlegen. Beim Veröffentlichen bestimmt sie, ob die Schicht für den aktiven Pool oder nur für Eingeladene sichtbar ist.
 3. **Verbindlich einteilen.** Poolmitglieder melden Interesse und beantworten die Fragen zur Schicht. Crew prüft bei der Vergabe verfügbare Plätze, Überschneidungen und die fälligen Qualifikationen.
 4. **Änderungen koordinieren.** Die Dispo kann künftige Einsatzdetails korrigieren, einen Platz freigeben oder eine Schicht zurücknehmen. Wenn Personal eine Zusage absagt, kann die Dispo den Platz neu besetzen. Das Portal zeigt die aktualisierte erwartete Vergütung.

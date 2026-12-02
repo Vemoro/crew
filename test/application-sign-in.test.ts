@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createCrewHandler } from "../src/server/request";
+import { webConfig } from "../src/server/web-config";
+import { createTestDatabase, encodeForm, seedPerson, type FormFields } from "./runtime";
+
+test("Gespeicherte Bewerbungen bleiben bei unterbrochener Erstanmeldung nutzbar", async t => {
+  const database = await createTestDatabase();
+  t.after(database.close);
+  const db = database.pool;
+  const password = "synthetic-application-password";
+  await seedPerson(db, "dispo@example.test", "Crew Dispo", password, "admin");
+  await seedPerson(db, "bestehend@example.test", "Bestehendes Konto", password);
+  await db.query(`
+    CREATE TABLE interrupted_sign_in (email text PRIMARY KEY);
+    INSERT INTO interrupted_sign_in VALUES ('neu@example.test'), ('wechsel@example.test');
+    CREATE FUNCTION fail_application_write() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF TG_TABLE_NAME = 'auth_accounts' THEN
+        IF EXISTS (SELECT 1 FROM people WHERE auth_id=NEW."userId" AND email='rollback@example.test') THEN
+          RAISE EXCEPTION 'synthetischer Fehler vor Commit';
+        END IF;
+      ELSIF EXISTS (SELECT 1 FROM people JOIN interrupted_sign_in USING (email) WHERE auth_id=NEW."userId") THEN
+        RAISE EXCEPTION 'synthetischer Fehler bei Sitzungsanlage';
+      END IF;
+      RETURN NEW;
+    END $$;
+    CREATE TRIGGER fail_before_commit BEFORE INSERT ON auth_accounts FOR EACH ROW EXECUTE FUNCTION fail_application_write();
+    CREATE TRIGGER fail_after_commit BEFORE INSERT ON auth_sessions FOR EACH ROW EXECUTE FUNCTION fail_application_write();`);
+
+  const origin = "http://127.0.0.1:8080";
+  const secret = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = "synthetic-interrupted-sign-in-test-secret";
+  const open = createCrewHandler(db, db, webConfig({ CREW_ORIGIN: origin }));
+  const paused = createCrewHandler(db, db, webConfig({ CREW_ORIGIN: origin, CREW_REGISTRATION: "paused" }));
+  if (secret === undefined) delete process.env.CREW_AUTH_SECRET;
+  else process.env.CREW_AUTH_SECRET = secret;
+  const visit = (path: string, data?: FormFields, cookie = "", source = origin, handler = open) =>
+    handler(new Request(origin + path, { method: data ? "POST" : "GET",
+      headers: { origin: source, ...(cookie ? { Cookie: cookie } : {}) }, body: data && encodeForm(data) }));
+  const signIn = (email: string, cookie?: string, credential = password) =>
+    visit("/anmelden", { email, password: credential }, cookie);
+  const sessionCookie = (response: Response) => response.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
+  const application = (email: string, name: string) => ({ email, name, password });
+  const context = (email: string) => db.query(`SELECT p.status, count(a.id)::int AS credentials FROM people p
+    LEFT JOIN auth_accounts a ON a."userId"=p.auth_id AND a."providerId"='credential' WHERE p.email=$1 GROUP BY p.id`, [email]);
+
+  const result = await visit("/registrieren", application("neu@example.test", "Neue Bewerbung"));
+  const response = await result.text();
+  assert.equal(result.status, 200);
+  assert.equal(sessionCookie(result), "");
+  assert.match(response, /Deine Bewerbung wurde gespeichert/);
+  assert.match(response, /action="\/anmelden"/);
+  assert.doesNotMatch(response, /synthetic-application-password|Neue Bewerbung|Erwartete Vergütung/);
+  assert.deepEqual((await context("neu@example.test")).rows, [{ status: "pending", credentials: 1 }]);
+  assert.match(await (await visit("/")).text(), /Bei Crew anmelden/);
+  const admin = sessionCookie(await signIn("dispo@example.test"));
+  assert.match(await (await visit("/dispo", undefined, admin)).text(), /Neue Bewerbung/);
+
+  const existing = sessionCookie(await signIn("bestehend@example.test"));
+  const second = await visit("/registrieren", application("wechsel@example.test", "Anderes Konto"), existing);
+  assert.equal(sessionCookie(second), "");
+  assert.match(await second.text(), /Dein bisheriges Konto bleibt bis zum erfolgreichen Wechsel angemeldet/);
+  const wrong = await signIn("wechsel@example.test", existing, "kein-richtiges-passwort");
+  assert.equal(wrong.status, 422);
+  assert.match(await wrong.text(), /action="\/anmelden"/);
+  assert.match(await (await visit("/", undefined, existing)).text(), /Bestehendes Konto/);
+  assert.deepEqual((await context("wechsel@example.test")).rows, [{ status: "pending", credentials: 1 }]);
+  await db.query("DELETE FROM interrupted_sign_in");
+  const entered = await signIn("wechsel@example.test", existing);
+  assert.equal(entered.status, 303);
+  const personal = await (await visit("/", undefined, sessionCookie(entered))).text();
+  assert.match(personal, /Anderes Konto/);
+  assert.match(personal, /In Prüfung/);
+  assert.match(await (await visit("/", undefined, existing)).text(), /Bei Crew anmelden/);
+  assert.equal((await signIn("neu@example.test")).status, 303);
+
+  const rolledBack = await visit("/registrieren", application("rollback@example.test", "Abbruch"));
+  assert.equal(rolledBack.status, 500);
+  assert.doesNotMatch(await rolledBack.text(), /Deine Bewerbung wurde gespeichert|synthetischer Fehler/);
+  assert.deepEqual((await context("rollback@example.test")).rows, []);
+  const duplicate = await visit("/registrieren", { ...application("neu@example.test", "Doppelt"), password: "anderes-synthetisches-passwort" });
+  assert.equal(duplicate.status, 422);
+  assert.doesNotMatch(await duplicate.text(), /Deine Bewerbung wurde gespeichert/);
+  assert.equal((await signIn("neu@example.test", "", "anderes-synthetisches-passwort")).status, 422);
+  assert.equal((await signIn("neu@example.test")).status, 303);
+  assert.equal((await visit("/registrieren", application("pausiert@example.test", "Pause"), "", origin, paused)).status, 422);
+  assert.equal((await visit("/registrieren", application("fremd@example.test", "Fremd"), "", "https://fremd.example.test")).status, 422);
+  assert.deepEqual((await context("pausiert@example.test")).rows, []);
+  assert.deepEqual((await context("fremd@example.test")).rows, []);
+});
