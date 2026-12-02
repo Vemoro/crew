@@ -64,7 +64,8 @@ function ShiftForm({ event, timezone, attempt, formContext, failure }: {
 }) {
   const form = failure?.form;
   const error = (field: string) => failure?.field === field ? failure.message : undefined;
-  return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary><Alert message={failure?.field ? undefined : failure?.message}/>
+  return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary>
+    <Alert message={failure?.field ? undefined : failure?.message} focus={!form}/>
     <Form action="/dispo/schicht"><Hidden name="event" value={event.id}/>
       <Hidden name="shiftAttempt" value={valueOf(form, 'shiftAttempt', attempt)}/>
       <Hidden name="formContext" value={formContext}/>
