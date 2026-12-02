@@ -1,4 +1,7 @@
 export class InputError extends Error {}
+export class PasswordChangeInputError extends InputError {
+  constructor(readonly field: 'current' | 'next' | 'confirmation', message: string) { super(message); }
+}
 export class AvailabilityConflictError extends InputError {
   constructor(readonly value: string) { super('Die Verfügbarkeit wurde inzwischen geändert. Prüfe deinen Entwurf und den gespeicherten Stand.'); }
 }

@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { passwordView } from '../views/account';
 import { adminHome, type Failure } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
 import { page } from '../views/ui';
@@ -218,6 +219,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
 
   async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '', staleSession?: string) {
     const { message } = error;
+    if (path === '/konto/passwort' && user) return passwordView(user, context, error);
     if (error instanceof AvailabilityConflictError && user?.role === 'staff') {
       return staffHome(pool, user, timezone, { formContext: context, availabilityConflict: { message, value: error.value } });
     }
@@ -226,10 +228,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         ? { formContext: context, evidenceFailure: { message, form, field: error.field }, replacementId: recordId(form.get('qualification')) }
         : { formContext: context, qualificationError: message });
     }
-    if (path === '/anmelden' || (!user && path === '/registrieren')) {
-      return authView(path, registrationOpen, { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined,
-        switchingAccount: Boolean(user), staleSession });
-    }
+    if (path === '/anmelden' || (!user && path === '/registrieren')) return authView(path, registrationOpen,
+      { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined, switchingAccount: Boolean(user), staleSession });
     if (user?.role === 'admin' && form) {
       const details = await adminFailure(pool, path, form, error);
       if (details) return adminHome(pool, user, timezone, context, secret, details);
@@ -242,6 +242,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   }
 
   async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams, staleSession?: string) {
+    if (path === '/konto/passwort') return user ? respond(passwordView(user, context), 200) : redirect('/anmelden');
     const evidence = await serveEvidence(pool, path, user, context, respond);
     if (evidence) return evidence;
     const shift = await serveShift(pool, path, user, timezone, context, respond);
@@ -271,7 +272,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (request.method !== 'POST') return respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 405, { Allow: 'GET, HEAD, POST' });
       requireInput(request.headers.get('origin') === origin, 'Der Ursprung des Formulars stimmt nicht. Öffne Crew über seine konfigurierte Adresse.');
       requireInput(registrationOpen || path !== '/registrieren', 'Die Selbstregistrierung ist derzeit pausiert.');
-      const account = ['/anmelden', '/registrieren', '/abmelden'].includes(path);
+      const account = ['/anmelden', '/registrieren', '/abmelden', '/konto/passwort'].includes(path);
       requireInput(account || user, 'Bitte melde dich an.');
       form = await readForm(request);
       if (account) {
