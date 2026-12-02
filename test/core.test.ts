@@ -48,10 +48,35 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(await mira("/"), /Mira &lt;Nord&gt;/);
   assert.doesNotMatch(await mira("/"), /Leni Süd/);
   await mira("/dispo", undefined, 303);
-  const firstReview = { person: 2, status: "pending", revision: 1, note: "Erste Rückmeldung" };
+  const reviewContext = async (operator: typeof admin) => {
+    const form = /<form action="\/dispo\/freigabe"[^>]*>(.*?)<\/form>/s.exec(await operator("/dispo"));
+    assert.ok(form);
+    return profileFormContext(form[1]);
+  };
+  const initialDecision = { person: 2, status: "pending", revision: 1, note: "Erste Rückmeldung" };
+  const firstReview = { ...initialDecision, formContext: await reviewContext(admin) };
   const staleReview = { ...firstReview, note: "Zweite Rückmeldung" };
+  const sameAccountNewSession = client();
+  await sameAccountNewSession("/anmelden", { email: "dispo@example.test", password }, 303);
+  const pendingDecision = async () => (await db.query("SELECT status,review_note,application_revision FROM people WHERE id=2")).rows[0];
+  const initialState = await pendingDecision();
+  for (const [operator, values] of [[secondDispo, firstReview], [sameAccountNewSession, firstReview], [admin, initialDecision]] as const) {
+    const sessionFailure = await operator("/dispo/freigabe", values, 422);
+    assert.match(sessionFailure, /href="#person-2">Zum Personalprofil mit der Fehlermeldung/);
+    assert.match(sessionFailure, /id="person-2" tabindex="-1"><details open=""[\s\S]+früheren Sitzung/);
+    assert.doesNotMatch(sessionFailure, /Erste Rückmeldung/);
+  }
+  await client()("/dispo/freigabe", firstReview, 422);
   await mira("/dispo/freigabe", { ...firstReview, person: 3 }, 404);
-  await admin("/dispo/freigabe", firstReview, 303);
+  assert.deepEqual(await pendingDecision(), initialState);
+  const secondReview = { ...firstReview, formContext: await reviewContext(secondDispo) };
+  const concurrentReviews = await Promise.allSettled([
+    admin("/dispo/freigabe", firstReview, 303), secondDispo("/dispo/freigabe", secondReview, 303),
+  ]);
+  assert.equal(concurrentReviews.filter(result => result.status === "fulfilled").length, 1);
+  const rejectedReview = concurrentReviews.find(result => result.status === "rejected");
+  assert.match(rejectedReview?.reason.message ?? "", /Die Bewerbung ist nicht mehr auf dem Stand des Formulars/);
+  assert.deepEqual(await pendingDecision(), { status: "pending", review_note: "Erste Rückmeldung", application_revision: 2 });
   const conflict = await admin("/dispo/freigabe", staleReview, 422);
   assert.match(conflict, /href="#person-2">Zum Personalprofil mit der Fehlermeldung/);
   assert.match(conflict, /id="person-2"[^>]*><details open=""/);
@@ -71,7 +96,9 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(await admin("/dispo/freigabe", staleReview, 422), /Erste Rückmeldung/);
   assert.deepEqual((await db.query("SELECT status,review_note FROM people WHERE id=2")).rows,
     [{ status: "active", review_note: "Erste Rückmeldung" }]);
-  await admin("/dispo/freigabe", { person: 3, status: "active", revision: 1 }, 303);
+  await admin("/dispo/freigabe", { person: 3, status: "rejected", revision: 1, formContext: firstReview.formContext }, 303);
+  assert.match(await leni("/"), /Abgelehnt/);
+  await admin("/dispo/freigabe", { person: 3, status: "active", revision: 2, formContext: firstReview.formContext }, 303);
   await mira("/dispo?suche=mira", undefined, 303);
   const foundByName = await admin("/dispo?suche=LeNi&status=active");
   assert.match(foundByName, /id="person-3"/);
