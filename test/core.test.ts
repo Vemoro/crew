@@ -51,6 +51,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await mira("/dispo?suche=mira", undefined, 303);
   const foundByName = await admin("/dispo?suche=LeNi&status=active");
   assert.match(foundByName, /id="person-3"/);
+  assert.match(foundByName, /id="person-3" tabindex="-1"/);
   assert.doesNotMatch(foundByName, /id="person-2"/);
   assert.match(foundByName, /Aktive Poolmitglieder<\/span><strong>2<\/strong>/);
   const foundByEmail = await admin("/dispo?suche=ABEND%40example.test");
