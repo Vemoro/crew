@@ -12,6 +12,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   await seedPerson(db, "mira@example.test", "Mira", password);
   await seedPerson(db, "leni@example.test", "Leni", password);
   await seedPerson(db, "jana@example.test", "Jana", password);
+  await seedPerson(db, "dispo-sued@example.test", "Dispo Süd", password, "admin");
   await db.query("UPDATE people SET status='pending' WHERE email='jana@example.test'");
   await db.query(`INSERT INTO qualifications (id,person,name,verified,evidence) VALUES (1,2,'funk',1,decode('255044462D','hex'));
     INSERT INTO events (id,title,location) VALUES (1,'Stadtfest','Halle');`);
@@ -34,6 +35,8 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   }
   const login = async (email: string) => (await visit("/anmelden", "", { email, password }, 303)).cookie;
   const admin = await login("dispo@example.test");
+  const secondDispo = await login("dispo-sued@example.test");
+  const newSession = await login("dispo@example.test");
   const mira = await login("mira@example.test");
   const other = await login("leni@example.test");
   const pending = await login("jana@example.test");
@@ -112,17 +115,29 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   assert.notEqual(reopened, requestUrl);
   neutral((await visit(requestUrl, mira)).html);
   assert.match((await visit(reopened, mira)).html, /name="name" value="funk"/);
-  await visit("/dispo/nachforderung-zuruecknehmen", admin, { person: 2, name: "funk", revision: 2 }, 303);
+  const adminContext = profileFormContext((await visit("/dispo", admin)).html);
+  await visit("/dispo/nachforderung-zuruecknehmen", admin, { person: 2, name: "funk", revision: 2, formContext: adminContext }, 303);
 
   await db.query("DELETE FROM qualification_requests WHERE person=2 AND name='einweisung süd'");
   for (let index = 1; index <= 28; index++) await submitQualification(db, 2, `synthetisch ${index}`, "", null);
   await visit("/dispo/nachforderung", admin, { ...requested, name: "Reserviert" }, 303);
   await visit("/qualifikation", mira, { name: "Anderes Thema", formContext }, 422);
   await visit("/dispo/nachforderung", admin, { ...requested, name: "Kein Platz" }, 422);
-  const withdrawn = { person: 2, name: "reserviert", revision: 1 };
+  const unbound = { person: 2, name: "reserviert", revision: 1 };
+  const withdrawn = { ...unbound, formContext: adminContext };
   const withdrawnUrl = applyName("reserviert", (await visit("/", mira)).html);
   await visit("/dispo/nachforderung-zuruecknehmen", mira, withdrawn, 404);
   await visit("/dispo/nachforderung-zuruecknehmen", undefined, withdrawn, 422);
+  const reserved = await snapshot();
+  for (const cookie of [secondDispo, newSession]) {
+    const old = await visit("/dispo/nachforderung-zuruecknehmen", cookie, withdrawn, 422);
+    assert.match(old.html, /href="#person-2">Zum Personalprofil mit der Fehlermeldung/);
+    assert.match(old.html, /id="person-2" tabindex="-1"><details open="">[\s\S]+früheren Sitzung/);
+  }
+  await visit("/dispo/nachforderung-zuruecknehmen", admin, unbound, 422);
+  assert.deepEqual(await snapshot(), reserved);
+  assert.equal(applyName("reserviert", (await visit("/", mira)).html), withdrawnUrl);
+  await visit("/qualifikation", mira, { name: "Anderes Thema", formContext }, 422);
   const returned = await visit("/dispo/nachforderung-zuruecknehmen", admin, withdrawn, 303);
   assert.equal(returned.location, "/dispo?profil=2#person-2");
   assert.match((await visit(returned.location, admin)).html,
@@ -133,6 +148,9 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   await visit("/qualifikation", mira, { name: "Anderes Thema", formContext }, 303);
   await visit("/dispo/nachforderung", admin, { ...requested, name: "Funk" }, 303);
   const previous = (await db.query("SELECT * FROM qualifications WHERE id=1")).rows[0];
+  const existingProof = await snapshot();
+  await visit("/dispo/nachforderung-zuruecknehmen", secondDispo, { ...withdrawn, name: "funk", revision: 3 }, 422);
+  assert.deepEqual(await snapshot(), existingProof);
   await visit("/dispo/nachforderung-zuruecknehmen", admin, { ...withdrawn, name: "funk", revision: 3 }, 303);
   assert.deepEqual((await db.query("SELECT * FROM qualifications WHERE id=1")).rows[0], previous);
   await visit("/qualifikation", mira, { name: "Noch ein Thema", formContext }, 422);
