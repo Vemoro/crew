@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { EvidenceInputError, FormSessionError, InputError, requireInput } from './inputs';
+import { EvidenceInputError, FormFieldError, FormSessionError, InputError, requireInput } from './inputs';
 
 const maxBody = 2_200_000;
 
@@ -14,10 +14,11 @@ export function requireFormSession(form: FormData, context: string,
 
 export function field(form: FormData, key: string, max: number, required = true) {
   const value = form.get(key) ?? "";
-  requireInput(typeof value === "string", "Ungültige Eingabe.");
+  if (typeof value !== "string") throw new FormFieldError("Ungültige Eingabe.", key);
   const trimmed = value.trim();
-  requireInput(trimmed.length <= max && (!required || trimmed.length > 0),
-    `Bitte prüfe die Eingabe. Erlaubt sind bis zu ${max} Zeichen.`);
+  if (trimmed.length > max || (required && !trimmed)) {
+    throw new FormFieldError(`Bitte prüfe die Eingabe. Erlaubt sind bis zu ${max} Zeichen.`, key);
+  }
   return trimmed;
 }
 
