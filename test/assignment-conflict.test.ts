@@ -24,7 +24,7 @@ test('Dispo erkennt bestehende Überschneidungen und der Schreibpfad prüft den 
     (1,$2,'interested','[]'),(2,$2,'interested','[]')`, [staff.id, other.id]);
   const timezone = 'Europe/Berlin';
   const response = async (name: string) => {
-    const body = await adminHome(pool, admin, timezone);
+    const body = await adminHome(pool, admin, timezone, 'synthetic-context', 'synthetic-secret');
     const target = body.split('id="shift-1"')[1].split('class="shift"')[0];
     return target.split(`<li><strong>${name}</strong>`)[1].split('</li>')[0];
   };
@@ -35,7 +35,8 @@ test('Dispo erkennt bestehende Überschneidungen und der Schreibpfad prüft den 
   assert.match(blocked, /aria-disabled="true" aria-describedby="assignment-conflict-1-\d+">Besetzung bestätigen/);
   assert.doesNotMatch(blocked, /action="\/dispo\/einteilen"/);
   assert.match(await response('Leni Süd'), /Besetzung bestätigen/);
-  assert.doesNotMatch(await staffHome(pool, { ...staff, status: 'active' }, timezone), /Die Person ist zeitgleich bereits eingeteilt|Leni Süd/);
+  assert.doesNotMatch(await staffHome(pool, { ...staff, status: 'active' }, timezone, { formContext: 'synthetic-context' }),
+    /Die Person ist zeitgleich bereits eingeteilt|Leni Süd/);
 
   await writeTransaction(pool, db => releasePlace(db, 2, staff.id, 1));
   assert.match(await response('Mira Nord'), /Besetzung bestätigen/);
