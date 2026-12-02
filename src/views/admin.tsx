@@ -112,7 +112,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
     upcoming={upcoming} needsQualification={needsQualification} missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
-  return <div className="shift" id={`shift-${shift.id}`} key={shift.id}><h3>{shift.title}</h3><Alert message={failure?.message}/>
+  return <div className="shift" id={`shift-${shift.id}`} key={shift.id} tabIndex={-1}><h3>{shift.title}</h3><Alert message={failure?.message}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     {upcoming && shift.visibility === 'draft' && <Form action="/dispo/sichtbarkeit"><Hidden name="shift" value={shift.id}/>
@@ -147,11 +147,16 @@ export async function adminHome(db: Query, user: Person, timezone: string, failu
   const now = new Date().toISOString();
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
-    const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,failure?.shift === shift.id ? failure : undefined)));
+    const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
+    const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
+    const renderShift = (shift: Shift) => planningShift(db, shift, staff, timezone, failure?.shift === shift.id ? failure : undefined);
+    const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
     return <article id={`event-${event.id}`} key={event.id}><h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
-      <ShiftForm event={event} timezone={timezone} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{eventShifts}</article>;
+      <ShiftForm event={event} timezone={timezone} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
+      {historyViews.length > 0 && <details data-shift-history="true" open={history.some(shift => shift.id === failure?.shift)}>
+        <summary>Frühere und zurückgenommene Schichten</summary>{historyViews}</details>}</article>;
   }));
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
   return page({ user, title: 'Disposition', children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
