@@ -1,7 +1,8 @@
 import { scrypt, timingSafeEqual } from 'node:crypto';
 import { password } from 'bun';
 import { betterAuth } from 'better-auth';
-import type { Pool } from 'pg';
+import { PostgresDialect } from 'kysely';
+import type { Pool, PoolClient } from 'pg';
 import { first, type Query } from './db';
 import { requireInput, verifyPasswordLength } from './inputs';
 
@@ -18,6 +19,7 @@ export interface Person {
   review_note: string;
   access_suspended: number;
   access_revision: number;
+  updatedAt: Date;
 }
 
 export const nextPersonId = `(SELECT greatest(coalesce((SELECT max(id) FROM people),0),greatest)+1
@@ -33,13 +35,16 @@ export async function verifyCredential(value: string, hash: string) {
   return timingSafeEqual(actual, Buffer.from(match[2], 'hex'));
 }
 
-export function createAuth(pool: Pool, origin: string, secret = process.env.CREW_AUTH_SECRET) {
+type AuthDatabase = Pool | { dialect: PostgresDialect; type: 'postgres'; transaction: false };
+export const crewCookiePrefix = 'crew-auth';
+
+export function createAuth(database: AuthDatabase, origin: string, secret = process.env.CREW_AUTH_SECRET) {
   if (!secret || secret.length < 32) throw new Error('CREW_AUTH_SECRET braucht mindestens 32 Zeichen.');
   return betterAuth({
     baseURL: origin,
     secret,
-    database: pool,
-    advanced: { cookiePrefix: 'crew-auth', database: { generateId: 'uuid' }, ipAddress: { disableIpTracking: true } },
+    database,
+    advanced: { cookiePrefix: crewCookiePrefix, database: { generateId: 'uuid' }, ipAddress: { disableIpTracking: true } },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
@@ -54,6 +59,17 @@ export function createAuth(pool: Pool, origin: string, secret = process.env.CREW
     telemetry: { enabled: false },
     logger: { disabled: true },
   });
+}
+
+export function createTransactionAuth(connection: PoolClient, origin: string, secret: string | undefined) {
+  // The surrounding Crew transaction owns this connection and its release.
+  const borrowed = { query: connection.query.bind(connection), release() {} };
+  const dialect = new PostgresDialect({ pool: {
+    options: {},
+    async connect() { return borrowed; },
+    async end() {},
+  } });
+  return createAuth({ dialect, type: 'postgres', transaction: false }, origin, secret);
 }
 
 export type CrewAuth = ReturnType<typeof createAuth>;
@@ -77,15 +93,19 @@ export async function revokeSessions(db: Query, authId?: string) {
   else await db.query('DELETE FROM auth_sessions');
 }
 
+export async function replacePassword(db: Query, authId: string, value: string) {
+  await db.query(`UPDATE auth_accounts SET password=$1,"updatedAt"=now()
+    WHERE "userId"=$2 AND "providerId"='credential'`, [await password.hash(value), authId]);
+  await revokeSessions(db, authId);
+}
+
 export async function resetPassword(db: Query, email: string, value: string) {
   verifyPasswordLength(value);
   const person = await first<{ auth_id: string; password: string }>(db, `SELECT p.auth_id,a.password
     FROM people p JOIN auth_accounts a ON a."userId"=p.auth_id AND a."providerId"='credential' WHERE p.email=$1`, [email]);
   requireInput(person, 'Für diese Adresse existiert kein Konto.');
   requireInput(!await verifyCredential(value, person.password), 'Das neue Passwort muss sich vom bisherigen unterscheiden.');
-  await db.query(`UPDATE auth_accounts SET password=$1,"updatedAt"=now()
-    WHERE "userId"=$2 AND "providerId"='credential'`, [await password.hash(value), person.auth_id]);
-  await revokeSessions(db, person.auth_id);
+  await replacePassword(db, person.auth_id, value);
 }
 
 export async function updatePoolAccess(db: Query, id: number, revision: number, suspended: number) {

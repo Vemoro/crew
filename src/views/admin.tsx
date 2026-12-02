@@ -1,166 +1,345 @@
+import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
+import { localCalendarDate } from '../server/calendar';
 import { rows, type Query } from '../server/db';
-import { missingQualifications, shiftQuery, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
+import { eventCreationRequest } from '../server/forms';
+import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
+  type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
+import type { ShiftTimeErrors } from '../server/shift-time';
+import { ShiftTimeField } from './shift-time';
 import { loadQualifications, loadRequests } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
-export interface Failure { message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request'; event?: number; shift?: number; person?: number }
-type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'>;
-type NamedReply = Reply & { name: string; access_suspended: number };
+export interface Failure {
+  message: string; form?: FormData; type?: 'event' | 'correction' | 'reference' | 'shift' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
+  event?: number; shift?: number; person?: number; audienceError?: boolean; field?: string; timeErrors?: ShiftTimeErrors;
+}
+type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
+  & { application_revision: number };
+type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
 
-async function staffReview(db: Query, person: Staff, failure?: Failure) {
-  const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id)]);
+async function staffReview(db: Query, person: Staff, formContext: string, today: string, failure?: Failure, selected = false, reviewTarget?: string) {
+  const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
   const values = failure?.type === 'request' ? failure.form : undefined;
+  const nameError = failure?.type === 'request' && failure.field === 'name' ? failure.message : undefined;
+  const noteError = failure?.type === 'request' && failure.field === 'note' ? failure.message : undefined;
   const suspended = Boolean(person.access_suspended);
   const accessTitle = suspended ? 'Zugang wieder freigeben?' : 'Zugang sperren?';
-  return <li id={`person-${person.id}`} key={person.id}><details open={Boolean(failure)}><summary>{person.name}{' '}
+  const focusQualification = reviewTarget ? qualifications.find(entry => String(entry.id) === reviewTarget)?.id : undefined;
+  return <li id={`person-${person.id}`} tabIndex={-1} key={person.id} data-entry-focus={Boolean(reviewTarget && !focusQualification) || undefined}>
+    <details open={selected || Boolean(failure)}><summary>{person.name}{' '}
     {suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}</summary>
-    <Alert message={failure?.message}/><p>{person.email}</p><p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
-    <Qualifications entries={qualifications} admin/><Requests entries={requests}/>
-    {person.status === 'active' && !suspended && <details open={Boolean(values)}><summary>Nachweis anfordern</summary>
+    <Alert message={nameError || noteError ? undefined : failure?.message}/><p>{person.email}</p>
+    <p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
+    {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
+    {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
+    <Qualifications entries={qualifications} today={today} reviewContext={formContext} focusId={focusQualification}/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
+      <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
+        action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
+        detail={<><p><strong>{request.name}</strong> · {person.name}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
+        <Hidden name="person" value={person.id}/><Hidden name="name" value={request.name}/><Hidden name="revision" value={request.revision}/>
+        <Hidden name="formContext" value={formContext}/>
+      </Confirmation>}/>
+    {person.status === 'active' && !suspended && <details open={failure?.type === 'request'}><summary>Nachweis anfordern</summary>
       <Form action="/dispo/nachforderung"><Hidden name="person" value={person.id}/>
-        <Field title="Bezeichnung (wie im Personalnachweis)">{control => <input {...control} name="name" maxLength={100} required defaultValue={valueOf(values,'name')}/>}</Field>
-        <Field title="Anforderung für das Personalportal">{control => <textarea {...control} name="note" maxLength={1000} required defaultValue={valueOf(values,'note')}/>}</Field>
+        <Hidden name="formContext" value={formContext}/>
+        <Field title="Bezeichnung (wie im Personalnachweis)" error={nameError}>{control => <input {...control} name="name"
+          maxLength={100} required autoFocus={Boolean(nameError)} defaultValue={valueOf(values,'name')}/>}</Field>
+        <Field title="Anforderung für das Personalportal" error={noteError}>{control => <textarea {...control} name="note"
+          maxLength={1000} required autoFocus={Boolean(noteError)} defaultValue={valueOf(values,'note')}/>}</Field>
         <Submit>Nachweis anfordern</Submit></Form></details>}
     {person.status !== 'active' ? <Form action="/dispo/freigabe"><Hidden name="person" value={person.id}/>
-      <Field title="Rückmeldung an die Person (optional)">{control => <textarea {...control} name="note" maxLength={1000}/>}</Field>
-      <Field title="Entscheidung">{control => <select {...control} name="status"><option value="pending">In Prüfung belassen</option>
+      <Hidden name="revision" value={person.application_revision}/><Hidden name="formContext" value={formContext}/>
+      <Field title="Rückmeldung an die Person (optional)">{control => <textarea {...control} name="note" maxLength={1000} defaultValue={person.review_note}/>}</Field>
+      <Field title="Entscheidung">{control => <select {...control} name="status" defaultValue={person.status}><option value="pending">In Prüfung belassen</option>
         <option value="active">In den Pool aufnehmen</option><option value="rejected">Ablehnen</option></select>}</Field>
       <Submit>Entscheidung speichern</Submit></Form>
       : <Confirmation id={`access-${person.id}`} title={accessTitle} toggle={accessTitle.slice(0,-1)} action="/dispo/kontozugang"
         submit={suspended ? 'Zugang freigeben' : 'Sperre bestätigen'} danger={!suspended}
         detail={<><p><strong>{person.name}</strong></p><p>{suspended ? 'Die Person kann sich wieder anmelden. Frühere Sitzungen bleiben ungültig.'
           : 'Die Person wird abgemeldet. Bestätigte Schichten bleiben reserviert, bis die Dispo sie prüft.'}</p></>}>
-        <Hidden name="person" value={person.id}/><Hidden name="revision" value={person.access_revision}/><Hidden name="action" value={suspended ? 'resume' : 'suspend'}/>
+        <Hidden name="person" value={person.id}/><Hidden name="revision" value={person.access_revision}/>
+        <Hidden name="action" value={suspended ? 'resume' : 'suspend'}/><Hidden name="formContext" value={formContext}/>
       </Confirmation>}
   </details></li>;
 }
 
-function ShiftForm({ event, timezone, failure }: { event: CrewEvent; timezone: string; failure?: Failure }) {
+function ShiftForm({ event, timezone, attempt, formContext, failure }: {
+  event: CrewEvent; timezone: string; attempt: string; formContext: string; failure?: Failure;
+}) {
   const form = failure?.form;
-  return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary><Alert message={failure?.message}/>
+  const error = (field: string) => failure?.field === field ? failure.message : undefined;
+  const timeErrors = failure?.timeErrors;
+  return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary>
+    <Alert message={failure?.field || timeErrors ? undefined : failure?.message} focus={!form}/>
     <Form action="/dispo/schicht"><Hidden name="event" value={event.id}/>
-      <Field title="Schichtname">{control => <input {...control} name="title" required maxLength={120} defaultValue={valueOf(form,'title')}/>}</Field>
-      <div className="form-grid"><Field title="Beginn">{control => <input {...control} name="starts" type="datetime-local" required defaultValue={valueOf(form,'starts')}/>}</Field>
-        <Field title="Ende">{control => <input {...control} name="ends" type="datetime-local" required defaultValue={valueOf(form,'ends')}/>}</Field></div>
+      <Hidden name="shiftAttempt" value={valueOf(form, 'shiftAttempt', attempt)}/>
+      <Hidden name="formContext" value={formContext}/>
+      <Field title="Schichtname" error={error('title')}>{control => <input {...control} name="title" required maxLength={120}
+        autoFocus={Boolean(error('title'))} defaultValue={valueOf(form,'title')}/>}</Field>
+      <div className="form-grid">
+        <ShiftTimeField name="starts" label="Beginn" choiceLabel="Vorkommen für den Beginn" timezone={timezone}
+          form={form} error={timeErrors?.starts} focus={Boolean(timeErrors?.starts)}/>
+        <ShiftTimeField name="ends" label="Ende" choiceLabel="Vorkommen für das Ende" timezone={timezone}
+          form={form} error={timeErrors?.ends} focus={Boolean(!timeErrors?.starts && timeErrors?.ends)}/>
+      </div>
       <p className="muted">Zeitzone: {timezone}</p><div className="form-grid">
-        <Field title="Plätze">{control => <input {...control} name="slots" type="number" min={1} max={999} required defaultValue={valueOf(form,'slots','1')}/>}</Field>
-        <Field title="Vergütung pro Person in Euro">{control => <input {...control} name="pay" inputMode="decimal" maxLength={10} required defaultValue={valueOf(form,'pay')}/>}</Field></div>
-      <Field title="Vor Bewerbung nötig (eine Qualifikation pro Zeile)">{control => <textarea {...control} name="apply" maxLength={2000} defaultValue={valueOf(form,'apply')}/>}</Field>
-      <Field title="Vor Einteilung nötig (eine Qualifikation pro Zeile)">{control => <textarea {...control} name="assign" maxLength={2000} defaultValue={valueOf(form,'assign')}/>}</Field>
-      <Field title="Pflichtfragen (eine Frage pro Zeile)">{control => <textarea {...control} name="questions" maxLength={2000} defaultValue={valueOf(form,'questions')}/>}</Field>
+        <Field title="Plätze" error={error('slots')}>{control => <input {...control} name="slots" type="number" min={1} max={999} required
+          autoFocus={Boolean(error('slots'))} defaultValue={valueOf(form,'slots','1')}/>}</Field>
+        <Field title="Vergütung pro Person in Euro" error={error('pay')}>{control => <input {...control} name="pay" inputMode="decimal"
+          maxLength={10} required autoFocus={Boolean(error('pay'))} defaultValue={valueOf(form,'pay')}/>}</Field></div>
+      <Field title="Vor Bewerbung nötig (eine Qualifikation pro Zeile)" error={error('apply')}>{control => <textarea {...control}
+        name="apply" maxLength={2000} autoFocus={Boolean(error('apply'))} defaultValue={valueOf(form,'apply')}/>}</Field>
+      <Field title="Vor Einteilung nötig (eine Qualifikation pro Zeile)" error={error('assign')}>{control => <textarea {...control}
+        name="assign" maxLength={2000} autoFocus={Boolean(error('assign'))} defaultValue={valueOf(form,'assign')}/>}</Field>
+      <Field title="Pflichtfragen (eine Frage pro Zeile)" error={error('questions')}>{control => <textarea {...control} name="questions"
+        maxLength={2000} autoFocus={Boolean(error('questions'))} defaultValue={valueOf(form,'questions')}/>}</Field>
       <Submit>Schichtentwurf speichern</Submit></Form></details>;
 }
 
-function Correction({ event, shifts, timezone, failure }: { event: CrewEvent; shifts: Shift[]; timezone: string; failure?: Failure }) {
+function Correction({ event, shifts, timezone, formContext, failure }: {
+  event: CrewEvent; shifts: Shift[]; timezone: string; formContext: string; failure?: Failure;
+}) {
   const form = failure?.form;
-  return <details open={Boolean(failure)}><summary>Ort und Hinweise korrigieren</summary><Alert message={failure?.message}/>
+  const locationError = failure?.field === 'location' ? failure.message : undefined;
+  const instructionsError = failure?.field === 'instructions' ? failure.message : undefined;
+  return <details open={Boolean(failure)}><summary>Ort und Hinweise korrigieren</summary>
+    <Alert message={locationError || instructionsError ? undefined : failure?.message}/>
     {shifts.length ? <><p>Die Änderung betrifft diese Schichten</p><ul>{shifts.map(shift => <li key={shift.id}>{shift.title} · {date(shift.starts,timezone)}</li>)}</ul></>
       : <p>Derzeit sind keine bevorstehenden Schichten betroffen.</p>}
     <p>Begonnene, vergangene und zurückgenommene Schichten behalten ihre bisherigen Angaben.</p>
     <Form action="/dispo/einsatz-korrigieren"><Hidden name="event" value={event.id}/><Hidden name="revision" value={event.revision}/>
-      <Field title="Korrigierter Ort">{control => <input {...control} name="location" required maxLength={180} defaultValue={valueOf(form,'location',event.location)}/>}</Field>
-      <Field title="Korrigierter Treffpunkt und Hinweise">{control => <textarea {...control} name="instructions" maxLength={2000} defaultValue={valueOf(form,'instructions',event.instructions)}/>}</Field>
+      <Hidden name="formContext" value={formContext}/>
+      <Field title="Korrigierter Ort" error={locationError}>{control => <input {...control} name="location" required
+        maxLength={180} autoFocus={Boolean(locationError)} defaultValue={valueOf(form,'location',event.location)}/>}</Field>
+      <Field title="Korrigierter Treffpunkt und Hinweise" error={instructionsError}>{control => <textarea {...control} name="instructions"
+        maxLength={2000} autoFocus={Boolean(instructionsError)} defaultValue={valueOf(form,'instructions',event.instructions)}/>}</Field>
       <Submit>Angaben aktualisieren</Submit></Form></details>;
 }
 
-function Invitation({ shift, staff }: { shift: Shift; staff: Staff[] }) {
+function Invitation({ shift, staff, formContext }: { shift: Shift; staff: Staff[]; formContext: string }) {
   const id = `invite-${shift.id}`;
   return <><div className="secondary"><button type="button" data-open-dialog={id}>Poolmitglied einladen</button></div>
     <dialog id={id} aria-labelledby={`${id}-title`}><h3 id={`${id}-title`}>Poolmitglied einladen</h3>
-      <Form action="/dispo/einladen"><Hidden name="shift" value={shift.id}/><Field title="Poolmitglied">{control => <select {...control} name="person" autoFocus>
+      <Form action="/dispo/einladen"><Hidden name="shift" value={shift.id}/><Hidden name="formContext" value={formContext}/>
+        <Field title="Poolmitglied">{control => <select {...control} name="person" autoFocus>
         {staff.map(person => <option key={person.id} value={person.id}>{person.name} · {person.email}</option>)}</select>}</Field>
         <div className="dialog-actions"><button className="quiet" type="submit" formMethod="dialog">Abbrechen</button><Submit>Einladung im Portal bereitstellen</Submit></div>
       </Form></dialog></>;
 }
 
-function ShiftReply({ shift, response, upcoming, needsQualification, missing }: {
-  shift: Shift; response: NamedReply; upcoming: boolean; needsQualification: boolean; missing: string[];
+function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQualification, missing, formContext }: {
+  shift: Shift; response: NamedReply; personLabel: string; shiftLabel: string;
+  upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string;
 }) {
   const answers = JSON.parse(response.answers) as string[];
   const questions = JSON.parse(shift.questions) as string[];
-  return <li><strong>{response.name}</strong>{' '}<Status state={response.released_by_dispo ? 'released' : response.status}/>
+  const releaseId = `release-${shift.id}-${response.person}`;
+  const target = `${personLabel} · ${shiftLabel}`;
+  const canConfirm = response.status === 'interested' && upcoming && !response.access_suspended && !missing.length && shift.filled < shift.slots;
+  return <li><strong>{personLabel}</strong>{' '}<Status state={response.released_by_dispo ? 'released' : response.status}/>
     {response.status === 'assigned' && upcoming && Boolean(response.access_suspended) && <p>Zugang gesperrt. Besetzung prüfen.</p>}
+    {response.status === 'interested' && upcoming && Boolean(response.access_suspended) &&
+      <p>Zugang gesperrt. Eine Einteilung ist derzeit nicht möglich.{' '}
+        <a href={`/dispo?profil=${response.person}#person-${response.person}`}>Personalprofil öffnen</a></p>}
     {response.status === 'assigned' && needsQualification && missing.length > 0 && <p>Besetzung prüfen. Fehlende geprüfte Nachweise: {missing.join(', ')}</p>}
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
-    {response.status === 'interested' && upcoming && !response.access_suspended && !missing.length && shift.filled < shift.slots &&
-      <Form action="/dispo/einteilen"><ReplyFields shift={shift} response={response}/><Submit>Besetzung bestätigen</Submit></Form>}
-    {upcoming && response.status === 'assigned' && <Confirmation id={`release-${shift.id}-${response.person}`} toggle="Platz freigeben" title="Platz freigeben?"
+    {response.status === 'interested' && upcoming && response.conflicting_shift !== null &&
+      <AssignmentConflict hint={`assignment-conflict-${shift.id}-${response.person}`} target={response.conflicting_shift}
+        showAction={canConfirm} label={`Besetzung bestätigen: ${target}`}/>}
+    {canConfirm && response.conflicting_shift === null &&
+      <Form action="/dispo/einteilen"><ReplyFields shift={shift} response={response} formContext={formContext}/>
+        <Submit label={`Besetzung bestätigen: ${target}`}>Besetzung bestätigen</Submit></Form>}
+    {upcoming && response.status === 'assigned' && <Confirmation id={releaseId} toggle="Platz freigeben" title="Platz freigeben?"
+      toggleLabel={`Platz freigeben: ${target}`} descriptionId={`${releaseId}-ziel`}
       action="/dispo/platz-freigeben" submit="Platzfreigabe bestätigen"
-      detail={<p>Der Platz von {response.name} in „{shift.title}“ wird wieder frei. Für diese Person entfällt die erwartete Vergütung für die Schicht.</p>}>
-      <ReplyFields shift={shift} response={response}/></Confirmation>}
+      detail={<div id={`${releaseId}-ziel`}><p><strong>{personLabel}</strong><br/>{shiftLabel}</p>
+        <p>Dieser Platz wird wieder frei. Für die eingeteilte Person entfällt die erwartete Vergütung für die Schicht.</p></div>}>
+      <ReplyFields shift={shift} response={response} formContext={formContext}/></Confirmation>}
   </li>;
 }
 
-function ResponseAnswer({ question, answer }: {question: string; answer: string}) { return <><dt>{question}</dt><dd>{answer}</dd></>; }
-function ReplyFields({ shift, response }: {shift: Shift; response: Reply}) {
-  return <><Hidden name="shift" value={shift.id}/><Hidden name="person" value={response.person}/><Hidden name="revision" value={response.revision}/></>;
+function AssignmentConflict({ hint, target, showAction, label }: { hint: string; target: number; showAction: boolean; label: string }) {
+  return <><p id={hint}>{assignmentOverlapNotice}{' '}<a href={`#shift-${target}`}>Zur überschneidenden Schicht</a></p>
+    {showAction && <button type="button" aria-label={label} aria-disabled="true" aria-describedby={hint}>Besetzung bestätigen</button>}</>;
 }
 
-async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, failure?: Failure) {
+function ResponseAnswer({ question, answer }: {question: string; answer: string}) { return <><dt>{question}</dt><dd>{answer}</dd></>; }
+function ReplyFields({ shift, response, formContext }: {shift: Shift; response: Reply; formContext: string}) {
+  return <><Hidden name="shift" value={shift.id}/><Hidden name="person" value={response.person}/>
+    <Hidden name="revision" value={response.revision}/><Hidden name="formContext" value={formContext}/></>;
+}
+
+function shiftLabel(shift: Shift, timezone: string, title = shift.title) {
+  return `${shift.event_title} · ${title} · ${date(shift.starts, timezone)}`;
+}
+
+function visibleText(value: string) {
+  return value.normalize().replace(/\s+/g, ' ').trim();
+}
+
+function ambiguousShifts(shifts: Shift[], timezone: string) {
+  const idsByLabel = new Map<string, number[]>();
+  for (const shift of shifts) {
+    const label = visibleText(shiftLabel(shift, timezone));
+    const ids = idsByLabel.get(label);
+    if (ids) ids.push(shift.id);
+    else idsByLabel.set(label, [shift.id]);
+  }
+  return new Set([...idsByLabel.values()].filter(ids => ids.length > 1).flat());
+}
+
+async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
   const [responses, invited] = await Promise.all([
-    rows<NamedReply>(db, `SELECT r.*,p.name,p.access_suspended FROM responses r JOIN people p ON p.id=r.person
-      WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`, [shift.id]),
-    rows<{name:string}>(db, 'SELECT p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name', [shift.id]),
+    rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended,
+      CASE WHEN r.status='interested' THEN
+        (SELECT planned.id ${assignmentOverlapQuery} AND booked.person=r.person ORDER BY planned.starts,planned.id LIMIT 1)
+      END AS conflicting_shift
+      FROM responses r JOIN people p ON p.id=r.person
+      WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`,
+    [shift.id, shift.ends, shift.starts]),
+    rows<{id:number;name:string}>(db,
+      'SELECT p.id,p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id', [shift.id]),
   ]);
   const now = new Date().toISOString();
   const upcoming = shift.starts > now && !shift.cancelled_at;
   const needsQualification = shift.ends > now && !shift.cancelled_at;
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
+  const invitedIds = new Set(invited.map(person => person.id));
+  const available = eligible.filter(person => !invitedIds.has(person.id));
   const requirements = JSON.parse(shift.requirements) as Requirement[];
+  const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
+  const label = shiftLabel(shift, timezone, title);
+  const replyName = (response: NamedReply) => responses.some(other =>
+    other.person !== response.person && visibleText(other.name) === visibleText(response.name))
+    ? `${response.name} (${response.email})` : response.name;
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
-    upcoming={upcoming} needsQualification={needsQualification} missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
-  return <div className="shift" id={`shift-${shift.id}`} key={shift.id}><h3>{shift.title}</h3><Alert message={failure?.message}/>
+    personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
+    missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
+  const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
+  return <div className="shift" id={`shift-${shift.id}`} tabIndex={-1} key={shift.id}><h3>{title}</h3>
+    <Alert message={audienceError ? undefined : failure?.message}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     {upcoming && shift.visibility === 'draft' && <Form action="/dispo/sichtbarkeit"><Hidden name="shift" value={shift.id}/>
-      <Field title="Veröffentlichen für">{control => <select {...control} name="visibility"><option value="pool">Aktiver Pool</option><option value="invite">Nur eingeladene Personen</option></select>}</Field>
-      <Submit>Schicht veröffentlichen</Submit></Form>}
+      <Field title="Veröffentlichen für" hint="Eine Einladungsschicht erscheint erst für einzeln eingeladene Personen."
+        error={audienceError}>{control => <select {...control} name="audience" defaultValue="" aria-required="true" autoFocus={Boolean(audienceError)}>
+          <option value="">Empfängerkreis auswählen</option><option value="pool">Aktiver Pool</option>
+          <option value="invite">Nur eingeladene Personen</option>
+        </select>}</Field>
+      <Submit>Veröffentlichung prüfen</Submit></Form>}
     {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person => person.name).join(', ')}</p>}
     {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"
       detail={<p>„{shift.title}“ ist anschließend für weitere Bewerbungen und Einteilungen geschlossen. Die erwartete Vergütung für diese Schicht entfällt im Portal.</p>}>
-      <Hidden name="shift" value={shift.id}/><Hidden name="revision" value={shift.placement_revision}/></Confirmation>}
-    {upcoming && shift.visibility === 'invite' && eligible.length > 0 && <Invitation shift={shift} staff={eligible}/>}
+      <Hidden name="shift" value={shift.id}/><Hidden name="revision" value={shift.placement_revision}/>
+      <Hidden name="formContext" value={formContext}/></Confirmation>}
+    {upcoming && shift.visibility === 'invite' && (available.length > 0 ? <Invitation shift={shift} staff={available} formContext={formContext}/>
+      : <Empty>{eligible.length ? 'Alle einladbaren Poolmitglieder sind bereits eingeladen.'
+        : 'Zurzeit kann kein Poolmitglied eingeladen werden.'}</Empty>)}
     {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Rückmeldungen.</Empty>}</div>;
 }
 
-function NewEvent({ open, failure }: { open: boolean; failure?: Failure }) {
+function EventReference({ event, formContext, failure }: { event: CrewEvent; formContext: string; failure?: Failure }) {
+  const invalid = failure?.field === 'reference';
+  return <details id={`event-reference-${event.id}`} open={Boolean(failure)} tabIndex={-1}>
+    <summary>Externe Referenz bearbeiten</summary><Alert message={invalid ? undefined : failure?.message}/>
+    <Form action="/dispo/einsatz-referenz">
+      <Hidden name="event" value={event.id}/><Hidden name="formContext" value={formContext}/>
+      <Hidden name="revision" value={valueOf(failure?.form, 'revision', String(event.revision))}/>
+      <Field title="Externe Referenz (optional)" inputId={`reference-input-${event.id}`} error={invalid ? failure.message : undefined}>{control =>
+        <input {...control} name="reference" maxLength={250} autoFocus={invalid} defaultValue={valueOf(failure?.form, 'reference', event.reference)}/>}</Field>
+      <Submit>Referenz speichern</Submit>
+    </Form>
+  </details>;
+}
+
+function NewEvent({ open, formContext, failure }: { open: boolean; formContext: string; failure?: Failure }) {
   const form = failure?.form;
-  return <details id="neuer-einsatz" open={open}><summary>Einsatz anlegen</summary><Alert message={failure?.message}/>
-    <Form action="/dispo/einsatz"><div className="form-grid">
-      <Field title="Einsatzname">{control => <input {...control} name="title" required maxLength={120} defaultValue={valueOf(form,'title')}/>}</Field>
-      <Field title="Ort">{control => <input {...control} name="location" required maxLength={180} defaultValue={valueOf(form,'location')}/>}</Field></div>
-      <Field title="Externe Referenz (optional)">{control => <input {...control} name="reference" maxLength={250} defaultValue={valueOf(form,'reference')}/>}</Field>
-      <Field title="Treffpunkt und Hinweise für eingeteiltes Personal">{control => <textarea {...control} name="instructions" maxLength={2000} defaultValue={valueOf(form,'instructions')}/>}</Field>
+  const error = (key: string) => failure?.field === key ? failure.message : undefined;
+  return <details id="neuer-einsatz" open={open} tabIndex={failure ? -1 : undefined}><summary>Einsatz anlegen</summary>
+    <Alert message={failure?.field ? undefined : failure?.message} focus={!form}/>
+    <Form action="/dispo/einsatz">
+      <Hidden name="creationRequest" value={eventCreationRequest(form) ?? crypto.randomUUID()}/>
+      <Hidden name="formContext" value={formContext}/>
+      <div className="form-grid">
+      <Field title="Einsatzname" error={error('title')}>{control => <input {...control} name="title" required maxLength={120}
+        autoFocus={Boolean(error('title'))} defaultValue={valueOf(form,'title')}/>}</Field>
+      <Field title="Ort" error={error('location')}>{control => <input {...control} name="location" required maxLength={180}
+        autoFocus={Boolean(error('location'))} defaultValue={valueOf(form,'location')}/>}</Field></div>
+      <Field title="Externe Referenz (optional)" error={error('reference')}>{control => <input {...control} name="reference" maxLength={250}
+        autoFocus={Boolean(error('reference'))} defaultValue={valueOf(form,'reference')}/>}</Field>
+      <Field title="Treffpunkt und Hinweise für eingeteiltes Personal" error={error('instructions')}>{control => <textarea {...control} name="instructions"
+        maxLength={2000} autoFocus={Boolean(error('instructions'))} defaultValue={valueOf(form,'instructions')}/>}</Field>
       <Submit>Einsatz anlegen</Submit></Form></details>;
 }
 
-export async function adminHome(db: Query, user: Person, timezone: string, failure?: Failure) {
+function StaffFilters({ query, status }: { query: string; status: string }) {
+  return <form method="get" action="/dispo#personal">
+    <div className="form-grid">
+      <Field title="Name oder E-Mail-Adresse">{control => <input {...control} type="search" name="suche" maxLength={254} defaultValue={query}/>}</Field>
+      <Field title="Bewerbungsstatus">{control => <select {...control} name="status" defaultValue={status}>
+        <option value="">Alle Personen</option><option value="pending">Bewerbungen in Prüfung</option><option value="active">Aktive Poolmitglieder</option>
+      </select>}</Field>
+    </div>
+    <Submit>Personal filtern</Submit>{(query || status) && <p><a href="/dispo#personal">Filter zurücksetzen</a></p>}
+  </form>;
+}
+
+export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams) {
   const [staff,events,shifts] = await Promise.all([
-    rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
+    rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision
+      FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
     rows<CrewEvent>(db,'SELECT * FROM events ORDER BY id DESC'), rows<Shift>(db,shiftQuery+' ORDER BY s.starts'),
   ]);
-  const people = await Promise.all(staff.map(person => staffReview(db,person,failure?.person === person.id ? failure : undefined)));
-  const now = new Date().toISOString();
+  const query = filters?.get('suche')?.trim().slice(0,254) ?? '';
+  const requestedStatus = filters?.get('status');
+  const status = requestedStatus === 'pending' || requestedStatus === 'active' ? requestedStatus : '';
+  const needle = query.toLocaleLowerCase('de-DE');
+  const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
+    (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
+  const reviewTarget = filters?.get('nachweis') ?? undefined;
+  const time = new Date();
+  const today = localCalendarDate(time, timezone);
+  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,
+    failure?.person === person.id ? failure : undefined, person.id === openPerson,
+    person.id === openPerson ? reviewTarget : undefined)));
+  const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
+  const now = time.toISOString();
+  const ambiguous = ambiguousShifts(shifts, timezone);
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
-    const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,failure?.shift === shift.id ? failure : undefined)));
-    return <article id={`event-${event.id}`} key={event.id}><h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
-      <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone}
+    const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
+    const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
+    const renderShift = (shift: Shift) => planningShift(db,shift,staff,timezone,formContext,
+      ambiguous.has(shift.id),
+      failure?.shift === shift.id ? failure : undefined);
+    const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
+    return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
+      <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
+      <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
-      <ShiftForm event={event} timezone={timezone} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{eventShifts}</article>;
+      <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
+      <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id)}
+        formContext={formContext} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
+      {historyViews.length > 0 && <details data-shift-history="true" open={history.some(shift => shift.id === failure?.shift)}>
+        <summary>Frühere und zurückgenommene Schichten</summary>{historyViews}</details>}</article>;
   }));
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
-  return page({ user, title: 'Disposition', children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
-    {failure?.event && <p><a href={`#event-${failure.event}`}>{failure.type === 'correction' ? 'Zur Korrektur' : 'Zum Schichtformular'} mit der Fehlermeldung</a></p>}
+  return page({ user, formContext, title: 'Disposition', children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
+    {failure?.event && (failure.type === 'reference'
+      ? <p><a href={`#${failure.field === 'reference' ? 'reference-input' : 'event-reference'}-${failure.event}`}>Zur externen Referenz mit der Fehlermeldung</a></p>
+      : <p><a href={`#event-${failure.event}`}>{failure.type === 'correction' ? 'Zur Korrektur' : 'Zum Schichtformular'} mit der Fehlermeldung</a></p>)}
     {failure?.shift && <p><a href={`#shift-${failure.shift}`}>Zur Schicht mit der Fehlermeldung</a></p>}
     {failure?.person && <p><a href={`#person-${failure.person}`}>Zum Personalprofil mit der Fehlermeldung</a></p>}
     {newEventFailure && <p><a href="#neuer-einsatz">Zum Einsatzformular mit der Fehlermeldung</a></p>}
     <div className="overview"><div><span className="muted">Bewerbungen in Prüfung</span><strong>{staff.filter(p => p.status === 'pending').length}</strong></div>
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
-    <Box title="Personal" id="personal">{people.length ? <ul className="items">{people}</ul> : <Empty>Sobald sich jemand registriert, erscheint die Bewerbung hier.</Empty>}</Box>
-    <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} failure={newEventFailure}/>{eventViews}</Box></> });
+    <Box title="Personal" id="personal">{staff.length > 0 && <StaffFilters query={query} status={status}/>}
+      {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar.</p>}
+      {people.length ? <ul className="items">{people}</ul> : <Empty>{staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
+    <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext}
+      failure={newEventFailure}/>{eventViews}</Box></> });
 }

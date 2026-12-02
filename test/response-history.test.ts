@@ -26,7 +26,7 @@ test('Rückmeldungen wechseln am Schichtende in den persönlichen Verlauf', asyn
     (1,$1,'assigned','[]'),(2,$1,'assigned','[]'),(3,$1,'assigned','[]'),(4,$1,'interested','[]'),(7,$2,'withdrawn','[]')`, [mira.id,lena.id]);
   await db.query('INSERT INTO invitations VALUES (5,$1),(6,$1)', [mira.id]);
 
-  const portal = await staffHome(db, { ...mira, status: 'active' }, 'Europe/Berlin', undefined, now);
+  const portal = await staffHome(db, { ...mira, status: 'active' }, 'Europe/Berlin', { formContext: 'synthetic-context' }, new Date(now));
   const section = responses(portal);
   const [current, history] = section.split('<details>');
   assert.ok(history, 'Vergangene Rückmeldungen haben einen eigenen aufklappbaren Abschnitt.');
@@ -40,7 +40,7 @@ test('Rückmeldungen wechseln am Schichtende in den persönlichen Verlauf', asyn
   assert.match(portal, /Erwartete Vergütung<\/span><strong>40,00\s€/);
   assert.match(current, /40,00\s€<\/strong> pro Schicht · 1 von 1 Plätzen besetzt/);
 
-  const other = responses(await staffHome(db, { ...lena, status: 'active' }, 'Europe/Berlin', undefined, now));
+  const other = responses(await staffHome(db, { ...lena, status: 'active' }, 'Europe/Berlin', { formContext: 'synthetic-context' }, new Date(now)));
   assert.match(other, /Du hast keine aktuellen Rückmeldungen/);
   assert.match(other, /Vergangene Rückmeldungen[\s\S]+Lenis Rückmeldung/);
   assert.doesNotMatch(other, /Läuft noch|Vergangener Aufbau|Spätere Bewerbung|Rücknahme/);
