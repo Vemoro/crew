@@ -26,7 +26,9 @@ for (const form of document.querySelectorAll<HTMLFormElement>('[data-confirm-dia
   dialog.addEventListener('close', () => trigger?.focus());
 }
 
-document.querySelector<HTMLElement>('[data-error-focus]')?.focus();
+const initialFocus = document.querySelector<HTMLElement>('[data-error-focus]')
+  ?? document.querySelector<HTMLElement>('[data-entry-focus]');
+initialFocus?.focus();
 
 const mobileMenu = document.querySelector<HTMLDetailsElement>('.mobile-nav');
 const confirmationCancel = document.querySelector<HTMLButtonElement>('[data-confirmation-cancel]');
@@ -71,9 +73,23 @@ function markCurrentSection() {
   }
 }
 
-window.addEventListener('hashchange', markCurrentSection);
-window.addEventListener('popstate', markCurrentSection);
-markCurrentSection();
+function revealLinkedShift() {
+  const target = document.getElementById(location.hash.slice(1));
+  const archive = target?.closest<HTMLDetailsElement>('details[data-shift-history]');
+  if (!target || !archive || archive.open) return;
+  archive.open = true;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView();
+}
+
+function updateLocation() {
+  revealLinkedShift();
+  markCurrentSection();
+}
+
+window.addEventListener('hashchange', updateLocation);
+window.addEventListener('popstate', updateLocation);
+updateLocation();
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;

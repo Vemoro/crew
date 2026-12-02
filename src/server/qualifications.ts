@@ -5,7 +5,7 @@ export interface Qualification {
   id: number; person: number; name: string; valid_until: string; verified: number; revision: number; has_evidence: boolean;
 }
 
-export interface QualificationRequest { name: string; note: string; state: 'open' | 'submitted' | 'done' }
+export interface QualificationRequest { name: string; note: string; state: 'open' | 'submitted' | 'done' | 'withdrawn'; revision: number }
 
 const nextId = `(SELECT greatest(coalesce((SELECT max(id) FROM qualifications),0),greatest)+1
   FROM erased_ids WHERE kind='qualifications')`;
@@ -59,6 +59,13 @@ export async function requestQualification(db: Query, person: number, name: stri
     'Eine Nachforderung benötigt ein aktives Poolmitglied.');
   await requirePlace(db, person, name, 'Alle 30 Plätze dieses Poolprofils sind belegt oder durch Nachforderungen reserviert.');
   const change = await db.query(`INSERT INTO qualification_requests (person,name,note,state) VALUES ($1,$2,$3,'open')
-    ON CONFLICT (person,name) DO UPDATE SET note=excluded.note,state='open' WHERE qualification_requests.state='done'`, [person, name, note]);
+    ON CONFLICT (person,name) DO UPDATE SET note=excluded.note,state='open',revision=qualification_requests.revision+1
+    WHERE qualification_requests.state IN ('done','withdrawn')`, [person, name, note]);
   requireInput(change.rowCount === 1, 'Für diesen Nachweis läuft bereits eine Nachforderung.');
+}
+
+export async function withdrawQualificationRequest(db: Query, person: number, name: string, revision: number) {
+  const updated = await db.query(`UPDATE qualification_requests SET state='withdrawn'
+    WHERE person=$1 AND name=$2 AND revision=$3 AND state='open'`, [person, name, revision]);
+  requireInput(updated.rowCount === 1, 'Die Nachforderung hat sich geändert. Prüfe den aktuellen Stand im Profil.');
 }

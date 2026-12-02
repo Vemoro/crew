@@ -120,7 +120,31 @@ test("Profilformulare schreiben nur in der Sitzung, in der sie geöffnet wurden"
   correctedDate.set("revision", "5");
   correctedDate.set("validUntil", "");
   assert.equal((await visit("/qualifikation", mira, correctedDate)).status, 303);
-  assert.equal((await visit("/verfuegbarkeit", mira, { formContext: context, availability: "Aktueller Stand" })).status, 303);
+  const version = (body: string) => /name="availabilityVersion" value="([^"]+)"/.exec(body)?.[1] ?? '';
+  const sameTab = (await visit("/", mira)).text;
+  const start = { formContext: context, availabilityVersion: version(sameTab) };
+  const writes = await Promise.all([
+    visit("/verfuegbarkeit", mira, { ...start, availability: "Frühdienst" }),
+    visit("/verfuegbarkeit", mira, { ...start, availability: "Spätdienst" }),
+  ]);
+  assert.deepEqual(writes.map(item => item.status).sort(), [303, 422]);
+  const winner = writes[0].status === 303 ? 'Frühdienst' : 'Spätdienst';
+  const loser = winner === 'Frühdienst' ? 'Spätdienst' : 'Frühdienst';
+  const rejected = writes.find(item => item.status === 422)!.text;
+  assert.match(rejected, /Gespeicherte Verfügbarkeit/);
+  assert.match(rejected, new RegExp(winner));
+  assert.match(rejected, new RegExp(loser));
+  assert.match(rejected, /Änderung übernehmen/);
+  assert.match(rejected, /Entwurf verwerfen/);
+  assert.equal((await snapshots()).profiles[0].availability, winner);
+  assert.equal((await visit("/verfuegbarkeit", mira, { formContext: context, availabilityVersion: version(rejected), availability: loser })).status, 303);
+  const current = (await visit("/", mira)).text;
+  assert.equal((await visit("/verfuegbarkeit", mira, { formContext: context, availabilityVersion: version(current), availability: "" })).status, 303);
+  const empty = (await visit("/", mira)).text;
+  assert.equal((await visit("/verfuegbarkeit", mira, { formContext: context, availabilityVersion: version(empty), availability: "Aktueller Stand" })).status, 303);
+  const unchanged = { formContext: context, availabilityVersion: version((await visit("/", mira)).text), availability: "Aktueller Stand" };
+  assert.equal((await visit("/verfuegbarkeit", mira, unchanged)).status, 303);
+  assert.equal((await visit("/verfuegbarkeit", mira, { ...unchanged, availability: "Späterer Entwurf" })).status, 422);
   await db.query("UPDATE people SET access_suspended=1 WHERE id=1");
   assert.equal((await visit("/verfuegbarkeit", mira, { formContext: context, availability: "Gesperrt" })).status, 422);
   assert.deepEqual((await snapshots()).profiles, [{ id: 1, availability: "Aktueller Stand" }, { id: 2, availability: "Leni West" }]);
