@@ -28,6 +28,8 @@ Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und be
 
 Für einen neuen Eintrag wähle im Profil „Qualifikation einreichen“. Öffne einen vorhandenen Eintrag über „Nachweis bearbeiten“. Markiere „Vorhandene PDF behalten“, wenn du die Datei weiterverwenden möchtest. Wähle eine neue PDF aus, wenn du die Datei ersetzen möchtest. „Änderungen prüfen“ öffnet die Rückfrage. Nach der Bestätigung prüft die Dispo den neuen Stand. Ohne JavaScript bestätigst du die Änderungen über das Kontrollkästchen im Formular. Wenn sich der Nachweis inzwischen geändert hat, öffne den aktuellen Stand erneut.
 
+Bei einer offenen Nachforderung führt „Bezeichnung übernehmen“ zum Formular „Qualifikation einreichen“. Crew füllt die Bezeichnung aus. Datum und PDF kannst du ergänzen und den Nachweis anschließend einreichen.
+
 ## So läuft ein Einsatz
 
 1. **Personal aufnehmen.** Bewerbende geben ihre Grunddaten und typische Verfügbarkeit an. Die Dispo entscheidet über die Aufnahme in den Pool und prüft Qualifikationen und PDF-Nachweise. Der PDF-Link an der Prüfkarte gehört zum angezeigten Nachweisstand. Wenn sich der Nachweis geändert hat, führt Crew zurück zum Personalprofil für die aktuelle Fassung.
