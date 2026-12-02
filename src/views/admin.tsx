@@ -5,7 +5,10 @@ import { loadQualifications, loadRequests } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
-export interface Failure { message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request'; event?: number; shift?: number; person?: number }
+export interface Failure {
+  message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request';
+  event?: number; shift?: number; person?: number; audienceError?: boolean;
+}
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'>;
 type NamedReply = Reply & { name: string; access_suspended: number };
 
@@ -112,11 +115,17 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
     upcoming={upcoming} needsQualification={needsQualification} missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
-  return <div className="shift" id={`shift-${shift.id}`} key={shift.id}><h3>{shift.title}</h3><Alert message={failure?.message}/>
+  const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
+  return <div className="shift" id={`shift-${shift.id}`} key={shift.id}><h3>{shift.title}</h3>
+    <Alert message={audienceError ? undefined : failure?.message}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     {upcoming && shift.visibility === 'draft' && <Form action="/dispo/sichtbarkeit"><Hidden name="shift" value={shift.id}/>
-      <Field title="Veröffentlichen für">{control => <select {...control} name="visibility"><option value="pool">Aktiver Pool</option><option value="invite">Nur eingeladene Personen</option></select>}</Field>
+      <Field title="Veröffentlichen für" hint="Eine Einladungsschicht erscheint erst für einzeln eingeladene Personen."
+        error={audienceError}>{control => <select {...control} name="audience" defaultValue="" required autoFocus={Boolean(audienceError)}>
+          <option value="">Empfängerkreis auswählen</option><option value="pool">Aktiver Pool</option>
+          <option value="invite">Nur eingeladene Personen</option>
+        </select>}</Field>
       <Submit>Schicht veröffentlichen</Submit></Form>}
     {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person => person.name).join(', ')}</p>}
     {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"

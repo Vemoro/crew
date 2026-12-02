@@ -1,7 +1,7 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { expiration, field, id, lines, localTime } from './forms';
-import { EvidenceInputError, qualificationName, requireInput } from './inputs';
+import { EvidenceInputError, qualificationName, requireInput, VisibilityInputError } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { requestQualification, reviewQualification, submitQualification } from './qualifications';
 
@@ -66,8 +66,10 @@ async function addShift(db: Query, form: FormData) {
 
 async function changeShift(db: Query, shift: number, path: string, form: FormData, timezone: string) {
   if (path === '/dispo/sichtbarkeit') {
-    const visibility = field(form, 'visibility', 10);
-    requireInput(visibility === 'pool' || visibility === 'invite', 'Sichtbarkeit prüfen.');
+    const visibility = form.get('audience');
+    if (visibility !== 'pool' && visibility !== 'invite') {
+      throw new VisibilityInputError('Wähle aus, wer die Schicht sehen soll.');
+    }
     const published = await db.query(`UPDATE shifts SET visibility=$1,placement_revision=placement_revision+1
       WHERE id=$2 AND visibility='draft' AND starts>$3 AND cancelled_at IS NULL`, [visibility, shift, new Date().toISOString()]);
     requireInput(published.rowCount === 1, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');

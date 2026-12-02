@@ -1,4 +1,5 @@
 export class InputError extends Error {}
+export class VisibilityInputError extends InputError {}
 export class EvidenceInputError extends InputError {}
 
 export function requireInput(condition: unknown, message: string): asserts condition {

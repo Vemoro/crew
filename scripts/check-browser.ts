@@ -112,6 +112,7 @@ try {
   assert.equal(await admin.getByLabel("Vergütung pro Person in Euro").inputValue(), "80");
   await admin.getByLabel("Ende").fill(future + "T18:00");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
+  await admin.getByLabel("Veröffentlichen für").selectOption("pool");
   await admin.getByRole("button", { name: "Schicht veröffentlichen" }).click();
   await admin.getByText("Im Pool sichtbar", { exact: true }).waitFor();
   await staffMobile.goto(origin);
