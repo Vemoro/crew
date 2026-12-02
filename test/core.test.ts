@@ -142,6 +142,8 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await leni("/schichten/2", undefined, 404);
   await leni("/interesse", { shift: 2 }, 422);
   assert.doesNotMatch(await mira("/"), /Treffpunkt Tor 4/);
+  assert.match(await mira("/"), /Vor der Bewerbung fehlen geprüfte Nachweise: staplerschein/);
+  assert.doesNotMatch(await mira("/"), /Vor der Bewerbung fehlen geprüfte Nachweise: sicherheitsfreigabe/);
   await admin("/dispo/einladen", { shift: 2, person: 2 }, 303);
   assert.match(await mira("/schichten/2"), /Abbau/);
   const requirements = await mira("/schichten/1");
@@ -179,6 +181,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await admin("/dispo/nachweis", { qualification: 1, revision: 1 }, 422);
   assert.deepEqual((await db.query("SELECT * FROM qualifications WHERE id=1")).rows, beforeReview);
   await admin("/dispo/nachweis", { qualification: 1, revision: 2 }, 303);
+  assert.doesNotMatch(await mira("/"), /Vor der Bewerbung fehlen geprüfte Nachweise: staplerschein/);
   const readyToApply = await mira("/schichten/1");
   assert.doesNotMatch(readyToApply, /Vor der Bewerbung erforderlich|staplerschein/);
   assert.match(readyToApply, /Vor der Einteilung erforderlich<\/h2><p>sicherheitsfreigabe<\/p>/);
@@ -192,7 +195,15 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   const invalidAnswers = await mira("/interesse", unanswered, 422);
   assert.match(invalidAnswers, /beantworte alle Fragen/);
   assert.match(invalidAnswers, /<textarea[^>]*>Beispiel Tor 4<\/textarea>/);
-  await mira("/interesse", new URLSearchParams([["shift", "1"], ["answer", "Tor 4"], ["answer", "13:30"]]), 303);
+  const firstAnswer = "Tor 4\nBei der fiktiven Annahme warten";
+  await mira("/interesse", new URLSearchParams([["shift", "1"], ["answer", firstAnswer], ["answer", "13:30"]]), 303);
+  const currentAnswers = () => db.query("SELECT answers,revision FROM responses WHERE shift=1 AND person=2").then(result => result.rows[0]);
+  const beforeRead = await currentAnswers();
+  assert.match(await mira("/"), /Meine Rückmeldungen[\s\S]+<a href="\/schichten\/1">Schicht ansehen<\/a>/);
+  assert.match(await mira("/schichten/1"), /Meine Antworten[\s\S]+<dt>An welchem Eingang wartest du\?<\/dt><dd class="preserve">Tor 4\nBei der fiktiven Annahme warten<\/dd>[\s\S]+<dd class="preserve">13:30<\/dd>/);
+  assert.deepEqual(await currentAnswers(), beforeRead);
+  assert.doesNotMatch(await leni("/schichten/1"), /Meine Antworten|Bei der fiktiven Annahme warten/);
+  assert.doesNotMatch(await pending("/schichten/1", undefined, 404), /Bei der fiktiven Annahme warten/);
   assert.match(await admin("/dispo"), /An welchem Eingang wartest du\?[\s\S]+Tor 4/);
   assert.match(await mira("/"), /sicherheitsfreigabe prüfen lassen/);
   assert.match(await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422), /Fehlende geprüfte Qualifikationen/);
@@ -206,6 +217,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await admin("/dispo/nachweis", { qualification: 2, revision: 1 }, 422);
   await admin("/dispo/nachweis", { qualification: 2, revision: 3 }, 303);
   await mira("/absagen", { shift: 1, status: "interested", revision: 1 }, 303);
+  assert.doesNotMatch(await mira("/schichten/1"), /Meine Antworten|Bei der fiktiven Annahme warten/);
   await mira("/interesse", new URLSearchParams([["shift", "1"], ["answer", "Tor 6"], ["answer", "13:30"]]), 303);
   assert.match(await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422), /Bewerbung hat sich geändert/);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>0,00\s€/);
@@ -214,7 +226,10 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 2 }, 303);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>80,00\s€/);
   assert.match(await mira("/"), /Treffpunkt Tor 4/);
+  assert.match(await mira("/"), /Meine Rückmeldungen[\s\S]+<a href="\/schichten\/1">Schicht ansehen<\/a>/);
+  assert.match(await mira("/schichten/1"), /Meine Antworten[\s\S]+Tor 6[\s\S]+13:30/);
   await mira("/interesse", { shift: 2 }, 303);
+  assert.doesNotMatch(await mira("/schichten/2"), /Meine Antworten/);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>80,00\s€/);
   await admin("/dispo/einteilen", { shift: 2, person: 2, revision: 1 }, 303);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>125,00\s€/);
@@ -263,7 +278,7 @@ test("Ein bis zum Schichttag gültiger Nachweis reicht bis zum exklusiven Ende u
   t.after(database.close);
   await seedPerson(db, "mira@example.test", "Mira Nord", "synthetic-midnight-password");
   await db.query("INSERT INTO qualifications (id,person,name,valid_until,verified) VALUES (1,1,'aufbau','2030-01-02',1)");
-  const requirements = JSON.stringify([{ name: "aufbau", timing: "assign" }]);
+  const requirements = JSON.stringify([{ name: "aufbau", timing: "apply" }]);
   const atMidnight: Shift = {
     id: 1, event: 1, title: "Aufbau", starts: "2030-01-02T21:00:00.000Z", ends: "2030-01-02T23:00:00.000Z",
     slots: 1, cents: 8000, requirements, questions: "[]", visibility: "pool", cancelled_at: null,
@@ -272,4 +287,26 @@ test("Ein bis zum Schichttag gültiger Nachweis reicht bis zum exklusiven Ende u
   const afterMidnight = { ...atMidnight, ends: "2030-01-02T23:01:00.000Z" };
   assert.deepEqual(await missingQualifications(db, atMidnight, 1, "assign", "Europe/Berlin"), []);
   assert.deepEqual(await missingQualifications(db, afterMidnight, 1, "assign", "Europe/Berlin"), ["aufbau"]);
+  await db.query("INSERT INTO events (id,title,location) VALUES (1,'Stadtfest','Musterhalle')");
+  for (const [shiftId, title, end, filled] of [[1, "Ende um Mitternacht", "2099-01-02T23:00:00.000Z", 0],
+    [2, "Ende nach Mitternacht", "2099-01-02T23:01:00.000Z", 1]]) {
+    await db.query(`INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility,anonymous_assigned)
+      VALUES ($1,1,$2,'2099-01-02T21:00:00.000Z',$3,1,8000,$4,'[]','pool',$5)`, [shiftId, title, end, requirements, filled]);
+  }
+  await db.query("UPDATE qualifications SET valid_until='2099-01-02' WHERE id=1");
+  const origin = "http://127.0.0.1:42755";
+  const server = await startTestServer(database.url, origin);
+  t.after(() => stopTestServer(server));
+  const login = await fetch(origin + "/anmelden", { method: "POST", headers: { Origin: origin }, redirect: "manual",
+    body: encodeForm({ email: "mira@example.test", password: "synthetic-midnight-password" }) });
+  assert.equal(login.status, 303);
+  const cookie = login.headers.getSetCookie()[0].split(";")[0];
+  const portal = await (await fetch(origin, { headers: { Cookie: cookie } })).text();
+  const hint = "Vor der Bewerbung fehlen geprüfte Nachweise: aufbau";
+  assert.doesNotMatch(portal.split("Ende nach Mitternacht")[0], new RegExp(hint));
+  assert.match(portal, /Ende nach Mitternacht[\s\S]*Vor der Bewerbung fehlen geprüfte Nachweise: aufbau[\s\S]*Für die Nachbesetzung vormerken/);
+  const posting = await fetch(origin + "/interesse", { method: "POST", headers: { Origin: origin, Cookie: cookie }, redirect: "manual",
+    body: encodeForm({ shift: 2 }) });
+  assert.equal(posting.status, 422);
+  assert.match(await posting.text(), /Für diese Bewerbung fehlen geprüfte Qualifikationen/);
 });

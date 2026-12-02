@@ -28,6 +28,7 @@ async function staffReview(db: Query, person: Staff, formContext: string, failur
         action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
         detail={<><p><strong>{request.name}</strong> · {person.name}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
         <Hidden name="person" value={person.id}/><Hidden name="name" value={request.name}/><Hidden name="revision" value={request.revision}/>
+        <Hidden name="formContext" value={formContext}/>
       </Confirmation>}/>
     {person.status === 'active' && !suspended && <details open={Boolean(values)}><summary>Nachweis anfordern</summary>
       <Form action="/dispo/nachforderung"><Hidden name="person" value={person.id}/>

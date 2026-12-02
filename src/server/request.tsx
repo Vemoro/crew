@@ -31,6 +31,10 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Rückfrage zum Kontozugang erneut im Personalprofil.');
   }
+  if (user.role === 'admin' && path === '/dispo/nachforderung-zuruecknehmen') {
+    requireFormSession(form, formSessionContext(session),
+      'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Rückfrage zur Nachforderung erneut im Personalprofil.');
+  }
 }
 
 function recordId(value: unknown) {
