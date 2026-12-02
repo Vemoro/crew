@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { submitQualification } from "../src/server/qualifications";
-import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, type FormFields } from "./runtime";
+import { createHttpTest, seedPerson, encodeForm, type FormFields } from "./runtime";
 
 test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehende Zusagen zur Prüfung", async t => {
-  const database = await createTestDatabase();
+  const database = await createHttpTest(t);
   const db = database.pool;
-  t.after(database.close);
   const password = "synthetic-qualification-password";
   await seedPerson(db, "dispo@example.test", "Dispo", password, "admin");
   await seedPerson(db, "mira@example.test", "Mira", password);
@@ -19,10 +18,8 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   await create(2, "Nur mit geprüfter Bewerbung", JSON.stringify([{ name: "funk", timing: "apply" }]));
   await create(3, "Zweite Auswahl", JSON.stringify([{ name: "funk", timing: "assign" }]));
   await db.query("INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','[]'),(3,2,'interested','[]')");
-  const origin = "http://127.0.0.1:42693";
+  const origin = await database.start();
   const base = origin;
-  const server = await startTestServer(database.url, origin);
-  t.after(() => stopTestServer(server));
   async function visit(path: string, cookie: string | undefined, data?: FormFields, expected = 200) {
     const response = await fetch(base + path, { method: data ? "POST" : "GET", redirect: "manual",
       headers: { origin, ...(cookie ? { Cookie: cookie } : {}) }, body: data && encodeForm(data) });

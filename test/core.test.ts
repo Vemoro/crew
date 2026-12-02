@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { missingQualifications, type Shift } from "../src/server/planning";
-import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, type FormFields } from "./runtime";
+import { createHttpTest, createTestDatabase, seedPerson, encodeForm, type FormFields } from "./runtime";
 
 function future(days: number) {
   const date = new Date();
@@ -10,15 +10,12 @@ function future(days: number) {
 }
 
 test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung", async t => {
-  const database = await createTestDatabase();
+  const database = await createHttpTest(t);
   const db = database.pool;
-  t.after(database.close);
   const password = "synthetic-test-password";
   await seedPerson(db, "dispo@example.test", "Dispo", password, "admin");
-  const origin = "http://127.0.0.1:42691";
+  const origin = await database.start();
   const base = origin;
-  const server = await startTestServer(database.url, origin);
-  t.after(() => stopTestServer(server));
   function client() {
     let session: string | undefined;
     return async (path: string, fields?: FormFields | FormData | URLSearchParams, status = 200, source = origin) => {

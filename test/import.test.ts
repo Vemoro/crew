@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { Database } from 'bun:sqlite';
 import { importSqlite } from '../src/server/import-sqlite';
 import { first } from '../src/server/db';
-import { createTestDatabase, seedPerson, startTestServer, stopTestServer } from './runtime';
+import { createHttpTest, createTestDatabase, seedPerson } from './runtime';
 
 test('SQLite-Import erhält Konten, Freigaben, Revisionen, Links, Zähler und PDFs', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'crew-sqlite-import-'));
@@ -36,8 +36,7 @@ test('SQLite-Import erhält Konten, Freigaben, Revisionen, Links, Zähler und PD
   sqlite.query('INSERT INTO sessions VALUES (?,5,?)').run(createHash('sha256').update(token).digest('hex'), Date.now() + 3600_000);
   sqlite.close();
 
-  const target = await createTestDatabase({ initialize: false });
-  t.after(target.close);
+  const target = await createHttpTest(t, { initialize: false });
   const importCommand = () => spawnSync(process.execPath, ['src/cli/migrate.ts', 'import-sqlite', path], {
     env: { ...process.env, DATABASE_URL: target.url }, encoding: 'utf8',
   });
@@ -74,9 +73,7 @@ test('SQLite-Import erhält Konten, Freigaben, Revisionen, Links, Zähler und PD
   assert.equal((await seedPerson(target.pool, 'neu@example.test', 'Neu', password)).id, 41);
   assert.deepEqual(await first(target.pool, "INSERT INTO events (title,location) VALUES ('Neu','Halle') RETURNING id"), { id: 11 });
 
-  const origin = 'http://127.0.0.1:42694';
-  const server = await startTestServer(target.url, origin, 'paused');
-  t.after(() => stopTestServer(server));
+  const origin = await target.start('paused');
   const login = (email: string) => fetch(`${origin}/anmelden`, { method: 'POST', redirect: 'manual', headers: { origin },
     body: new URLSearchParams({ email, password }) });
   assert.equal((await login('gesperrt@example.test')).status, 422);
