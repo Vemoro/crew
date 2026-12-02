@@ -79,6 +79,10 @@ function recordId(value: unknown) {
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
 }
 
+function returnShift(value: unknown) {
+  return typeof value === 'string' && /^\d{1,10}$/.test(value) ? recordId(value) : undefined;
+}
+
 async function checkReadiness(pool: Pool, method: string, respond: ReturnType<typeof createResponder>) {
   const headers = { 'Content-Type': 'text/plain' };
   if (!await schemaReady(pool)) {
@@ -176,6 +180,20 @@ function interestFailure(error: InputError, form: FormData) {
     invalidCount: error instanceof InterestAnswerCountError };
 }
 
+async function serveEvidence(db: Pool, path: string, user: Person | undefined, respond: ReturnType<typeof createResponder>) {
+  const review = await reviewFile(db, path, user);
+  if (review?.evidence) return respond(new Uint8Array(review.evidence), 200, pdfHeaders);
+  if (review && !review.current) return respond(page({ user, title: 'Nachweisstand geändert', children:
+    <div className="narrow"><h1>Nachweisstand geändert</h1>
+      <p role="alert">Dieser Link gehört zu einem früheren Nachweisstand. Öffne den aktuellen Nachweis erneut.</p>
+      <a href={`/dispo#person-${review.person}`}>Zum Personalprofil in der Dispo</a></div> }), 409);
+  const evidence = recordId(/^\/nachweis\/(\d+)$/.exec(path)?.[1]);
+  if (evidence && user) {
+    const file = await first<{ evidence: Buffer; person: number }>(db, 'SELECT person,evidence FROM qualifications WHERE id=$1', [evidence]);
+    if (file?.evidence && (user.role === 'admin' || user.id === file.person)) return respond(new Uint8Array(file.evidence), 200, pdfHeaders);
+  }
+}
+
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   const { origin, trustedProxy, registrationOpen } = config;
   const secret = process.env.CREW_AUTH_SECRET ?? '';
@@ -191,7 +209,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         ? { formContext: context, evidenceFailure: { message, form, field: error.field }, replacementId: recordId(form.get('qualification')) }
         : { formContext: context, qualificationError: message });
     }
-    if (!user && ['/anmelden', '/registrieren'].includes(path)) return authView(path, registrationOpen, { message, form });
+    if (!user && ['/anmelden', '/registrieren'].includes(path)) {
+      return authView(path, registrationOpen, { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined });
+    }
     if (user?.role === 'admin' && form) {
       const details = await adminFailure(pool, path, form, error);
       if (details) return adminHome(pool, user, timezone, context, secret, details);
@@ -204,18 +224,10 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   }
 
   async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams) {
-    const review = await reviewFile(pool, path, user);
-    if (review?.evidence) return respond(new Uint8Array(review.evidence), 200, pdfHeaders);
-    if (review && !review.current) return respond(page({ user, title: 'Nachweisstand geändert', children:
-      <div className="narrow"><h1>Nachweisstand geändert</h1>
-        <p role="alert">Dieser Link gehört zu einem früheren Nachweisstand. Öffne den aktuellen Nachweis erneut.</p>
-        <a href={`/dispo#person-${review.person}`}>Zum Personalprofil in der Dispo</a></div> }), 409);
-    const evidence = recordId(/^\/nachweis\/(\d+)$/.exec(path)?.[1]);
-    if (evidence && user) {
-      const file = await first<{ evidence: Buffer; person: number }>(pool, 'SELECT person,evidence FROM qualifications WHERE id=$1', [evidence]);
-      if (file?.evidence && (user.role === 'admin' || user.id === file.person)) return respond(new Uint8Array(file.evidence), 200, pdfHeaders);
-    }
+    const evidence = await serveEvidence(pool, path, user, respond);
+    if (evidence) return evidence;
     const shift = recordId(/^\/schichten\/(\d+)$/.exec(path)?.[1]);
+    if (shift && !user) return redirect(`/anmelden?schicht=${shift}`);
     if (shift && user?.role === 'staff' && user.status === 'active') {
       const body = await shiftView(pool, user, shift, timezone, context);
       if (body) return respond(body, 200);
@@ -223,7 +235,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
-    return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen), 200);
+    return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen,
+      { shift: path === '/anmelden' ? returnShift(query.get('schicht')) : undefined }), 200);
   }
 
   return async (request: Request, peer?: string) => {
@@ -248,7 +261,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       requireInput(account || user, 'Bitte melde dich an.');
       form = await readForm(request);
       if (account) {
-        const result = await accounts.submit(request, path, form, session, peer);
+        const result = await accounts.submit(request, path, form, session, peer, returnShift(form.get('schicht')));
         return redirect(result.destination, result.cookies);
       }
       requireInput(session, 'Bitte melde dich an.');

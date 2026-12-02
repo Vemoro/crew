@@ -8,19 +8,21 @@ import type { Qualification, QualificationRequest } from '../server/qualificatio
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, money, page, valueOf, type StatusName } from './ui';
 
-export function authView(path: string, registrationOpen: boolean, failure?: { message: string; form?: FormData }) {
+export function authView(path: string, registrationOpen: boolean, details?: { message?: string; form?: FormData; shift?: number }) {
   const registering = path === '/registrieren' && registrationOpen;
   const title = registering ? 'Für den Personalpool bewerben' : 'Bei Crew anmelden';
   return page({ title, registrationOpen, children: <div className="narrow"><h1>{title}</h1>
     {registering && <p>Die Dispo prüft deine Bewerbung. Den Status und deine Nachweise siehst du anschließend im Portal.</p>}
     {path === '/registrieren' && !registrationOpen && <p>Die Selbstregistrierung ist derzeit pausiert.</p>}
-    <Alert message={failure?.message}/><Form action={registering ? '/registrieren' : '/anmelden'}>
-      {registering && <Field title="Name">{control => <input {...control} name="name" autoComplete="name" defaultValue={valueOf(failure?.form,'name')} required maxLength={100}/>}</Field>}
-      <Field title="E-Mail-Adresse">{control => <input {...control} type="email" name="email" autoComplete="email" defaultValue={valueOf(failure?.form,'email')} required/>}</Field>
+    {details?.shift && <p>Melde dich an, um die Schichtdetails zu öffnen.</p>}
+    <Alert message={details?.message}/><Form action={registering ? '/registrieren' : '/anmelden'}>
+      {details?.shift && <Hidden name="schicht" value={details.shift}/>}
+      {registering && <Field title="Name">{control => <input {...control} name="name" autoComplete="name" defaultValue={valueOf(details?.form,'name')} required maxLength={100}/>}</Field>}
+      <Field title="E-Mail-Adresse">{control => <input {...control} type="email" name="email" autoComplete="email" defaultValue={valueOf(details?.form,'email')} required/>}</Field>
       <Field title="Passwort" hint={registering ? 'Mindestens 12 Zeichen.' : undefined}>{control =>
         <input {...control} name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'}
           required minLength={registering ? 12 : undefined} maxLength={128}/>}</Field>
-      {registering && <Field title="Verfügbarkeit">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={valueOf(failure?.form,'availability')}/>}</Field>}
+      {registering && <Field title="Verfügbarkeit">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={valueOf(details?.form,'availability')}/>}</Field>}
       <Submit>{registering ? 'Bewerbung starten' : 'Anmelden'}</Submit>
     </Form></div> });
 }
