@@ -96,9 +96,9 @@ function QualificationReview({ qualification }: { qualification: Qualification }
     : <Form action="/dispo/nachweis">{fields}<Submit>Als geprüft markieren</Submit></Form>;
 }
 
-export function Requests({ entries }: { entries: QualificationRequest[] }) {
+export function Requests({ entries, action }: { entries: QualificationRequest[]; action?: (request: QualificationRequest) => ReactNode }) {
   return entries.length ? <ul className="items">{entries.map(request => <li key={request.name}><strong>{request.name}</strong>
-    <Status state={request.state}/><p className="preserve">{request.note}</p></li>)}</ul> : null;
+    <Status state={request.state}/><p className="preserve">{request.note}</p>{action?.(request)}</li>)}</ul> : null;
 }
 
 export function page({ user, registrationOpen = true, title, children }: {

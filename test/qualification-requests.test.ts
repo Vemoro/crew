@@ -38,6 +38,32 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   const requested = { person: 2, name: "Funk", note: "Bitte den neuen Nachweis einreichen." };
   await visit("/dispo/nachforderung", other, requested, 404);
   await visit("/dispo/nachforderung", admin, requested, 303);
+  await visit("/dispo/nachforderung", admin, { ...requested, name: "Einweisung Süd" }, 303);
+  await visit("/dispo/nachforderung", admin, { ...requested, person: 3, name: "Funk", note: "Zweites synthetisches Konto" }, 303);
+  const taskPage = (await visit("/", mira)).html;
+  const applyName = (name: string) => {
+    const links = Array.from(taskPage.matchAll(/href="(\/\?nachforderung=[a-f0-9]{64}#qualifikation-einreichen)" aria-label="Bezeichnung übernehmen: ([^"]+)"/g));
+    const link = links.find(([, , label]) => label === name)?.[1];
+    assert.ok(link);
+    return link;
+  };
+  const requestUrl = applyName("funk");
+  const southUrl = applyName("einweisung süd");
+  const snapshot = async () => ({ proofs: (await db.query("SELECT * FROM qualifications ORDER BY id")).rows,
+    requests: (await db.query("SELECT * FROM qualification_requests ORDER BY person,name")).rows });
+  const before = await snapshot();
+  const prepared = (await visit(southUrl, mira)).html;
+  assert.match(prepared, /name="name" value="einweisung süd"/);
+  assert.match(prepared, /name="validUntil" value=""/);
+  assert.match((await visit(requestUrl, mira)).html, /name="name" value="funk"/);
+  assert.match((await visit(requestUrl, mira)).html, /name="name" value="funk"/);
+  const neutral = (html: string) => {
+    assert.match(html, /Diese Nachforderung ist nicht verfügbar/);
+    assert.match(html, /name="name" value=""/);
+  };
+  neutral((await visit(requestUrl, other)).html);
+  neutral((await visit("/?nachforderung=funk", mira)).html);
+  assert.deepEqual(await snapshot(), before);
   assert.match((await visit("/", mira)).html, /Nachweis angefordert[\s\S]+Bitte den neuen Nachweis/);
   assert.doesNotMatch((await visit("/", other)).html, /Bitte den neuen Nachweis/);
   await visit("/dispo/nachweis-zuruecknehmen", admin, { qualification: 1, revision: 1 }, 303);
@@ -57,12 +83,15 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   }
   replacement.set("evidence", new Blob(["%PDF-1.7 Neuer Nachweis"], { type: "application/pdf" }), "funk.pdf");
   await visit("/qualifikation", mira, replacement, 303);
+  neutral((await visit(requestUrl, mira)).html);
   assert.match((await visit("/", mira)).html, /In Prüfung[\s\S]+Bitte den neuen Nachweis/);
   await visit("/dispo/nachweis", admin, { qualification: 1, revision: 3 }, 303);
+  neutral((await visit(requestUrl, mira)).html);
   await visit("/dispo/nachweis-zuruecknehmen", admin, { qualification: 1, revision: 1 }, 422);
   assert.match((await visit("/", mira)).html, /Erledigt[\s\S]+Bitte den neuen Nachweis/);
   assert.doesNotMatch((await visit("/dispo", admin)).html, /Besetzung prüfen\. Fehlende geprüfte Nachweise/);
 
+  await db.query("DELETE FROM qualification_requests WHERE person=2 AND name='einweisung süd'");
   for (let index = 1; index <= 28; index++) await submitQualification(db, 2, `synthetisch ${index}`, "", null);
   await visit("/dispo/nachforderung", admin, { ...requested, name: "Reserviert" }, 303);
   await visit("/qualifikation", mira, { name: "Anderes Thema", formContext }, 422);
