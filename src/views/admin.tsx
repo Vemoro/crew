@@ -1,13 +1,16 @@
 import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
 import { rows, type Query } from '../server/db';
-import { eventCreationRequest, type EventField } from '../server/forms';
+import { eventCreationRequest, type EventField, type ShiftField } from '../server/forms';
 import { missingQualifications, shiftQuery, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { loadQualifications, loadRequests } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
-export interface Failure { message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request'; event?: number; shift?: number; person?: number; eventField?: EventField }
+export interface Failure {
+  message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request'; event?: number; shift?: number;
+  person?: number; eventField?: EventField; shiftField?: ShiftField;
+}
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'>;
 type NamedReply = Reply & { name: string; access_suspended: number };
 
@@ -41,18 +44,25 @@ async function staffReview(db: Query, person: Staff, failure?: Failure) {
 
 function ShiftForm({ event, timezone, attempt, failure }: { event: CrewEvent; timezone: string; attempt: string; failure?: Failure }) {
   const form = failure?.form;
-  return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary><Alert message={failure?.message}/>
+  const error = (field: ShiftField) => failure?.shiftField === field ? failure.message : undefined;
+  return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary><Alert message={failure?.shiftField ? undefined : failure?.message}/>
     <Form action="/dispo/schicht"><Hidden name="event" value={event.id}/>
       <Hidden name="shiftAttempt" value={valueOf(form, 'shiftAttempt', attempt)}/>
-      <Field title="Schichtname">{control => <input {...control} name="title" required maxLength={120} defaultValue={valueOf(form,'title')}/>}</Field>
+      <Field title="Schichtname" error={error('title')}>{control => <input {...control} name="title" required maxLength={120}
+        autoFocus={Boolean(error('title'))} defaultValue={valueOf(form,'title')}/>}</Field>
       <div className="form-grid"><Field title="Beginn">{control => <input {...control} name="starts" type="datetime-local" required defaultValue={valueOf(form,'starts')}/>}</Field>
         <Field title="Ende">{control => <input {...control} name="ends" type="datetime-local" required defaultValue={valueOf(form,'ends')}/>}</Field></div>
       <p className="muted">Zeitzone: {timezone}</p><div className="form-grid">
-        <Field title="Plätze">{control => <input {...control} name="slots" type="number" min={1} max={999} required defaultValue={valueOf(form,'slots','1')}/>}</Field>
-        <Field title="Vergütung pro Person in Euro">{control => <input {...control} name="pay" inputMode="decimal" maxLength={10} required defaultValue={valueOf(form,'pay')}/>}</Field></div>
-      <Field title="Vor Bewerbung nötig (eine Qualifikation pro Zeile)">{control => <textarea {...control} name="apply" maxLength={2000} defaultValue={valueOf(form,'apply')}/>}</Field>
-      <Field title="Vor Einteilung nötig (eine Qualifikation pro Zeile)">{control => <textarea {...control} name="assign" maxLength={2000} defaultValue={valueOf(form,'assign')}/>}</Field>
-      <Field title="Pflichtfragen (eine Frage pro Zeile)">{control => <textarea {...control} name="questions" maxLength={2000} defaultValue={valueOf(form,'questions')}/>}</Field>
+        <Field title="Plätze" error={error('slots')}>{control => <input {...control} name="slots" type="number" min={1} max={999} required
+          autoFocus={Boolean(error('slots'))} defaultValue={valueOf(form,'slots','1')}/>}</Field>
+        <Field title="Vergütung pro Person in Euro" error={error('pay')}>{control => <input {...control} name="pay" inputMode="decimal"
+          maxLength={10} required autoFocus={Boolean(error('pay'))} defaultValue={valueOf(form,'pay')}/>}</Field></div>
+      <Field title="Vor Bewerbung nötig (eine Qualifikation pro Zeile)" error={error('apply')}>{control => <textarea {...control}
+        name="apply" maxLength={2000} autoFocus={Boolean(error('apply'))} defaultValue={valueOf(form,'apply')}/>}</Field>
+      <Field title="Vor Einteilung nötig (eine Qualifikation pro Zeile)" error={error('assign')}>{control => <textarea {...control}
+        name="assign" maxLength={2000} autoFocus={Boolean(error('assign'))} defaultValue={valueOf(form,'assign')}/>}</Field>
+      <Field title="Pflichtfragen (eine Frage pro Zeile)" error={error('questions')}>{control => <textarea {...control} name="questions"
+        maxLength={2000} autoFocus={Boolean(error('questions'))} defaultValue={valueOf(form,'questions')}/>}</Field>
       <Submit>Schichtentwurf speichern</Submit></Form></details>;
 }
 

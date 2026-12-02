@@ -6,7 +6,7 @@ import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
-import { EventFieldError, readForm } from './forms';
+import { EventFieldError, readForm, ShiftFieldError } from './forms';
 import { EvidenceInputError, InputError, requireInput, ShiftAttemptError } from './inputs';
 import { schemaReady } from './schema';
 import { webConfig } from './web-config';
@@ -29,7 +29,8 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
   const person = recordId(form.get('person'));
   if (path === '/dispo/einsatz') return { type: 'event', message, form, eventField: error instanceof EventFieldError ? error.field : undefined };
   if (event && ['/dispo/schicht', '/dispo/einsatz-korrigieren'].includes(path) && await first(pool, 'SELECT 1 FROM events WHERE id=$1', [event])) {
-    return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message, form: error instanceof ShiftAttemptError ? undefined : form };
+    return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message,
+      form: error instanceof ShiftAttemptError ? undefined : form, shiftField: error instanceof ShiftFieldError ? error.field : undefined };
   }
   if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen','/dispo/sichtbarkeit'].includes(path)
     && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) return { shift, message };

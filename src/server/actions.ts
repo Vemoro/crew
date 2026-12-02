@@ -1,6 +1,6 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
-import { eventCreationRequest, eventField, expiration, field, id, lines, localTime } from './forms';
+import { checkedShiftField, eventCreationRequest, eventField, expiration, field, id, lines, localTime } from './forms';
 import { EvidenceInputError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { requestQualification, reviewQualification, submitQualification } from './qualifications';
@@ -49,22 +49,34 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   const starts = localTime(field(form, 'starts', 16));
   const ends = localTime(field(form, 'ends', 16));
   requireInput(starts < ends && starts > new Date().toISOString(), 'Die Schicht muss in der Zukunft starten und danach enden.');
-  const slots = id(form, 'slots');
-  const pay = field(form, 'pay', 10).replace(',', '.');
-  requireInput(slots <= 999 && /^\d{1,7}(\.\d{1,2})?$/.test(pay), 'Platzanzahl oder Vergütung prüfen.');
+  const slots = checkedShiftField('slots', () => {
+    const value = Number(form.get('slots'));
+    requireInput(Number.isInteger(value) && value >= 1 && value <= 999, 'Gib eine Platzanzahl von 1 bis 999 ein.');
+    return value;
+  });
+  const pay = checkedShiftField('pay', () => {
+    const value = field(form, 'pay', 10).replace(',', '.');
+    requireInput(/^\d{1,7}(\.\d{1,2})?$/.test(value), 'Gib die Vergütung in Euro mit höchstens zwei Nachkommastellen ein.');
+    return value;
+  });
   const [euros, fraction = ''] = pay.split('.');
   const cents = Number(euros) * 100 + Number(fraction.padEnd(2, '0'));
   const requirements = new Map<string, Requirement>();
   for (const timing of ['apply', 'assign'] as const) {
-    for (const value of lines(form, timing)) {
+    const names = checkedShiftField(timing, () => {
+      const values = lines(form, timing);
+      requireInput(values.every(value => value.length <= 100), 'Qualifikationen dürfen höchstens 100 Zeichen lang sein.');
+      return values;
+    });
+    for (const value of names) {
       const name = qualificationName(value);
-      requireInput(value.length <= 100, 'Qualifikationen dürfen höchstens 100 Zeichen lang sein.');
       if (!requirements.has(name)) requirements.set(name, { name, timing });
     }
   }
   const created = await db.query<{ id: number }>(`INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9) RETURNING id`, [event, field(form, 'title', 120), starts, ends, slots, cents,
-    JSON.stringify([...requirements.values()]), JSON.stringify(lines(form, 'questions')), attempt]);
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9) RETURNING id`,
+  [event, checkedShiftField('title', () => field(form, 'title', 120)), starts, ends, slots, cents,
+    JSON.stringify([...requirements.values()]), JSON.stringify(checkedShiftField('questions', () => lines(form, 'questions'))), attempt]);
   await db.query('UPDATE events SET revision=revision+1 WHERE id=$1', [event]);
   return `/dispo#shift-${created.rows[0].id}`;
 }

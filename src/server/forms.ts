@@ -29,6 +29,19 @@ export class EventFieldError extends InputError {
   constructor(readonly field: EventField, message: string) { super(message); }
 }
 
+export type ShiftField = 'title' | 'slots' | 'pay' | 'apply' | 'assign' | 'questions';
+export class ShiftFieldError extends InputError {
+  constructor(readonly field: ShiftField, message: string) { super(message); }
+}
+
+export function checkedShiftField<T>(name: ShiftField, read: () => T) {
+  try { return read(); }
+  catch (error) {
+    if (error instanceof InputError) throw new ShiftFieldError(name, error.message);
+    throw error;
+  }
+}
+
 export function eventField(form: FormData, key: EventField, max: number, required = true) {
   try { return field(form, key, max, required); }
   catch (error) {
