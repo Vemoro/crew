@@ -1,6 +1,6 @@
 # Crew-Quellpaket
 
-Der veröffentlichte Release 0.1.0.0 trägt den Tag `v0.1.0.0` und enthält das Quellarchiv sowie `SHA256SUMS`. Die Versionsnummer für Crew steht als `crewVersion` in `package.json`. Die interne Paketversion verwendet SemVer und lautet für diesen Stand `0.1.0`. Crew wird über das Quellpaket ausgeliefert. Es enthält den vollständigen Git-Stand mit [Lizenz](../LICENSE), [Installation](installation.md) und [Versionshinweisen](../CHANGELOG.md). [Release 0.1.0.0](https://github.com/Vemoro/crew/releases/tag/v0.1.0.0)
+Der veröffentlichte Release enthält das Quellarchiv und `SHA256SUMS`. Die vierteilige Crew-Version steht als `crewVersion` in `package.json` und bildet mit dem Präfix `v` den Git-Tag. Die interne Paketversion verwendet SemVer. Das Quellpaket enthält den vollständigen Git-Stand mit [Lizenz](../LICENSE), [Installation](installation.md) und [Versionshinweisen](../CHANGELOG.md). [Aktueller Release](https://github.com/Vemoro/crew/releases/latest)
 
 ## Paket prüfen und installieren
 
