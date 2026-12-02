@@ -3,7 +3,7 @@ import { APIError } from 'better-auth/api';
 import type { Pool } from 'pg';
 import { createPerson, verifyCredential, type CrewAuth, type Person } from './auth';
 import { first, writeTransaction, type Query } from './db';
-import { field } from './forms';
+import { field, formSessionContext, requireFormSession } from './forms';
 import { InputError, normalizeEmail, requireInput, verifyPasswordLength } from './inputs';
 import { clientAddress } from './web-config';
 
@@ -37,6 +37,11 @@ export async function sessionOwner(db: Query, sessionId?: string) {
 const loginError = 'E-Mail-Adresse oder Passwort stimmt nicht.';
 const registerError = 'Registrierung nicht möglich. Wenn du bereits ein Konto hast, melde dich an.';
 
+function loginDestination(person: Person, shift?: number) {
+  if (person.role === 'admin') return '/dispo';
+  return person.status === 'active' && shift ? `/schichten/${shift}` : '/';
+}
+
 function authenticationHeaders(request: Request) {
   const headers = new Headers();
   for (const name of ['cookie', 'origin']) {
@@ -53,7 +58,7 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
     return (await auth.api.getSession({ headers: authenticationHeaders(request) }))?.session.id;
   };
 
-  async function signIn(db: Query, request: Request, email: string, password: string, prior?: string) {
+  async function signIn(db: Query, request: Request, email: string, password: string, prior?: string, shift?: number) {
     const person = await first<Person & { auth_email: string }>(db, `SELECT p.*,u.email AS auth_email
       FROM people p JOIN auth_users u ON u.id=p.auth_id WHERE p.email=$1`, [email]);
     try {
@@ -68,14 +73,15 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
         headers: authenticationHeaders(request), returnHeaders: true });
       requireInput(person, loginError);
       await db.query('DELETE FROM auth_sessions WHERE "expiresAt"<=now() OR id=$1', [prior ?? null]);
-      return { destination: person.role === 'admin' ? '/dispo' : '/', cookies: result.headers.getSetCookie() };
+      return { destination: loginDestination(person, shift), cookies: result.headers.getSetCookie() };
     } catch (error) {
       if (error instanceof APIError && [400, 401, 403].includes(error.statusCode)) throw new InputError(loginError);
       throw error;
     }
   }
 
-  async function submit(request: Request, path: string, form: FormData, prior: string | undefined, peer?: string) {
+  async function submit(request: Request, path: string, form: FormData, prior: string | undefined, peer?: string, shift?: number) {
+    if (path === '/abmelden') return signOut(request, form, prior);
     const email = normalizeEmail(field(form, 'email', 254));
     const password = form.get('password');
     requireInput(typeof password === 'string' && password.length <= 128, 'Anmeldedaten prüfen.');
@@ -91,7 +97,7 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
       });
     }
     try {
-      const result = await writeTransaction(pool, db => signIn(db, request, email, password, prior));
+      const result = await writeTransaction(pool, db => signIn(db, request, email, password, prior, path === '/anmelden' ? shift : undefined));
       clear();
       return result;
     } catch (error) {
@@ -101,13 +107,16 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
     }
   }
 
-  async function signOut(request: Request, sessionId: string) {
+  async function signOut(request: Request, form: FormData, sessionId?: string) {
     return writeTransaction(pool, async db => {
+      if (!sessionId || !await sessionOwner(db, sessionId)) return { destination: '/anmelden', cookies: [] };
+      requireFormSession(form, formSessionContext(sessionId),
+        'Dieses Menü gehört zu einer früheren Sitzung. Öffne die aktuelle Übersicht, um dich abzumelden.');
       const result = await auth.api.signOut({ headers: authenticationHeaders(request), returnHeaders: true });
       await db.query('DELETE FROM auth_sessions WHERE id=$1', [sessionId]);
-      return result.headers.getSetCookie();
+      return { destination: '/', cookies: result.headers.getSetCookie() };
     });
   }
 
-  return { currentSession, submit, signOut };
+  return { currentSession, submit };
 }

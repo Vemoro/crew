@@ -7,7 +7,7 @@ import { createServer as createProxy, request as httpsRequest } from "node:https
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createTestDatabase, startTestServer, stopTestServer, seedPerson } from "./runtime";
+import { createTestDatabase, startDynamicTestServer, stopTestServer, seedPerson } from "./runtime";
 
 test("HTTPS-Proxy begrenzt Clients getrennt und pausiert Registrierungen", { timeout: 30_000 }, async t => {
   const folder = mkdtempSync(join(tmpdir(), "crew-proxy-test-"));
@@ -19,12 +19,20 @@ test("HTTPS-Proxy begrenzt Clients getrennt und pausiert Registrierungen", { tim
     "-keyout", keyPath, "-out", certPath], { stdio: "ignore", windowsHide: true });
   const cert = readFileSync(certPath);
   const database = await createTestDatabase();
+  let upstream: Awaited<ReturnType<typeof startDynamicTestServer>> | undefined;
+  let proxy: ReturnType<typeof createProxy> | undefined;
+  t.after(async () => {
+    try {
+      await stopTestServer(upstream?.app);
+      if (proxy?.listening) await new Promise<void>((resolve, reject) => proxy?.close(error => error ? reject(error) : resolve()));
+    } finally { await database.close(); }
+  });
   const password = "synthetic-proxy-password";
   await seedPerson(database.pool, "dispo@example.test", "Crew Dispo", password, "admin");
   await seedPerson(database.pool, "mira@example.test", "Mira", password);
-  const upstreamPort = 42696;
-  const proxy = createProxy({ key: readFileSync(keyPath), cert }, (req, res) => {
-    const forward = httpRequest({ hostname: "127.0.0.1", port: upstreamPort, path: req.url, method: req.method,
+  proxy = createProxy({ key: readFileSync(keyPath), cert }, (req, res) => {
+    if (!upstream) { res.writeHead(503).end(); return; }
+    const forward = httpRequest({ hostname: "127.0.0.1", port: upstream.port, path: req.url, method: req.method,
       headers: { ...req.headers, "x-forwarded-for": req.socket.remoteAddress } }, response => {
       res.writeHead(response.statusCode ?? 502, response.headers);
       response.pipe(res);
@@ -34,15 +42,10 @@ test("HTTPS-Proxy begrenzt Clients getrennt und pausiert Registrierungen", { tim
   });
   proxy.listen(0, "127.0.0.1");
   await once(proxy, "listening");
-  t.after(() => new Promise<void>((resolve, reject) => proxy.close(error => error ? reject(error) : resolve())));
   const address = proxy.address();
   assert.ok(address && typeof address !== "string");
   const origin = `https://127.0.0.1:${address.port}`;
-  const crew = await startTestServer(database.url, origin, "paused", "127.0.0.1", upstreamPort);
-  t.after(async () => {
-    await stopTestServer(crew);
-    await database.close();
-  });
+  upstream = await startDynamicTestServer(database.url, { origin, registration: "paused", trustedProxy: "127.0.0.1" });
 
   const browser = (path: string, options: Partial<SendOptions> = {}) => send(httpsRequest, origin + path, { ca: cert, origin, ...options });
   const paused = await browser("/registrieren");
@@ -76,7 +79,7 @@ test("HTTPS-Proxy begrenzt Clients getrennt und pausiert Registrierungen", { tim
   const staffPortal = await browser("/", { cookie: staff.headers["set-cookie"][0].split(";")[0] });
   assert.match(staffPortal.html, /Hallo, Mira/);
 
-  const direct = await send(httpRequest, `http://127.0.0.1:${upstreamPort}/anmelden`, {
+  const direct = await send(httpRequest, `http://127.0.0.1:${upstream.port}/anmelden`, {
     origin, localAddress: "127.0.0.4", data: { email: "mira@example.test", password },
     forwardedFor: "127.0.0.2",
   });

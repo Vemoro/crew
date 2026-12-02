@@ -105,8 +105,12 @@ try {
   sql(fallback, backup);
 
   const liveSource = await start(source);
+  const oldPortal = await fetch(liveSource, { headers: oldCookie });
+  assert.equal(oldPortal.status, 200);
+  const context = (await oldPortal.text()).match(/name="formContext" value="([a-f0-9]{64})"/)?.[1];
+  assert.ok(context);
   const logout = await fetch(liveSource + "/abmelden", { method: "POST", redirect: "manual",
-    headers: { ...oldCookie, Origin: origin }, body: new URLSearchParams() });
+    headers: { ...oldCookie, Origin: origin }, body: new URLSearchParams({ formContext: context }) });
   assert.equal(logout.status, 303);
   maintenance(target, "invalidate-sessions");
   const targetBase = await start(target);
