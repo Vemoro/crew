@@ -55,6 +55,10 @@ export const shiftQuery = `
 export async function missingQualifications(db: Query, shift: Shift, person: number, timing: Timing, timezone: string) {
   const verified = await rows<{ name: string; valid_until: string }>(db,
     'SELECT name,valid_until FROM qualifications WHERE person=$1 AND verified=1', [person]);
+  return missingQualificationsFor(verified, shift, timing, timezone);
+}
+
+export function missingQualificationsFor(verified: ReadonlyArray<{ name: string; valid_until: string }>, shift: Shift, timing: Timing, timezone: string) {
   const lastDay = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(new Date(Date.parse(shift.ends) - 1));
   return (JSON.parse(shift.requirements) as Requirement[])
     .filter(requirement => timing === 'assign' || requirement.timing === 'apply')
