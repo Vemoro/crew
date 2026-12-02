@@ -27,7 +27,8 @@ test("Schichtinteresse ist an die geladene Rückmeldung und die Anmeldesitzung g
       (1,1,'Abbau','2099-01-01T10:00:00.000Z','2099-01-01T12:00:00.000Z',2,8000,'[]','["Wo treffen wir uns?"]','pool'),
       (2,1,'Aufbau','2099-01-02T10:00:00.000Z','2099-01-02T12:00:00.000Z',2,4000,'[]','[]','pool'),
       (3,1,'Kontrolle','2099-01-03T10:00:00.000Z','2099-01-03T12:00:00.000Z',2,4000,'[]',
-        '["Erste Frage?","Zweite Frage?","Dritte Frage?"]','pool');`);
+        '["Erste Frage?","Zweite Frage?","Dritte Frage?"]','pool'),
+      (4,1,'Nachbereitung','2099-01-04T10:00:00.000Z','2099-01-04T12:00:00.000Z',1,5000,'[]','[]','pool');`);
 
   async function visit(path: string, cookie = "", values?: FormFields | URLSearchParams) {
     const body = values instanceof URLSearchParams ? values : values && encodeForm(values);
@@ -109,4 +110,19 @@ test("Schichtinteresse ist an die geladene Rückmeldung und die Anmeldesitzung g
   assert.equal(current.replyRevision, 2);
   assert.equal((await visit("/interesse", sameAccount, { ...current, answer: "Tor 8" })).status, 303);
   assert.deepEqual(await state(mira.id), { status: "interested", answers: '["Tor 8"]', revision: 3 });
+
+  assert.match((await visit("/schichten/4", sameAccount)).text, /Für die Schicht bewerben[\s\S]*Interesse melden/);
+  const beforeLastPlacement = await load(sameAccount, 4);
+  await db.query("INSERT INTO responses (shift,person,status,answers) VALUES (4,$1,'assigned','[]')", [leni.id]);
+  const portal = await visit("/", sameAccount);
+  assert.match(portal.text, /href="\/schichten\/4">Für die Nachbesetzung vormerken/);
+  const full = await visit("/schichten/4", sameAccount);
+  assert.match(full.text, /Für die Nachbesetzung vormerken[\s\S]*Alle Plätze sind belegt[\s\S]*Interesse für die Nachbesetzung melden/);
+  assert.equal((await visit("/interesse", sameAccount, beforeLastPlacement)).status, 303);
+  assert.deepEqual(await state(mira.id, 4), { status: "interested", answers: "[]", revision: 1 });
+  assert.match((await visit("/schichten/4", sameAccount)).text, /1 von 1 Plätzen besetzt/);
+  assert.match((await visit("/", sameAccount)).text, /Erwartete Vergütung<\/span><strong>0,00\s€/);
+  const assigned = await visit("/schichten/4", await login("leni@example.test"));
+  assert.match(assigned.text, /Eingeteilt/);
+  assert.doesNotMatch(assigned.text, /Interesse für die Nachbesetzung melden/);
 });
