@@ -132,6 +132,9 @@ function ShiftReply({ shift, response, upcoming, needsQualification, missing, fo
   const questions = JSON.parse(shift.questions) as string[];
   return <li><strong>{response.name}</strong>{' '}<Status state={response.released_by_dispo ? 'released' : response.status}/>
     {response.status === 'assigned' && upcoming && Boolean(response.access_suspended) && <p>Zugang gesperrt. Besetzung prüfen.</p>}
+    {response.status === 'interested' && upcoming && Boolean(response.access_suspended) &&
+      <p>Zugang gesperrt. Eine Einteilung ist derzeit nicht möglich.{' '}
+        <a href={`/dispo?profil=${response.person}#person-${response.person}`}>Personalprofil öffnen</a></p>}
     {response.status === 'assigned' && needsQualification && missing.length > 0 && <p>Besetzung prüfen. Fehlende geprüfte Nachweise: {missing.join(', ')}</p>}
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
