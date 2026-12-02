@@ -33,8 +33,10 @@ test("Profilformulare schreiben nur in der Sitzung, in der sie geöffnet wurden"
   await seedPerson(db, "leni@example.test", "Leni West", password);
   await db.query(`UPDATE people SET availability=name;
     INSERT INTO qualifications (id,person,name,valid_until,verified,evidence,revision)
-    VALUES (1,2,'funk','2099-01-01',1,decode('255044462D','hex'),7);
-    INSERT INTO qualification_requests VALUES (2,'funk','Neue Unterlagen','open');`);
+    VALUES (1,2,'funk','2099-01-01',1,decode('255044462D','hex'),7),
+      (2,1,'funk','2099-01-02',1,decode('255044462D312E37','hex'),4);
+    INSERT INTO qualification_requests VALUES (2,'funk','Neue Unterlagen','open'),
+      (1,'funk','Aktueller Nachweis','open');`);
 
   async function visit(path: string, cookie = "", values?: FormFields | FormData) {
     const body = values instanceof FormData || !values ? values : encodeForm(values);
