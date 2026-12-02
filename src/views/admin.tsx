@@ -1,13 +1,14 @@
 import type { Person } from '../server/auth';
 import { rows, type Query } from '../server/db';
-import { missingQualifications, shiftQuery, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
+import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
+  type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { loadQualifications, loadRequests } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
 export interface Failure { message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request'; event?: number; shift?: number; person?: number }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'>;
-type NamedReply = Reply & { name: string; access_suspended: number };
+type NamedReply = Reply & { name: string; access_suspended: number; overlaps_assignment: boolean };
 
 async function staffReview(db: Query, person: Staff, failure?: Failure) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id)]);
@@ -85,7 +86,8 @@ function ShiftReply({ shift, response, upcoming, needsQualification, missing }: 
     {response.status === 'assigned' && needsQualification && missing.length > 0 && <p>Besetzung prüfen. Fehlende geprüfte Nachweise: {missing.join(', ')}</p>}
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
-    {response.status === 'interested' && upcoming && !response.access_suspended && !missing.length && shift.filled < shift.slots &&
+    {response.status === 'interested' && upcoming && response.overlaps_assignment && <p>{assignmentOverlapNotice}</p>}
+    {response.status === 'interested' && upcoming && !response.access_suspended && !missing.length && !response.overlaps_assignment && shift.filled < shift.slots &&
       <Form action="/dispo/einteilen"><ReplyFields shift={shift} response={response}/><Submit>Besetzung bestätigen</Submit></Form>}
     {upcoming && response.status === 'assigned' && <Confirmation id={`release-${shift.id}-${response.person}`} toggle="Platz freigeben" title="Platz freigeben?"
       action="/dispo/platz-freigeben" submit="Platzfreigabe bestätigen"
@@ -101,8 +103,11 @@ function ReplyFields({ shift, response }: {shift: Shift; response: Reply}) {
 
 async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, failure?: Failure) {
   const [responses, invited] = await Promise.all([
-    rows<NamedReply>(db, `SELECT r.*,p.name,p.access_suspended FROM responses r JOIN people p ON p.id=r.person
-      WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`, [shift.id]),
+    rows<NamedReply>(db, `SELECT r.*,p.name,p.access_suspended,
+      r.status='interested' AND EXISTS (${assignmentOverlapQuery} AND booked.person=r.person) AS overlaps_assignment
+      FROM responses r JOIN people p ON p.id=r.person
+      WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`,
+    [shift.id, shift.ends, shift.starts]),
     rows<{name:string}>(db, 'SELECT p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name', [shift.id]),
   ]);
   const now = new Date().toISOString();
