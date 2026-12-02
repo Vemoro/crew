@@ -42,8 +42,10 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
       'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Platzfreigabe erneut an der aktuellen Schicht.');
   }
   if (user.role === 'admin' && (path === '/dispo/einsatz-korrigieren' || path === '/dispo/einsatz-referenz')) {
-    requireFormSession(form, formSessionContext(session),
-      'Das Formular gehört zu einer früheren Sitzung. Prüfe Ort und Hinweise erneut am aktuellen Einsatz.');
+    const message = path === '/dispo/einsatz-referenz'
+      ? 'Das Formular gehört zu einer früheren Sitzung. Öffne die externe Referenz erneut am aktuellen Einsatz.'
+      : 'Das Formular gehört zu einer früheren Sitzung. Prüfe Ort und Hinweise erneut am aktuellen Einsatz.';
+    requireFormSession(form, formSessionContext(session), message);
   }
   if (user.role === 'admin' && path === '/dispo/einteilen') {
     requireFormSession(form, formSessionContext(session),

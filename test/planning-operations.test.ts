@@ -235,7 +235,8 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   const reference = { event: 1, revision: before.revision, reference: "000512", formContext };
   await visit("/dispo/einsatz-referenz", { data: reference, expected: 422 });
   await visit("/dispo/einsatz-referenz", { cookie: mira, data: reference, expected: 404 });
-  await visit("/dispo/einsatz-referenz", { cookie: secondDispo, data: reference, expected: 422 });
+  const oldReference = await visit("/dispo/einsatz-referenz", { cookie: secondDispo, data: reference, expected: 422 });
+  assert.match(oldReference.body, /Öffne die externe Referenz erneut am aktuellen Einsatz/);
   const tooLongReference = "0".repeat(251);
   const invalidReference = await visit("/dispo/einsatz-referenz", { cookie: admin, data: { ...reference, reference: tooLongReference }, expected: 422 });
   assert.match(invalidReference.body, /href="#reference-input-1"/);
