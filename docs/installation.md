@@ -32,6 +32,26 @@ HOST=127.0.0.1 PORT=8080 TZ=Europe/Berlin bun run start
 
 Die Beispiele verwenden eine POSIX-Shell. In PowerShell entfernst du das Initialpasswort mit `Remove-Item Env:CREW_ADMIN_PASSWORD`. Starte für Entwicklungsänderungen nach der Schemaeinrichtung `bun run dev --host 127.0.0.1 --port 8080`.
 
+## Bestehende PostgreSQL-Installation aktualisieren
+
+Halte den bisherigen Webdienst an und erstelle dann die letzte [Sicherung](sicherung.md). Unter Compose hält `docker compose stop crew` den Webdienst an. Führe nach erfolgreicher Sicherung die Migration mit dem neuen Crew-Stand aus. Der Migrationsbefehl kann nach einem Fehler erneut ausgeführt werden. Im nativen Betrieb installierst du aus dem neuen Stand die Abhängigkeiten mit `bun install --frozen-lockfile` und erzeugst das Laufzeitartefakt mit `bun run build`. Führe dann `bun run migrate` mit der vorgesehenen PostgreSQL-Verbindung aus. Starte den Webdienst mit dem neu gebauten Artefakt nach erfolgreicher Migration.
+
+```sh
+docker compose build crew &&
+docker compose run --rm crew bun run migrate &&
+docker compose up -d crew
+```
+
+Die Migration auf Schema 2 erhält bestehende Bewerbungen, Rückmeldungen und Kontosperren. Nach dem Update müssen bereits geöffnete Formulare für Bewerbungsentscheidungen neu geladen werden.
+
+Schema 3 ergänzt die Rücknahme offener Qualifikationsnachforderungen. Vorhandene Nachforderungen behalten ihren Zustand und starten mit Revision 1. Für einen Rückweg verwende den passenden älteren Crew-Stand mit der PostgreSQL-Sicherung vom Stand vor dem Update. [Sicherung und Wiederherstellung](sicherung.md)
+
+Schema 4 ergänzt die Kennung für neue Einsatzanlagen. Vorhandene Einsätze bleiben erhalten. Halte den Zugriff bis zur Abnahme geschlossen, etwa am Reverse-Proxy. Prüfe `/ready` vor der Freigabe des Zugriffs. Der Endpunkt meldet HTTP 503, wenn die Schemahistorie vom erwarteten Stand abweicht. Die Migrationsroutine des bisherigen Builds weist Schema 4 zurück. Für den Rückweg gilt die oben verlinkte Wiederherstellung mit der Sicherung von vor dem Update.
+
+Lade eine vor dem Update geöffnete Dispo-Übersicht neu, bevor du einen Einsatz anlegst. Crew erkennt die erneute Übermittlung anhand des ursprünglichen Formularversuchs. Lade für einen bewusst identischen zweiten Einsatz die Dispo-Übersicht neu und öffne „Einsatz anlegen“.
+
+Schema 5 ergänzt die Kennung für neue Schichtentwürfe. Vorhandene Schichten bleiben erhalten. Halte den Zugriff bis zur Abnahme einschließlich `/ready` geschlossen. Für den Rückweg auf Schema 4 gilt die verlinkte Wiederherstellung mit der Sicherung von vor dem Update. Lade eine vor dem Update geöffnete Dispo-Übersicht neu. Crew erkennt eine Wiederholung desselben gespeicherten Formularversuchs. Lade für einen bewusst identischen zweiten Entwurf die Dispo-Übersicht neu und öffne „Schicht hinzufügen“.
+
 ## Zugang sperren oder wiederherstellen
 
 Die Dispo öffnet das Profil eines aktiven Poolmitglieds und kann den Zugang dort sperren oder wieder freigeben. Eine Sperre beendet bestehende Sitzungen. Bevorstehende bestätigte Schichten bleiben reserviert und zeigen der Dispo den Prüfbedarf. Nach der Wiederfreigabe meldet sich die Person neu an.
@@ -51,7 +71,7 @@ Für bestehende SQLite-Installationen gibt es einen Import mit Erhalt der Konten
 
 Die Beispiele binden den Host-Port an `127.0.0.1:8080`. Setze `PORT` beim nativen Start oder `CREW_PORT` für Compose, wenn ein anderer Host-Port benötigt wird. Setze auch `CREW_ORIGIN` auf die im Browser verwendete Adresse. HTTP ist ausschließlich für die lokale Loopback-Adresse vorgesehen. Eine externe Adresse braucht HTTPS. In Compose kannst du die Werte in der Shell oder einer lokalen `.env` konfigurieren.
 
-`TZ` legt die Zeitzone für alle Schichten auf dieser Instanz fest. Das Compose-Setup verwendet standardmäßig `Europe/Berlin`. Die Dispo erfasst lokale Uhrzeiten, Crew speichert Schichtgrenzen in UTC. In der doppelt vorkommenden Stunde bei der Zeitumstellung verwendet die Eingabe das frühere Vorkommen.
+`TZ` legt die Zeitzone für alle Schichten auf dieser Instanz fest. Das Compose-Setup verwendet standardmäßig `Europe/Berlin`. Die Dispo erfasst lokale Uhrzeiten, Crew speichert Schichtgrenzen in UTC. Kommt eine Ortszeit bei einer Zeitumstellung doppelt vor, wählt die Dispo nach dem ersten Absenden das gewünschte Vorkommen für Beginn oder Ende anhand des UTC-Offsets aus. Die Schichtübersicht zeigt den Offset bei solchen Uhrzeiten an. Übersprungene Ortszeiten sind ungültig.
 
 Betreibe Crew mit genau einer Anwendungsinstanz. Schütze Datenbank und Sicherungen durch passende Zugriffsrechte. [Sicherung und Wiederanlauf](sicherung.md) · [Personendaten exportieren und bereinigen](personendaten.md)
 
