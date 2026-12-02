@@ -194,6 +194,16 @@ async function serveEvidence(db: Pool, path: string, user: Person | undefined, f
   }
 }
 
+async function serveShift(db: Pool, path: string, user: Person | undefined, timezone: string, context: string, respond: ReturnType<typeof createResponder>) {
+  const shift = recordId(/^\/schichten\/(\d+)$/.exec(path)?.[1]);
+  if (!shift) return undefined;
+  if (!user) return respond(null, 303, { Location: `/anmelden?schicht=${shift}` });
+  if (user.role === 'staff' && user.status === 'active') {
+    const body = await shiftView(db, user, shift, timezone, context);
+    if (body) return respond(body, 200);
+  }
+}
+
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   const { origin, trustedProxy, registrationOpen } = config;
   const secret = process.env.CREW_AUTH_SECRET ?? '';
@@ -209,8 +219,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         ? { formContext: context, evidenceFailure: { message, form, field: error.field }, replacementId: recordId(form.get('qualification')) }
         : { formContext: context, qualificationError: message });
     }
-    if (!user && ['/anmelden', '/registrieren'].includes(path)) {
-      return authView(path, registrationOpen, { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined });
+    if (path === '/anmelden' || (!user && path === '/registrieren')) {
+      return authView(path, registrationOpen, { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined,
+        switchingAccount: Boolean(user) });
     }
     if (user?.role === 'admin' && form) {
       const details = await adminFailure(pool, path, form, error);
@@ -226,12 +237,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams) {
     const evidence = await serveEvidence(pool, path, user, context, respond);
     if (evidence) return evidence;
-    const shift = recordId(/^\/schichten\/(\d+)$/.exec(path)?.[1]);
-    if (shift && !user) return redirect(`/anmelden?schicht=${shift}`);
-    if (shift && user?.role === 'staff' && user.status === 'active') {
-      const body = await shiftView(pool, user, shift, timezone, context);
-      if (body) return respond(body, 200);
-    }
+    const shift = await serveShift(pool, path, user, timezone, context, respond);
+    if (shift) return shift;
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user, context), 404);
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
@@ -262,6 +269,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       form = await readForm(request);
       if (account) {
         const result = await accounts.submit(request, path, form, session, peer, returnShift(form.get('schicht')));
+        if ('applicationSaved' in result) {
+          return respond(authView('/anmelden', registrationOpen, { savedApplication: true, switchingAccount: Boolean(user) }), 200);
+        }
         return redirect(result.destination, result.cookies);
       }
       requireInput(session, 'Bitte melde dich an.');

@@ -8,13 +8,19 @@ import type { Qualification, QualificationRequest } from '../server/qualificatio
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, money, page, valueOf, type StatusName } from './ui';
 
-export function authView(path: string, registrationOpen: boolean, details?: { message?: string; form?: FormData; shift?: number }) {
+export function authView(path: string, registrationOpen: boolean, details?: {
+  message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean;
+}) {
+  const { savedApplication, switchingAccount } = details ?? {};
   const registering = path === '/registrieren' && registrationOpen;
-  const title = registering ? 'Für den Personalpool bewerben' : 'Bei Crew anmelden';
-  return page({ title, registrationOpen, children: <div className="narrow"><h1>{title}</h1>
+  const title = savedApplication ? 'Deine Bewerbung wurde gespeichert' : switchingAccount ? 'Konto wechseln'
+    : registering ? 'Für den Personalpool bewerben' : 'Bei Crew anmelden';
+  return page({ title, registrationOpen: registrationOpen && !savedApplication && !switchingAccount, children: <div className="narrow"><h1>{title}</h1>
     {registering && <p>Die Dispo prüft deine Bewerbung. Den Status und deine Nachweise siehst du anschließend im Portal.</p>}
     {path === '/registrieren' && !registrationOpen && <p>Die Selbstregistrierung ist derzeit pausiert.</p>}
     {details?.shift && <p>Melde dich an, um die Schichtdetails zu öffnen.</p>}
+    {savedApplication && <p>Die automatische Anmeldung ist fehlgeschlagen. Melde dich mit der E-Mail-Adresse und dem Passwort deiner Bewerbung an.</p>}
+    {switchingAccount && <p>Dein bisheriges Konto bleibt bis zum erfolgreichen Wechsel angemeldet. <a href="/">Zum bisherigen Konto</a></p>}
     <Alert message={details?.message}/><Form action={registering ? '/registrieren' : '/anmelden'}>
       {details?.shift && <Hidden name="schicht" value={details.shift}/>}
       {registering && <Field title="Name">{control => <input {...control} name="name" autoComplete="name" defaultValue={valueOf(details?.form,'name')} required maxLength={100}/>}</Field>}
@@ -23,7 +29,7 @@ export function authView(path: string, registrationOpen: boolean, details?: { me
         <input {...control} name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'}
           required minLength={registering ? 12 : undefined} maxLength={128}/>}</Field>
       {registering && <Field title="Verfügbarkeit">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={valueOf(details?.form,'availability')}/>}</Field>}
-      <Submit>{registering ? 'Bewerbung starten' : 'Anmelden'}</Submit>
+      <Submit>{registering ? 'Bewerbung starten' : switchingAccount ? 'Zum neuen Konto wechseln' : 'Anmelden'}</Submit>
     </Form></div> });
 }
 

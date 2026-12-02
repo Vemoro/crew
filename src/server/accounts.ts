@@ -96,9 +96,15 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
         await createPerson(db, email, name, hash, 'staff', availability);
       });
     }
-    const result = await writeTransaction(pool, db => signIn(db, request, email, password, prior, path === '/anmelden' ? shift : undefined));
-    clear();
-    return result;
+    try {
+      const result = await writeTransaction(pool, db => signIn(db, request, email, password, prior, path === '/anmelden' ? shift : undefined));
+      clear();
+      return result;
+    } catch (error) {
+      if (path !== '/registrieren') throw error;
+      console.error('Crew-Erstanmeldung fehlgeschlagen.', error instanceof Error ? error.name : typeof error);
+      return { applicationSaved: true as const };
+    }
   }
 
   async function signOut(request: Request, form: FormData, sessionId?: string) {
