@@ -41,9 +41,41 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   const other = await login("leni@example.test");
   const pending = await login("jana@example.test");
   const formContext = profileFormContext((await visit("/", mira)).html);
-  const requested = { person: 2, name: "Funk", note: "Bitte den neuen Nachweis einreichen." };
+  const requestPath = "/dispo/nachforderung";
+  const requestContext = async (cookie: string | undefined) => {
+    const form = /<form action="\/dispo\/nachforderung"[^>]*>(.*?)<\/form>/s.exec((await visit("/dispo", cookie)).html);
+    assert.ok(form);
+    return profileFormContext(form[1]);
+  };
+  const requestInput = { person: 2, name: "Funk", note: "Bitte den neuen Nachweis einreichen." };
+  const requested = { ...requestInput, formContext: await requestContext(admin) };
+  const requestSnapshot = async () => ({ proofs: (await db.query("SELECT * FROM qualifications ORDER BY id")).rows,
+    requests: (await db.query("SELECT * FROM qualification_requests ORDER BY person,name")).rows });
+  const beforeRequest = await requestSnapshot();
+  for (const [cookie, data] of [[secondDispo, requested], [newSession, requested], [admin, requestInput]] as const) {
+    const { html } = await visit(requestPath, cookie, data, 422);
+    assert.match(html, /href="#person-2">Zum Personalprofil mit der Fehlermeldung/);
+    assert.match(html, /id="person-2" tabindex="-1"><details open=""[\s\S]+früheren Sitzung/);
+    assert.match(html, /<details open=""><summary>Nachweis anfordern<\/summary><form action="\/dispo\/nachforderung"/);
+    assert.doesNotMatch(html, /Bitte den neuen Nachweis einreichen/);
+  }
+  await visit(requestPath, undefined, requested, 422);
   await visit("/dispo/nachforderung", other, requested, 404);
-  await visit("/dispo/nachforderung", admin, requested, 303);
+  assert.deepEqual(await requestSnapshot(), beforeRequest);
+  const invalid = await visit(requestPath, admin, { ...requested, name: " ", note: "Text aus aktueller Sitzung" }, 422);
+  assert.match(invalid.html, /<input[^>]*aria-invalid="true"[^>]*name="name"[^>]*autofocus=""/);
+  assert.match(invalid.html, /name="note"[^>]*>Text aus aktueller Sitzung<\/textarea>/);
+  const missingNote = await visit(requestPath, admin, { ...requested, note: " " }, 422);
+  assert.match(missingNote.html, /<textarea[^>]*aria-invalid="true"[^>]*name="note"[^>]*autofocus=""/);
+  assert.match(missingNote.html, /name="name" value="Funk"/);
+  const freshRequest = { ...requested, formContext: await requestContext(secondDispo) };
+  const outcomes = await Promise.allSettled([0, 1].map(() => visit(requestPath, secondDispo, freshRequest, 303)));
+  assert.equal(outcomes.filter(result => result.status === "fulfilled").length, 1);
+  const duplicate = outcomes.find(result => result.status === "rejected");
+  assert.match(duplicate?.reason.message ?? "", /Für diesen Nachweis läuft bereits eine Nachforderung/);
+  await visit(requestPath, admin, { ...requested, note: "Darf die offene Aufgabe nicht ändern" }, 422);
+  assert.deepEqual((await requestSnapshot()).requests.filter(request => request.person === 2),
+    [{ person: 2, name: "funk", note: requestInput.note, state: "open", revision: 1 }]);
   await visit("/dispo/nachforderung", admin, { ...requested, name: "Einweisung Süd" }, 303);
   await visit("/dispo/nachforderung", admin, { ...requested, person: 3, name: "Funk", note: "Zweites synthetisches Konto" }, 303);
   const taskPage = (await visit("/", mira)).html;
@@ -55,8 +87,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   };
   const requestUrl = applyName("funk");
   const southUrl = applyName("einweisung süd");
-  const snapshot = async () => ({ proofs: (await db.query("SELECT * FROM qualifications ORDER BY id")).rows,
-    requests: (await db.query("SELECT * FROM qualification_requests ORDER BY person,name")).rows });
+  const snapshot = requestSnapshot;
   const before = await snapshot();
   const prepared = (await visit(southUrl, mira)).html;
   assert.match(prepared, /name="name" value="einweisung süd"/);
