@@ -53,7 +53,9 @@ export function Field({ title, hint, error, children }: {
   </div>;
 }
 export function Hidden({ name, value }: { name: string; value: string | number }) { return <input type="hidden" name={name} value={value}/>; }
-export function Submit({ children }: { children: ReactNode }) { return <button type="submit">{children}</button>; }
+export function Submit({ children, label }: { children: ReactNode; label?: string }) {
+  return <button type="submit" aria-label={label}>{children}</button>;
+}
 export function Form({ action, secondary, multipart, id, confirmation, children }: {
   action: string; secondary?: boolean; multipart?: boolean; id?: string; confirmation?: string; children: ReactNode;
 }) {
@@ -67,11 +69,12 @@ export function valueOf(form: FormData | undefined, key: string, fallback = '') 
   return typeof value === 'string' ? value : fallback;
 }
 
-export function Confirmation({ id, title, toggle, action, submit, detail, children, danger = true }: {
+export function Confirmation({ id, title, toggle, toggleLabel, descriptionId, action, submit, detail, children, danger = true }: {
   id: string; title: string; toggle: string; action: string; submit: string; detail: ReactNode; children: ReactNode; danger?: boolean;
+  toggleLabel?: string; descriptionId?: string;
 }) {
-  return <><div className="secondary"><button type="button" data-open-dialog={id}>{toggle}</button></div>
-    <dialog id={id} aria-labelledby={`${id}-title`}><h3 id={`${id}-title`}>{title}</h3>{detail}
+  return <><div className="secondary"><button type="button" data-open-dialog={id} aria-label={toggleLabel}>{toggle}</button></div>
+    <dialog id={id} aria-labelledby={`${id}-title`} aria-describedby={descriptionId}><h3 id={`${id}-title`}>{title}</h3>{detail}
       <Form action={action}>{children}<div className="dialog-actions">
         <button className="quiet" type="submit" formMethod="dialog" autoFocus>Abbrechen</button>
         <button className={danger ? 'danger' : undefined} type="submit">{submit}</button>

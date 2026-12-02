@@ -247,7 +247,7 @@ try {
   await admin.getByLabel("Korrigierter Ort").fill("Andere Musterhalle");
   await admin.getByRole("button", { name: "Angaben aktualisieren" }).click();
   await secondShift.getByText(/Andere Musterhalle/).waitFor();
-  const releaseButton = secondShift.getByRole("button", { name: "Platz freigeben", exact: true });
+  const releaseButton = secondShift.getByRole("button", { name: /^Platz freigeben: / });
   await releaseButton.click();
   const release = admin.getByRole("dialog", { name: "Platz freigeben?" });
   assert.equal(await release.getByRole("button", { name: "Abbrechen" }).evaluate(field => field === document.activeElement), true);
