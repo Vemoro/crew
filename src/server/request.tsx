@@ -52,6 +52,7 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
   if (person && ['/dispo/kontozugang','/dispo/nachforderung','/dispo/nachforderung-zuruecknehmen','/dispo/freigabe'].includes(path)
     && await first(pool, "SELECT 1 FROM people WHERE id=$1 AND role='staff'", [person])) {
     if (path === '/dispo/freigabe') return { type: 'application', person, message };
+    if (path === '/dispo/nachforderung-zuruecknehmen') return { type: 'request-withdrawal', person, message };
     return path === '/dispo/nachforderung' ? { type: 'request', person, message, form } : { person, message };
   }
   const qualification = recordId(form.get('qualification'));
@@ -135,7 +136,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (body) return respond(body, 200);
     }
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
-    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone), 200) : redirect('/dispo');
+    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, undefined, recordId(query.get('profil'))), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
     return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen), 200);
   }

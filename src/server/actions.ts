@@ -125,7 +125,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       const name = form.get('name');
       requireInput(typeof name === 'string' && name.length > 0, 'Nachforderung prüfen.');
       await withdrawQualificationRequest(db, person, name, id(form, 'revision'));
-      return `/dispo#person-${person}`;
+      return `/dispo?profil=${person}#person-${person}`;
     }
     case '/dispo/einsatz': {
       const created = await first<{ id: number }>(db, 'INSERT INTO events (title,location,reference,instructions) VALUES ($1,$2,$3,$4) RETURNING id',
