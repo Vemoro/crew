@@ -16,7 +16,7 @@ test('Personal unterscheidet laufende und zukünftige Einteilungen an beiden Zei
       (4,2,'Nur Leni','2030-01-03T11:00:00.000Z','2030-01-03T12:00:00.000Z',1,6500,'[]','[]','pool');`);
     await pool.query("INSERT INTO responses (shift,person,status,answers) VALUES (1,$1,'assigned','[]'),(2,$1,'assigned','[]'),(3,$1,'assigned','[]'),(4,$2,'assigned','[]')", [mira.id, leni.id]);
     setSystemTime(new Date('2030-01-03T11:00:00.000Z'));
-    const html = await staffHome(pool, { ...mira, status: 'active' }, 'Europe/Berlin');
+    const html = await staffHome(pool, { ...mira, status: 'active' }, 'Europe/Berlin', { formContext: 'synthetic-mira-session' });
     const next = html.match(/<h2>Als Nächstes<\/h2>(.*?)<\/section>/s)?.[1];
     expect(html).toMatch(/Bevorstehende Schichten<\/span><strong>1<\/strong>/);
     expect(html).toMatch(/Erwartete Vergütung<\/span><strong>100,00\s€/);
@@ -27,7 +27,7 @@ test('Personal unterscheidet laufende und zukünftige Einteilungen an beiden Zei
     expect(html).toMatch(/Meine Rückmeldungen.*Gerade beendet/s);
     expect(html).not.toContain('Nur Leni');
     expect(html).not.toContain('Interner Treffpunkt Süd');
-    const other = await staffHome(pool, { ...leni, status: 'active' }, 'Europe/Berlin');
+    const other = await staffHome(pool, { ...leni, status: 'active' }, 'Europe/Berlin', { formContext: 'synthetic-leni-session' });
     expect(other).toMatch(/Bevorstehende Schichten<\/span><strong>0<\/strong>/);
     expect(other).toMatch(/Als Nächstes.*Nur Leni.*Läuft.*Interner Treffpunkt Süd/s);
     expect(other).not.toContain('Treffpunkt Tor 4');
