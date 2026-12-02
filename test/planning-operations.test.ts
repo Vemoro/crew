@@ -134,7 +134,7 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
     const stale = await visit("/dispo/einteilen", { cookie, data, expected: 422 });
     assert.match(stale.body, /href="#shift-1">Zur Schicht mit der Fehlermeldung/);
     assert.match(stale.body, /id="shift-1" tabindex="-1"><h3>Aufbau<\/h3><p[^>]+role="alert">[^<]+früheren Sitzung/);
-    assert.match(stale.body, /action="\/dispo\/einteilen"[^>]*>(?:<input[^>]*\/>)+<button type="submit">Besetzung bestätigen/);
+    assert.match(stale.body, /action="\/dispo\/einteilen"[^>]*>(?:<input[^>]*\/>)+<button type="submit" aria-label="Besetzung bestätigen: [^"]+">Besetzung bestätigen/);
   }
   await visit("/dispo/einteilen", { cookie: leni, data: boundPlacement, expected: 404 });
   await visit("/dispo/einteilen", { data: boundPlacement, expected: 422 });
@@ -227,4 +227,15 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.doesNotMatch(assignedAgain, /Durch die Dispo freigegeben/);
   await db.query("UPDATE events SET instructions='' WHERE id=1");
   assert.doesNotMatch((await visit("/schichten/5", { cookie: mira })).body, /Treffpunkt und Hinweise/);
+
+  await db.query(`UPDATE people SET name=CASE id WHEN 2 THEN 'Alex Test' ELSE 'Alex  Test' END WHERE id IN (2,3);
+    INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
+    (101,1,'Nachtdienst','2099-08-05T08:30:01.000Z','2099-08-05T11:00:00.000Z',2,4000,'[]','[]','pool'),
+    (102,1,'Nachtdienst','2099-08-05T08:30:55.000Z','2099-08-05T11:00:00.000Z',2,4000,'[]','[]','pool');
+    INSERT INTO responses (shift,person,status,answers) VALUES
+    (101,2,'interested','[]'),(101,3,'interested','[]'),(102,2,'assigned','[]');`);
+  const similar = (await visit("/dispo", { cookie: admin })).body;
+  assert.match(similar, /aria-label="Besetzung bestätigen: Alex Test \(mira@example\.test\) · [^"]+Schicht #101/);
+  assert.match(similar, /aria-label="Besetzung bestätigen: Alex  Test \(leni@example\.test\) · [^"]+Schicht #101/);
+  assert.match(similar, /aria-label="Platz freigeben: Alex Test · [^"]+Schicht #102/);
 });

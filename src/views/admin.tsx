@@ -15,7 +15,7 @@ export interface Failure {
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number };
-type NamedReply = Reply & { name: string; access_suspended: number };
+type NamedReply = Reply & { name: string; email: string; access_suspended: number };
 
 async function staffReview(db: Query, person: Staff, formContext: string, failure?: Failure, selected = false, reviewTarget?: string) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
@@ -127,12 +127,15 @@ function Invitation({ shift, staff, formContext }: { shift: Shift; staff: Staff[
       </Form></dialog></>;
 }
 
-function ShiftReply({ shift, response, upcoming, needsQualification, missing, formContext }: {
-  shift: Shift; response: NamedReply; upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string;
+function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQualification, missing, formContext }: {
+  shift: Shift; response: NamedReply; personLabel: string; shiftLabel: string;
+  upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string;
 }) {
   const answers = JSON.parse(response.answers) as string[];
   const questions = JSON.parse(shift.questions) as string[];
-  return <li><strong>{response.name}</strong>{' '}<Status state={response.released_by_dispo ? 'released' : response.status}/>
+  const releaseId = `release-${shift.id}-${response.person}`;
+  const target = `${personLabel} · ${shiftLabel}`;
+  return <li><strong>{personLabel}</strong>{' '}<Status state={response.released_by_dispo ? 'released' : response.status}/>
     {response.status === 'assigned' && upcoming && Boolean(response.access_suspended) && <p>Zugang gesperrt. Besetzung prüfen.</p>}
     {response.status === 'interested' && upcoming && Boolean(response.access_suspended) &&
       <p>Zugang gesperrt. Eine Einteilung ist derzeit nicht möglich.{' '}
@@ -141,10 +144,13 @@ function ShiftReply({ shift, response, upcoming, needsQualification, missing, fo
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
     {response.status === 'interested' && upcoming && !response.access_suspended && !missing.length && shift.filled < shift.slots &&
-      <Form action="/dispo/einteilen"><ReplyFields shift={shift} response={response} formContext={formContext}/><Submit>Besetzung bestätigen</Submit></Form>}
-    {upcoming && response.status === 'assigned' && <Confirmation id={`release-${shift.id}-${response.person}`} toggle="Platz freigeben" title="Platz freigeben?"
+      <Form action="/dispo/einteilen"><ReplyFields shift={shift} response={response} formContext={formContext}/>
+        <Submit label={`Besetzung bestätigen: ${target}`}>Besetzung bestätigen</Submit></Form>}
+    {upcoming && response.status === 'assigned' && <Confirmation id={releaseId} toggle="Platz freigeben" title="Platz freigeben?"
+      toggleLabel={`Platz freigeben: ${target}`} descriptionId={`${releaseId}-ziel`}
       action="/dispo/platz-freigeben" submit="Platzfreigabe bestätigen"
-      detail={<p>Der Platz von {response.name} in „{shift.title}“ wird wieder frei. Für diese Person entfällt die erwartete Vergütung für die Schicht.</p>}>
+      detail={<div id={`${releaseId}-ziel`}><p><strong>{personLabel}</strong><br/>{shiftLabel}</p>
+        <p>Dieser Platz wird wieder frei. Für die eingeteilte Person entfällt die erwartete Vergütung für die Schicht.</p></div>}>
       <ReplyFields shift={shift} response={response} formContext={formContext}/></Confirmation>}
   </li>;
 }
@@ -155,9 +161,28 @@ function ReplyFields({ shift, response, formContext }: {shift: Shift; response: 
     <Hidden name="revision" value={response.revision}/><Hidden name="formContext" value={formContext}/></>;
 }
 
-async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, failure?: Failure) {
+function shiftLabel(shift: Shift, timezone: string, title = shift.title) {
+  return `${shift.event_title} · ${title} · ${date(shift.starts, timezone)}`;
+}
+
+function visibleText(value: string) {
+  return value.normalize().replace(/\s+/g, ' ').trim();
+}
+
+function ambiguousShifts(shifts: Shift[], timezone: string) {
+  const idsByLabel = new Map<string, number[]>();
+  for (const shift of shifts) {
+    const label = visibleText(shiftLabel(shift, timezone));
+    const ids = idsByLabel.get(label);
+    if (ids) ids.push(shift.id);
+    else idsByLabel.set(label, [shift.id]);
+  }
+  return new Set([...idsByLabel.values()].filter(ids => ids.length > 1).flat());
+}
+
+async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
   const [responses, invited] = await Promise.all([
-    rows<NamedReply>(db, `SELECT r.*,p.name,p.access_suspended FROM responses r JOIN people p ON p.id=r.person
+    rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended FROM responses r JOIN people p ON p.id=r.person
       WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`, [shift.id]),
     rows<{name:string}>(db, 'SELECT p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name', [shift.id]),
   ]);
@@ -166,11 +191,16 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const needsQualification = shift.ends > now && !shift.cancelled_at;
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const requirements = JSON.parse(shift.requirements) as Requirement[];
+  const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
+  const label = shiftLabel(shift, timezone, title);
+  const replyName = (response: NamedReply) => responses.some(other =>
+    other.person !== response.person && visibleText(other.name) === visibleText(response.name))
+    ? `${response.name} (${response.email})` : response.name;
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
-    upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
+    personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
-  return <div className="shift" id={`shift-${shift.id}`} tabIndex={failure ? -1 : undefined} key={shift.id}><h3>{shift.title}</h3>
+  return <div className="shift" id={`shift-${shift.id}`} tabIndex={failure ? -1 : undefined} key={shift.id}><h3>{title}</h3>
     <Alert message={audienceError ? undefined : failure?.message}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
@@ -241,9 +271,12 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     person.id === openPerson ? reviewTarget : undefined)));
   const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
   const now = new Date().toISOString();
+  const ambiguous = ambiguousShifts(shifts, timezone);
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
-    const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,formContext,failure?.shift === shift.id ? failure : undefined)));
+    const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,formContext,
+      ambiguous.has(shift.id),
+      failure?.shift === shift.id ? failure : undefined)));
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
