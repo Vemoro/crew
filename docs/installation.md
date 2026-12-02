@@ -34,13 +34,11 @@ Die Beispiele verwenden eine POSIX-Shell. In PowerShell entfernst du das Initial
 
 ## Bestehende PostgreSQL-Installation aktualisieren
 
-Halte den bisherigen Webdienst an und erstelle dann die letzte [Sicherung](sicherung.md). Führe die Migration mit dem neuen Crew-Stand aus, bevor du den neuen Webdienst startest. Der Migrationsbefehl kann nach einem Fehler erneut ausgeführt werden. Im nativen Betrieb verwendest du dafür `bun run migrate` mit der vorgesehenen PostgreSQL-Verbindung.
+Halte den bisherigen Webdienst an und erstelle dann die letzte [Sicherung](sicherung.md). Unter Compose hält `docker compose stop crew` den Webdienst an. Führe nach erfolgreicher Sicherung die Migration mit dem neuen Crew-Stand aus. Der Migrationsbefehl kann nach einem Fehler erneut ausgeführt werden. Im nativen Betrieb verwendest du dafür `bun run migrate` mit der vorgesehenen PostgreSQL-Verbindung. Starte den neuen Webdienst nach erfolgreicher Migration.
 
 ```sh
-docker compose stop crew
-# Erstelle und prüfe jetzt die letzte Sicherung.
-docker compose build crew
-docker compose run --rm crew bun run migrate
+docker compose build crew &&
+docker compose run --rm crew bun run migrate &&
 docker compose up -d crew
 ```
 
