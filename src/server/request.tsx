@@ -23,6 +23,14 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Rückfrage erneut an der aktuellen Schicht.');
   }
+  if (user.role === 'admin' && path === '/dispo/platz-freigeben') {
+    requireFormSession(form, formSessionContext(session),
+      'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Platzfreigabe erneut an der aktuellen Schicht.');
+  }
+  if (user.role === 'admin' && path === '/dispo/kontozugang') {
+    requireFormSession(form, formSessionContext(session),
+      'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Rückfrage zum Kontozugang erneut im Personalprofil.');
+  }
 }
 
 function recordId(value: unknown) {
@@ -64,6 +72,7 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
   if (person && ['/dispo/kontozugang','/dispo/nachforderung','/dispo/nachforderung-zuruecknehmen','/dispo/freigabe'].includes(path)
     && await first(pool, "SELECT 1 FROM people WHERE id=$1 AND role='staff'", [person])) {
     if (path === '/dispo/freigabe') return { type: 'application', person, message };
+    if (path === '/dispo/kontozugang') return { type: 'account-access', person, message };
     if (path === '/dispo/nachforderung-zuruecknehmen') return { type: 'request-withdrawal', person, message };
     return path === '/dispo/nachforderung' ? { type: 'request', person, message, form } : { person, message };
   }

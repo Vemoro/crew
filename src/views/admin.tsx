@@ -6,19 +6,19 @@ import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, R
   Submit, date, page, valueOf } from './ui';
 
 export interface Failure {
-  message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request' | 'application' | 'request-withdrawal';
+  message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
   event?: number; shift?: number; person?: number; audienceError?: boolean;
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number };
 type NamedReply = Reply & { name: string; access_suspended: number };
 
-async function staffReview(db: Query, person: Staff, failure?: Failure, selected = false) {
+async function staffReview(db: Query, person: Staff, formContext: string, failure?: Failure, selected = false) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const suspended = Boolean(person.access_suspended);
   const accessTitle = suspended ? 'Zugang wieder freigeben?' : 'Zugang sperren?';
-  const focusable = selected || failure?.type === 'application' || failure?.type === 'request-withdrawal';
+  const focusable = selected || failure?.type === 'application' || failure?.type === 'request-withdrawal' || failure?.type === 'account-access';
   return <li id={`person-${person.id}`} tabIndex={focusable ? -1 : undefined} key={person.id}><details open={selected || Boolean(failure)}><summary>{person.name}{' '}
     {suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}</summary>
     <Alert message={failure?.message}/><p>{person.email}</p><p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
@@ -45,7 +45,8 @@ async function staffReview(db: Query, person: Staff, failure?: Failure, selected
         submit={suspended ? 'Zugang freigeben' : 'Sperre bestätigen'} danger={!suspended}
         detail={<><p><strong>{person.name}</strong></p><p>{suspended ? 'Die Person kann sich wieder anmelden. Frühere Sitzungen bleiben ungültig.'
           : 'Die Person wird abgemeldet. Bestätigte Schichten bleiben reserviert, bis die Dispo sie prüft.'}</p></>}>
-        <Hidden name="person" value={person.id}/><Hidden name="revision" value={person.access_revision}/><Hidden name="action" value={suspended ? 'resume' : 'suspend'}/>
+        <Hidden name="person" value={person.id}/><Hidden name="revision" value={person.access_revision}/>
+        <Hidden name="action" value={suspended ? 'resume' : 'suspend'}/><Hidden name="formContext" value={formContext}/>
       </Confirmation>}
   </details></li>;
 }
@@ -88,8 +89,8 @@ function Invitation({ shift, staff }: { shift: Shift; staff: Staff[] }) {
       </Form></dialog></>;
 }
 
-function ShiftReply({ shift, response, upcoming, needsQualification, missing }: {
-  shift: Shift; response: NamedReply; upcoming: boolean; needsQualification: boolean; missing: string[];
+function ShiftReply({ shift, response, upcoming, needsQualification, missing, formContext }: {
+  shift: Shift; response: NamedReply; upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string;
 }) {
   const answers = JSON.parse(response.answers) as string[];
   const questions = JSON.parse(shift.questions) as string[];
@@ -103,7 +104,7 @@ function ShiftReply({ shift, response, upcoming, needsQualification, missing }: 
     {upcoming && response.status === 'assigned' && <Confirmation id={`release-${shift.id}-${response.person}`} toggle="Platz freigeben" title="Platz freigeben?"
       action="/dispo/platz-freigeben" submit="Platzfreigabe bestätigen"
       detail={<p>Der Platz von {response.name} in „{shift.title}“ wird wieder frei. Für diese Person entfällt die erwartete Vergütung für die Schicht.</p>}>
-      <ReplyFields shift={shift} response={response}/></Confirmation>}
+      <ReplyFields shift={shift} response={response}/><Hidden name="formContext" value={formContext}/></Confirmation>}
   </li>;
 }
 
@@ -124,7 +125,8 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
-    upcoming={upcoming} needsQualification={needsQualification} missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
+    upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
+    missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={failure ? -1 : undefined} key={shift.id}><h3>{shift.title}</h3>
     <Alert message={audienceError ? undefined : failure?.message}/>
@@ -164,7 +166,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
     rows<CrewEvent>(db,'SELECT * FROM events ORDER BY id DESC'), rows<Shift>(db,shiftQuery+' ORDER BY s.starts'),
   ]);
-  const people = await Promise.all(staff.map(person => staffReview(db,person,failure?.person === person.id ? failure : undefined,person.id === openPerson)));
+  const people = await Promise.all(staff.map(person => staffReview(db,person,formContext,failure?.person === person.id ? failure : undefined,person.id === openPerson)));
   const now = new Date().toISOString();
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);

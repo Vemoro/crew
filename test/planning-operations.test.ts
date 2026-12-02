@@ -56,10 +56,27 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.doesNotMatch(invitation.body, /Tor 4/);
   await visit("/schichten/1", { cookie: andi, expected: 404 });
 
-  const release = { shift: 1, person: 2, revision: 1 };
+  const formContext = profileFormContext((await visit("/dispo", { cookie: admin })).body);
+  const secondDispo = await login("dispo-sued@example.test");
+  const newSession = await login("dispo@example.test");
+  const release = { shift: 1, person: 2, revision: 1, formContext };
+  const beforeRelease = await byId(1);
+  const responseBefore = (await db.query("SELECT * FROM responses WHERE shift=1 AND person=2")).rows;
+  for (const cookie of [secondDispo, newSession]) {
+    const stale = await visit("/dispo/platz-freigeben", { cookie, data: release, expected: 422 });
+    assert.match(stale.body, /href="#shift-1">Zur Schicht mit der Fehlermeldung/);
+    assert.match(stale.body, /id="shift-1" tabindex="-1"[\s\S]+früheren Sitzung/);
+  }
+  await visit("/dispo/platz-freigeben", { cookie: admin, data: { shift: 1, person: 2, revision: 1 }, expected: 422 });
+  await visit("/dispo/platz-freigeben", { cookie: mira, data: release, expected: 404 });
   await visit("/dispo/platz-freigeben", { cookie: admin, data: { ...release, shift: 3 }, expected: 422 });
+  await visit("/dispo/platz-freigeben", { cookie: admin, data: { ...release, revision: 2 }, expected: 422 });
+  assert.deepEqual(await byId(1), beforeRelease);
+  assert.deepEqual((await db.query("SELECT * FROM responses WHERE shift=1 AND person=2")).rows, responseBefore);
+  assert.match((await visit("/", { cookie: mira })).body, /Erwartete Vergütung<\/span><strong>125,00\s€/);
+  await Promise.all([0, 1].map(() => visit("/dispo/platz-freigeben", { cookie: admin, data: release, expected: 303 })));
   await visit("/dispo/platz-freigeben", { cookie: admin, data: release, expected: 303 });
-  await visit("/dispo/platz-freigeben", { cookie: admin, data: release, expected: 303 });
+  assert.equal((await byId(1)).placement_revision, beforeRelease.placement_revision + 1);
   const after = (await visit("/", { cookie: mira })).body;
   assert.match(after, /Durch die Dispo freigegeben/);
   assert.match(after, /Erwartete Vergütung<\/span><strong>45,00\s€/);
@@ -69,11 +86,8 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.doesNotMatch((await visit("/schichten/1", { cookie: leni })).body, /Durch die Dispo freigegeben/);
   await visit("/interesse", { cookie: leni, data: { shift: 1 }, expected: 303 });
   await visit("/dispo/einteilen", { cookie: admin, data: { shift: 1, person: 3, revision: 1 }, expected: 303 });
-  const formContext = profileFormContext((await visit("/dispo", { cookie: admin })).body);
   const cancel = { shift: 1, revision: 3, formContext };
   const beforeCancel = await byId(1);
-  const secondDispo = await login("dispo-sued@example.test");
-  const newSession = await login("dispo@example.test");
   for (const cookie of [secondDispo, newSession]) {
     const stale = await visit("/dispo/schicht-zuruecknehmen", { cookie, data: cancel, expected: 422 });
     assert.match(stale.body, /href="#shift-1">Zur Schicht mit der Fehlermeldung/);
@@ -105,7 +119,7 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.doesNotMatch((await visit("/schichten/5", { cookie: mira })).body, /Durch die Dispo freigegeben/);
   await visit("/interesse", { cookie: mira, data: { shift: 5 }, expected: 303 });
   await visit("/dispo/einteilen", { cookie: admin, data: { shift: 5, person: 2, revision: 2 }, expected: 303 });
-  await visit("/dispo/platz-freigeben", { cookie: admin, data: { shift: 5, person: 2, revision: 2 }, expected: 303 });
+  await visit("/dispo/platz-freigeben", { cookie: admin, data: { shift: 5, person: 2, revision: 2, formContext }, expected: 303 });
   await visit("/interesse", { cookie: mira, data: { shift: 5 }, expected: 303 });
   await visit("/dispo/einteilen", { cookie: admin, data: { shift: 5, person: 2, revision: 4 }, expected: 303 });
   const assignedAgain = (await visit("/schichten/5", { cookie: mira })).body;
