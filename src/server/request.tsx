@@ -14,11 +14,20 @@ import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
+const responseReturn = { href: '/#bewerbungen', label: 'Zu meinen Rückmeldungen' };
+const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
+
+function staffFormReturn(path: string) {
+  if (path === '/absagen') return responseReturn;
+  if (profileFormPath(path)) return profileReturn;
+}
 
 function requireCurrentFormSession(user: Person, path: string, form: FormData, session?: string) {
   if (user.role === 'staff' && profileFormPath(path)) requireFormSession(form, formSessionContext(session));
   if (user.role === 'staff' && path === '/interesse') requireFormSession(form, formSessionContext(session),
     'Das Formular gehört zu einer früheren Sitzung. Bitte öffne die Schichtdetails erneut.');
+  if (user.role === 'staff' && path === '/absagen') requireFormSession(form, formSessionContext(session),
+    'Das Formular gehört zu einer früheren Sitzung. Bitte öffne deine aktuellen Rückmeldungen.');
   if (user.role === 'admin' && path === '/dispo/sichtbarkeit') {
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Prüfe den Empfängerkreis erneut an der aktuellen Schicht.');
@@ -156,9 +165,10 @@ function createResponder(origin: string) {
   };
 }
 
-function noticePage(message: string, registrationOpen: boolean, user?: Person, toProfile = false) {
+function noticePage(message: string, registrationOpen: boolean, user?: Person,
+  link = { href: user?.role === 'admin' ? '/dispo' : '/', label: 'Zur Übersicht' }) {
   return page({ user, registrationOpen, title: 'Hinweis', children:
-    <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={toProfile ? '/#profil' : user?.role === 'admin' ? '/dispo' : '/'}>{toProfile ? 'Zum aktuellen Profil' : 'Zur Übersicht'}</a></div> });
+    <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={link.href}>{link.label}</a></div> });
 }
 
 function interestFailure(error: InputError, form: FormData) {
@@ -172,7 +182,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   const accounts = createAccountActions(pool, createAuth(authPool, origin, secret), trustedProxy);
   const respond = createResponder(origin);
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
-  const notice = (message: string, user?: Person, toProfile = false) => noticePage(message, registrationOpen, user, toProfile);
+  const notice = (message: string, user?: Person, link?: { href: string; label: string }) => noticePage(message, registrationOpen, user, link);
 
   async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '') {
     const { message } = error;
@@ -190,7 +200,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
       return await shiftView(pool, user, shift, timezone, context, interestFailure(error, form)) ?? notice(message, user);
     }
-    return notice(message, user, user?.role === 'staff' && profileFormPath(path));
+    return notice(message, user, user?.role === 'staff' ? staffFormReturn(path) : undefined);
   }
 
   async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams) {
