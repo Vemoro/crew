@@ -88,8 +88,8 @@ function Invitation({ shift, staff }: { shift: Shift; staff: Staff[] }) {
       </Form></dialog></>;
 }
 
-function ShiftReply({ shift, response, upcoming, needsQualification, missing }: {
-  shift: Shift; response: NamedReply; upcoming: boolean; needsQualification: boolean; missing: string[];
+function ShiftReply({ shift, response, upcoming, needsQualification, missing, formContext }: {
+  shift: Shift; response: NamedReply; upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string;
 }) {
   const answers = JSON.parse(response.answers) as string[];
   const questions = JSON.parse(shift.questions) as string[];
@@ -103,7 +103,7 @@ function ShiftReply({ shift, response, upcoming, needsQualification, missing }: 
     {upcoming && response.status === 'assigned' && <Confirmation id={`release-${shift.id}-${response.person}`} toggle="Platz freigeben" title="Platz freigeben?"
       action="/dispo/platz-freigeben" submit="Platzfreigabe bestätigen"
       detail={<p>Der Platz von {response.name} in „{shift.title}“ wird wieder frei. Für diese Person entfällt die erwartete Vergütung für die Schicht.</p>}>
-      <ReplyFields shift={shift} response={response}/></Confirmation>}
+      <ReplyFields shift={shift} response={response}/><Hidden name="formContext" value={formContext}/></Confirmation>}
   </li>;
 }
 
@@ -124,7 +124,8 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
-    upcoming={upcoming} needsQualification={needsQualification} missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
+    upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
+    missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={failure ? -1 : undefined} key={shift.id}><h3>{shift.title}</h3>
     <Alert message={audienceError ? undefined : failure?.message}/>
