@@ -36,7 +36,7 @@ async function staffReview(db: Query, person: Staff, formContext: string, failur
         <Field title="Anforderung für das Personalportal">{control => <textarea {...control} name="note" maxLength={1000} required defaultValue={valueOf(values,'note')}/>}</Field>
         <Submit>Nachweis anfordern</Submit></Form></details>}
     {person.status !== 'active' ? <Form action="/dispo/freigabe"><Hidden name="person" value={person.id}/>
-      <Hidden name="revision" value={person.application_revision}/>
+      <Hidden name="revision" value={person.application_revision}/><Hidden name="formContext" value={formContext}/>
       <Field title="Rückmeldung an die Person (optional)">{control => <textarea {...control} name="note" maxLength={1000} defaultValue={person.review_note}/>}</Field>
       <Field title="Entscheidung">{control => <select {...control} name="status" defaultValue={person.status}><option value="pending">In Prüfung belassen</option>
         <option value="active">In den Pool aufnehmen</option><option value="rejected">Ablehnen</option></select>}</Field>
