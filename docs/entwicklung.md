@@ -8,7 +8,7 @@ Fehlt für einen neuen Bereich eine passende Crew-Vorgabe zu Gestaltung oder Cod
 
 Arbeite pro Thema auf einem eigenen Branch gegen die passende Git-Basis. Änderungen an `main` kommen über freigegebene Pull Requests. Wenn eine Vorarbeit in einem offenen PR steckt, nenne dessen Nummer, Basis und Head. Fremde Änderungen bleiben geschützt. Bestehende Routen, Daten und Exportformate sind Bestandteil der Abnahme, wenn die Änderung sie berührt.
 
-Crew ist bis zur Freigabe von 0.1.0.0 privat. Behandle Repository, Git-Historie, Issues, PRs, Screenshots und Logs ab dem ersten Commit als zur Veröffentlichung vorgesehen. Verwende für Tests und Beispiele ausschließlich synthetische Daten. Zugangsdaten, personenbezogene Angaben und interne Infrastrukturdetails bleiben außerhalb dieser Flächen. Die Veröffentlichung folgt der [Release-Abnahme](release-abnahme.md).
+Das Crew-Repository ist öffentlich. Behandle Commits, Issues, PRs, Screenshots und Prüfprotokolle entsprechend. Verwende für Tests und Beispiele ausschließlich synthetische Daten. Zugangsdaten, personenbezogene Angaben und interne Infrastrukturdetails bleiben außerhalb dieser Flächen. Ein neuer Release einschließlich Tag und Auslieferungsdateien folgt der [Release-Abnahme](release-abnahme.md) und braucht die ausdrückliche Freigabe der Maintainer.
 
 ## Umsetzung
 
