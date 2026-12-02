@@ -110,4 +110,6 @@ test('Migration 4 erhält bestehende Einsatz- und Schichtdaten und ist wiederhol
   const migrated = (await pool.query('SELECT * FROM events JOIN shifts ON shifts.event=events.id')).rows;
   assert.deepEqual(migrated, before.map(event => ({ ...event, creation_request: null, creator_auth_id: null, draft_request: null })));
   assert.deepEqual((await pool.query('SELECT version FROM crew_schema ORDER BY version')).rows.map(row => row.version), [1, 2, 3, 4, 5]);
+  await pool.query('ALTER TABLE events DROP COLUMN creator_auth_id');
+  assert.equal((await ready('GET')).status, 500);
 });
