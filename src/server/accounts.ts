@@ -150,34 +150,34 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
 async function changePassword(pool: Pool, session: string, form: FormData, ip: string,
   passwordLimit: ReturnType<typeof createLimit>, loginLimit: ReturnType<typeof createLimit>) {
   const clear = await writeTransaction(pool, async db => {
-  const current = await sessionOwner(db, session);
-  requireInput(current, 'Bitte melde dich an.');
-  requireFormSession(form, formSessionContext(session), 'Das Formular gehört zu einer früheren Sitzung. Gib das Passwort im aktuellen Formular ein.');
-  const previous = form.get('current');
-  const next = form.get('next');
-  if (typeof previous !== 'string' || !previous || previous.length > 128) {
-    throw new PasswordChangeInputError('current', 'Gib das bisherige Passwort ein.');
-  }
-  if (typeof next !== 'string') throw new PasswordChangeInputError('next', 'Gib ein neues Passwort ein.');
-  try {
-    verifyPasswordLength(next);
-  } catch (error) {
-    if (error instanceof InputError) throw new PasswordChangeInputError('next', error.message);
-    throw error;
-  }
-  if (next !== form.get('confirmation')) throw new PasswordChangeInputError('confirmation', 'Die neuen Passwörter stimmen nicht überein.');
-  const resetLimit = passwordLimit.record(ip, current.auth_id);
-  const credential = await first<{ password: string }>(db, `SELECT password FROM auth_accounts
-    WHERE "userId"=$1 AND "providerId"='credential'`, [current.auth_id]);
-  if (!credential?.password || !await verifyCredential(previous, credential.password)) {
-    throw new PasswordChangeInputError('current', 'Das bisherige Passwort stimmt nicht.');
-  }
-  if (next === previous) throw new PasswordChangeInputError('next', 'Das neue Passwort muss sich vom bisherigen unterscheiden.');
-  loginLimit.check(ip, current.email);
-  await replacePassword(db, current.auth_id, next);
-  // Recheck before commit in case a sign-in used the remaining capacity while the password was being written.
-  loginLimit.check(ip, current.email);
-  return resetLimit;
+    const current = await sessionOwner(db, session);
+    requireInput(current, 'Bitte melde dich an.');
+    requireFormSession(form, formSessionContext(session), 'Das Formular gehört zu einer früheren Sitzung. Gib das Passwort im aktuellen Formular ein.');
+    const previous = form.get('current');
+    const next = form.get('next');
+    if (typeof previous !== 'string' || !previous || previous.length > 128) {
+      throw new PasswordChangeInputError('current', 'Gib das bisherige Passwort ein.');
+    }
+    if (typeof next !== 'string') throw new PasswordChangeInputError('next', 'Gib ein neues Passwort ein.');
+    try {
+      verifyPasswordLength(next);
+    } catch (error) {
+      if (error instanceof InputError) throw new PasswordChangeInputError('next', error.message);
+      throw error;
+    }
+    if (next !== form.get('confirmation')) throw new PasswordChangeInputError('confirmation', 'Die neuen Passwörter stimmen nicht überein.');
+    const resetLimit = passwordLimit.record(ip, current.auth_id);
+    const credential = await first<{ password: string }>(db, `SELECT password FROM auth_accounts
+      WHERE "userId"=$1 AND "providerId"='credential'`, [current.auth_id]);
+    if (!credential?.password || !await verifyCredential(previous, credential.password)) {
+      throw new PasswordChangeInputError('current', 'Das bisherige Passwort stimmt nicht.');
+    }
+    if (next === previous) throw new PasswordChangeInputError('next', 'Das neue Passwort muss sich vom bisherigen unterscheiden.');
+    loginLimit.check(ip, current.email);
+    await replacePassword(db, current.auth_id, next);
+    // Recheck before commit in case a sign-in used the remaining capacity while the password was being written.
+    loginLimit.check(ip, current.email);
+    return resetLimit;
   });
   clear();
 }
