@@ -48,12 +48,12 @@ jobs:
           CREW_BROWSER_ENGINE: webkit
         run: bun run test:browser
       - name: Ansichten bereitstellen
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: crew-ansichten
           path: build/screenshots/*.png
       - name: WebKit-Ansichten bereitstellen
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: crew-ansichten-webkit
           path: build/webkit/*.png
