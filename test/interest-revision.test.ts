@@ -25,10 +25,12 @@ test("Schichtinteresse ist an die geladene Rückmeldung und die Anmeldesitzung g
   await db.query(`INSERT INTO events VALUES (1,'Stadtfest','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
       (1,1,'Abbau','2099-01-01T10:00:00.000Z','2099-01-01T12:00:00.000Z',2,8000,'[]','["Wo treffen wir uns?"]','pool'),
-      (2,1,'Aufbau','2099-01-02T10:00:00.000Z','2099-01-02T12:00:00.000Z',2,4000,'[]','[]','pool');`);
+      (2,1,'Aufbau','2099-01-02T10:00:00.000Z','2099-01-02T12:00:00.000Z',2,4000,'[]','[]','pool'),
+      (3,1,'Kontrolle','2099-01-03T10:00:00.000Z','2099-01-03T12:00:00.000Z',2,4000,'[]',
+        '["Erste Frage?","Zweite Frage?","Dritte Frage?"]','pool');`);
 
-  async function visit(path: string, cookie = "", values?: FormFields) {
-    const body = values && encodeForm(values);
+  async function visit(path: string, cookie = "", values?: FormFields | URLSearchParams) {
+    const body = values instanceof URLSearchParams ? values : values && encodeForm(values);
     const response = await handler(new Request(origin + path, { method: body ? "POST" : "GET", body,
       headers: { origin, ...(cookie ? { Cookie: cookie } : {}) } }));
     return { status: response.status, text: await response.text(), cookie: response.headers.getSetCookie()[0]?.split(";")[0] };
@@ -48,6 +50,16 @@ test("Schichtinteresse ist an die geladene Rückmeldung und die Anmeldesitzung g
   }
   const state = async (person: number, shift = 1) => (await db.query("SELECT status,answers,revision FROM responses WHERE person=$1 AND shift=$2", [person, shift])).rows[0];
   const cookie = await login("mira@example.test");
+  const threeQuestions = await load(cookie, 3);
+  for (const answers of [["Antwort A", "Antwort C"], ["Antwort A", "Antwort B", "Antwort C", "Antwort D"]]) {
+    const attempt = encodeForm(threeQuestions);
+    for (const answer of answers) attempt.append("answer", answer);
+    const response = await visit("/interesse", cookie, attempt);
+    assert.equal(response.status, 422);
+    assert.match(response.text, /role="alert"[^>]*data-error-focus="true"/);
+    assert.doesNotMatch(response.text, /Antwort [ABCD]|aria-invalid="true"/);
+    assert.equal(await state(mira.id, 3), undefined);
+  }
   const original = await load(cookie, 1);
   const second = await load(cookie, 1);
   const bad = await visit("/interesse", cookie, { ...original, answer: " " });

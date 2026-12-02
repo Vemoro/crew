@@ -185,7 +185,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     <Profile user={user} qualifications={qualifications} {...profileOptions} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
 }
 
-type InterestFailure = { message: string; form: FormData; answerIndex?: number };
+type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };
 
 export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, failure?: InterestFailure) {
   const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts>$2', [id,new Date().toISOString()]);
@@ -200,14 +200,15 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const hasActiveReply = response?.status === 'interested' || response?.status === 'assigned';
   const revision = response?.revision ?? 0;
   const reopen = failure && (hasActiveReply || replyFormRevision(failure.form) !== revision || failure.form.get('formContext') !== formContext);
-  const answers = reopen ? [] : failure?.form.getAll('answer') ?? [];
+  const answers = reopen || failure?.invalidCount ? [] : failure?.form.getAll('answer') ?? [];
   const answerIndex = !reopen && !beforeApplication.size ? failure?.answerIndex : undefined;
   const alert = reopen && failure.answerIndex !== undefined ? changedInterest : failure?.message;
   const savedAnswers = hasActiveReply ? JSON.parse(response.answers) as string[] : [];
   const answeredQuestions = questions.slice(0, savedAnswers.length);
   const released = response?.status === 'withdrawn' && Boolean(response.released_by_dispo);
   return page({ user, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
-    <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/><Alert focus={Boolean(reopen)} message={answerIndex === undefined ? alert : undefined}/>
+    <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/>
+    <Alert focus={Boolean(reopen || failure?.invalidCount)} message={answerIndex === undefined ? alert : undefined}/>
     {released && <p><Status state="released"/></p>}
     {response?.status === 'assigned' && shift.instructions.trim() && <Box title="Treffpunkt und Hinweise">
       <p className="preserve">{shift.instructions}</p></Box>}

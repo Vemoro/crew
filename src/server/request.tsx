@@ -8,7 +8,7 @@ import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, id, readForm, requireFormSession } from './forms';
-import { EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
+import { EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
 import { schemaReady } from './schema';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
@@ -162,7 +162,8 @@ function noticePage(message: string, registrationOpen: boolean, user?: Person, t
 }
 
 function interestFailure(error: InputError, form: FormData) {
-  return { message: error.message, form, answerIndex: error instanceof InterestAnswerError ? error.index : undefined };
+  return { message: error.message, form, answerIndex: error instanceof InterestAnswerError ? error.index : undefined,
+    invalidCount: error instanceof InterestAnswerCountError };
 }
 
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {

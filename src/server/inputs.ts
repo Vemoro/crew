@@ -20,6 +20,7 @@ export function publishAudience(value: FormDataEntryValue | null) {
 export class InterestAnswerError extends InputError {
   constructor(message: string, readonly index: number) { super(message); }
 }
+export class InterestAnswerCountError extends InputError {}
 
 export function requireInput(condition: unknown, message: string): asserts condition {
   if (!condition) throw new InputError(message);

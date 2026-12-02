@@ -1,5 +1,5 @@
 import { first, rows, type Query } from './db';
-import { InterestAnswerError, requireInput } from './inputs';
+import { InterestAnswerCountError, InterestAnswerError, requireInput } from './inputs';
 import type { ProfileStatus } from './auth';
 
 export type Timing = 'apply' | 'assign';
@@ -91,9 +91,9 @@ export async function respond(db: Query, shiftId: number, person: number, revisi
     'Für diese Bewerbung fehlen geprüfte Qualifikationen.');
   const questions = JSON.parse(shift.questions) as string[];
   const answerError = 'Bitte beantworte alle Fragen mit höchstens 2.000 Zeichen pro Antwort.';
+  if (answers.length !== questions.length) throw new InterestAnswerCountError(answerError);
   const invalid = questions.findIndex((_, index) => !answers[index] || answers[index].length > 2000);
   if (invalid >= 0) throw new InterestAnswerError(answerError, invalid);
-  requireInput(answers.length === questions.length, answerError);
   if (replay) return;
   const updated = await db.query(`INSERT INTO responses (shift,person,status,answers) VALUES ($1,$2,'interested',$3)
     ON CONFLICT (shift,person) DO UPDATE SET status='interested',answers=excluded.answers,revision=responses.revision+1,released_by_dispo=0
