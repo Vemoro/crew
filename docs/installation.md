@@ -46,7 +46,7 @@ Die Migration auf Schema 2 erhält bestehende Bewerbungen, Rückmeldungen und Ko
 
 Schema 3 ergänzt die Rücknahme offener Qualifikationsnachforderungen. Vorhandene Nachforderungen behalten ihren Zustand und starten mit Revision 1. Für einen Rückweg verwende den passenden älteren Crew-Stand mit der PostgreSQL-Sicherung vom Stand vor dem Update. [Sicherung und Wiederherstellung](sicherung.md)
 
-Schema 4 ergänzt die Kennung für neue Einsatzanlagen. Vorhandene Einsätze bleiben erhalten. Prüfe `/ready` vor der Freigabe des Zugriffs. Der Endpunkt meldet HTTP 503, wenn die Schemahistorie vom erwarteten Stand abweicht. Die Migrationsroutine des bisherigen Builds weist Schema 4 zurück. Für den Rückweg gilt die oben verlinkte Wiederherstellung mit der Sicherung von vor dem Update.
+Schema 4 ergänzt die Kennung für neue Einsatzanlagen. Vorhandene Einsätze bleiben erhalten. Halte den Zugriff bis zur Abnahme geschlossen, etwa am Reverse-Proxy. Prüfe `/ready` vor der Freigabe des Zugriffs. Der Endpunkt meldet HTTP 503, wenn die Schemahistorie vom erwarteten Stand abweicht. Die Migrationsroutine des bisherigen Builds weist Schema 4 zurück. Für den Rückweg gilt die oben verlinkte Wiederherstellung mit der Sicherung von vor dem Update.
 
 Lade eine vor dem Update geöffnete Dispo-Übersicht neu, bevor du einen Einsatz anlegst. Crew erkennt die erneute Übermittlung anhand des ursprünglichen Formularversuchs. Lade für einen bewusst identischen zweiten Einsatz die Dispo-Übersicht neu und öffne „Einsatz anlegen“.
 

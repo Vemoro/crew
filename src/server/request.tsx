@@ -73,7 +73,8 @@ async function checkReadiness(pool: Pool, method: string, respond: ReturnType<ty
     return respond(method === 'HEAD' ? null : 'Crew benötigt die aktuelle Datenbankmigration.', 503, headers);
   }
   await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
-    (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1)`);
+    (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
+    (SELECT creator_auth_id FROM events LIMIT 1)`);
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 
