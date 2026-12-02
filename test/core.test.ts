@@ -98,6 +98,8 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.deepEqual((await db.query("SELECT * FROM qualifications WHERE id=1")).rows, beforeReview);
   await admin("/dispo/nachweis", { qualification: 1, revision: 2 }, 303);
   await admin("/nachweis/1/pruefung/2", undefined, 409);
+  assert.equal(await admin("/nachweis/1/pruefung/4", undefined, 404),
+    await admin("/nachweis/999/pruefung/1", undefined, 404));
   assert.equal(await admin("/nachweis/1/pruefung/3"), "%PDF-1.7 Neuer Testnachweis");
   assert.match(await mira("/interesse", { shift: 1 }, 422), /beantworte alle Fragen/);
   const unanswered = new URLSearchParams([["shift", "1"], ["answer", "Beispiel Tor 4"], ["answer", " "]]);
