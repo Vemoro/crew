@@ -1,7 +1,7 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { expiration, field, id, lines, localTime } from './forms';
-import { EvidenceInputError, qualificationName, requireInput } from './inputs';
+import { EvidenceInputError, InputError, ReferenceInputError, qualificationName, requireInput } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { requestQualification, reviewQualification, submitQualification } from './qualifications';
 
@@ -76,15 +76,26 @@ async function changeShift(db: Query, shift: number, path: string, form: FormDat
   return `/dispo#shift-${shift}`;
 }
 
+async function updateEventReference(db: Query, form: FormData) {
+  const event = id(form, 'event');
+  const revision = id(form, 'revision');
+  let reference: string;
+  try {
+    reference = field(form, 'reference', 250, false);
+  } catch (error) {
+    if (error instanceof InputError) throw new ReferenceInputError(error.message);
+    throw error;
+  }
+  const result = await db.query('UPDATE events SET reference=$1,revision=revision+1 WHERE id=$2 AND revision=$3',
+    [reference, event, revision]);
+  requireInput(result.rowCount === 1, 'Der Einsatz hat sich geändert. Prüfe die aktuelle Referenz vor dem Speichern.');
+  return `/dispo#event-${event}`;
+}
+
 export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string) {
   switch (path) {
-    case '/dispo/einsatz-referenz': {
-      const event = id(form, 'event');
-      const result = await db.query('UPDATE events SET reference=$1,revision=revision+1 WHERE id=$2 AND revision=$3',
-        [field(form, 'reference', 250, false), event, id(form, 'revision')]);
-      requireInput(result.rowCount === 1, 'Der Einsatz hat sich geändert. Prüfe die aktuelle Referenz vor dem Speichern.');
-      return `/dispo#event-${event}`;
-    }
+    case '/dispo/einsatz-referenz':
+      return updateEventReference(db, form);
     case '/dispo/einsatz-korrigieren': {
       const event = id(form, 'event');
       await correctEvent(db, event, id(form, 'revision'), field(form, 'location', 180), field(form, 'instructions', 2000, false));

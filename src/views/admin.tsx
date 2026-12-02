@@ -5,7 +5,10 @@ import { loadQualifications, loadRequests } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
-export interface Failure { message: string; form?: FormData; type?: 'event' | 'correction' | 'reference' | 'shift' | 'request'; event?: number; shift?: number; person?: number }
+export interface Failure {
+  message: string; form?: FormData; type?: 'event' | 'correction' | 'reference' | 'shift' | 'request';
+  event?: number; shift?: number; person?: number; referenceFieldError?: boolean;
+}
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'>;
 type NamedReply = Reply & { name: string; access_suspended: number };
 
@@ -139,11 +142,14 @@ function NewEvent({ open, failure }: { open: boolean; failure?: Failure }) {
 }
 
 function EventReference({ event, failure }: { event: CrewEvent; failure?: Failure }) {
+  const fieldFailure = failure?.referenceFieldError ? failure : undefined;
+  const inputId = `reference-input-${event.id}`;
   return <details id={`event-reference-${event.id}`} open={Boolean(failure)} tabIndex={-1}>
-    <summary>Externe Referenz bearbeiten</summary><Alert message={failure?.message}/>
+    <summary>Externe Referenz bearbeiten</summary><Alert message={fieldFailure ? undefined : failure?.message}/>
     <Form action="/dispo/einsatz-referenz">
-      <Hidden name="event" value={event.id}/><Hidden name="revision" value={event.revision}/>
-      <Field title="Externe Referenz (optional)">{control => <input {...control} name="reference" maxLength={250} defaultValue={event.reference}/>}</Field>
+      <Hidden name="event" value={event.id}/><Hidden name="revision" value={valueOf(fieldFailure?.form, 'revision', String(event.revision))}/>
+      <Field title="Externe Referenz (optional)" inputId={inputId} error={fieldFailure?.message}>{control => <input {...control}
+        name="reference" maxLength={250} defaultValue={valueOf(fieldFailure?.form, 'reference', event.reference)}/>}</Field>
       <Submit>Referenz speichern</Submit>
     </Form>
   </details>;
@@ -168,7 +174,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, failu
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
   return page({ user, title: 'Disposition', children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
     {failure?.event && (failure.type === 'reference'
-      ? <p><a href={`#event-reference-${failure.event}`}>Zur externen Referenz mit der Fehlermeldung</a></p>
+      ? <p><a href={`#${failure.referenceFieldError ? 'reference-input' : 'event-reference'}-${failure.event}`}>Zur externen Referenz mit der Fehlermeldung</a></p>
       : <p><a href={`#event-${failure.event}`}>{failure.type === 'correction' ? 'Zur Korrektur' : 'Zum Schichtformular'} mit der Fehlermeldung</a></p>)}
     {failure?.shift && <p><a href={`#shift-${failure.shift}`}>Zur Schicht mit der Fehlermeldung</a></p>}
     {failure?.person && <p><a href={`#person-${failure.person}`}>Zum Personalprofil mit der Fehlermeldung</a></p>}

@@ -61,7 +61,7 @@ Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personal
 
 | Werkzeug | Zusammenspiel mit Crew |
 | --- | --- |
-| **Desk** | Desk organisiert die Projektarbeit. In Crew kannst du bereits eine externe Referenz am Einsatz hinterlegen. Die automatische Übernahme von Einsätzen ist geplant. |
+| **Desk** | Desk organisiert die Projektarbeit. In der Dispo kannst du am Einsatz unter **Externe Referenz bearbeiten** zum Beispiel eine Desk-Projektkennung nachtragen, korrigieren oder entfernen. Die automatische Übernahme von Einsätzen ist geplant. |
 | **Haben** | Haben unterstützt die Abrechnung. Crew zeigt die erwartete Vergütung aus bestätigten Schichten an. Der Austausch von Abrechnungsdaten ist geplant. |
 | **Eigenständiger Betrieb** | Crew verwaltet Pool, Qualifikationen, Schichten und Einteilungen auf dem eigenen Server. Einsatzreferenzen kannst du manuell erfassen. |
 
