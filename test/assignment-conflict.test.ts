@@ -30,7 +30,10 @@ test('Dispo erkennt bestehende Überschneidungen und der Schreibpfad prüft den 
   };
   const notice = 'Die Person ist zeitgleich bereits eingeteilt.';
   assert.match(await response('Mira Nord'), new RegExp(notice.replace('.', '\\.')));
-  assert.doesNotMatch(await response('Mira Nord'), /Besetzung bestätigen/);
+  const blocked = await response('Mira Nord');
+  assert.match(blocked, /href="#shift-2">Zur überschneidenden Schicht/);
+  assert.match(blocked, /aria-disabled="true" aria-describedby="assignment-conflict-1-\d+">Besetzung bestätigen/);
+  assert.doesNotMatch(blocked, /action="\/dispo\/einteilen"/);
   assert.match(await response('Leni Süd'), /Besetzung bestätigen/);
   assert.doesNotMatch(await staffHome(pool, { ...staff, status: 'active' }, timezone), /Die Person ist zeitgleich bereits eingeteilt|Leni Süd/);
 
