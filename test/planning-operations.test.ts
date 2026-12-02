@@ -76,4 +76,26 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   const cancelled = (await visit("/", { cookie: leni })).body;
   assert.match(cancelled, /Schicht zurückgenommen/);
   assert.match(cancelled, /Erwartete Vergütung<\/span><strong>0,00\s€/);
+
+  const shiftsBefore = (await db.query("SELECT * FROM shifts ORDER BY id")).rows;
+  const responsesBefore = (await db.query("SELECT * FROM responses ORDER BY shift,person")).rows;
+  const reference = { event: 1, revision: 3, reference: "000512" };
+  await visit("/dispo/einsatz-referenz", { data: reference, expected: 422 });
+  await visit("/dispo/einsatz-referenz", { cookie: mira, data: reference, expected: 404 });
+  await visit("/dispo/einsatz-referenz", { cookie: admin, data: { ...reference, reference: "0".repeat(251) }, expected: 422 });
+  await visit("/dispo/einsatz-referenz", { cookie: admin, data: reference, expected: 303 });
+  const staleReference = await visit("/dispo/einsatz-referenz", { cookie: admin, data: { ...reference, reference: "ALT" }, expected: 422 });
+  assert.match(staleReference.body, /href="#event-reference-1">Zur externen Referenz mit der Fehlermeldung/);
+  assert.match(staleReference.body, /name="reference"[^>]+value="000512"/);
+  assert.doesNotMatch(staleReference.body, /value="ALT"/);
+  assert.doesNotMatch((await visit("/", { cookie: mira })).body, /000512/);
+  assert.doesNotMatch((await visit("/", {})).body, /000512/);
+  const saved = () => db.query("SELECT location,instructions,reference,revision FROM events WHERE id=1").then(result => result.rows[0]);
+  assert.deepEqual(await saved(), { location: "Neue Halle", instructions: "Nur für Eingeteilte: Tor 4", reference: "000512", revision: 4 });
+  await visit("/dispo/einsatz-referenz", { cookie: admin, data: { ...reference, revision: 4, reference: "000716" }, expected: 303 });
+  assert.equal((await saved()).reference, "000716");
+  await visit("/dispo/einsatz-referenz", { cookie: admin, data: { ...reference, revision: 5, reference: "" }, expected: 303 });
+  assert.equal((await saved()).reference, "");
+  assert.deepEqual((await db.query("SELECT * FROM shifts ORDER BY id")).rows, shiftsBefore);
+  assert.deepEqual((await db.query("SELECT * FROM responses ORDER BY shift,person")).rows, responsesBefore);
 });

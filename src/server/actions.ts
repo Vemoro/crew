@@ -78,6 +78,13 @@ async function changeShift(db: Query, shift: number, path: string, form: FormDat
 
 export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string) {
   switch (path) {
+    case '/dispo/einsatz-referenz': {
+      const event = id(form, 'event');
+      const result = await db.query('UPDATE events SET reference=$1,revision=revision+1 WHERE id=$2 AND revision=$3',
+        [field(form, 'reference', 250, false), event, id(form, 'revision')]);
+      requireInput(result.rowCount === 1, 'Der Einsatz hat sich geändert. Prüfe die aktuelle Referenz vor dem Speichern.');
+      return `/dispo#event-${event}`;
+    }
     case '/dispo/einsatz-korrigieren': {
       const event = id(form, 'event');
       await correctEvent(db, event, id(form, 'revision'), field(form, 'location', 180), field(form, 'instructions', 2000, false));
