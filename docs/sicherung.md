@@ -38,4 +38,6 @@ Für einen nativen Restore verwende `psql` mit denselben Optionen und der Verbin
 
 `bun scripts/check-restore.ts` erzeugt in der CI und lokal synthetische Daten in getrennten Compose-Projekten. Die Probe prüft einen beschädigten Dump, den Wiederanlauf und den Sitzungswiderruf. Sie entfernt danach die Container und Volumes der Prüfprojekte.
 
+Für die Rückkehr zu einem Crew-Stand vor Schema 3 stelle die PostgreSQL-Sicherung von vor dem Update in einer separaten Datenbank wieder her. Verwende den Anwendungscode, der zu dieser Sicherung gehört, auch für den Image-Build, die Migration und den Sitzungswiderruf. Das Zurücksetzen des Anwendungscodes allein rollt das Datenbankschema nicht zurück.
+
 Für die Rückkehr zum letzten SQLite-Stand benötigst du dessen Anwendung sowie eine separate Kopie der Vorupdate-Sicherung. [Wechsel von SQLite zu PostgreSQL](migration.md#freigabe-und-rückweg)

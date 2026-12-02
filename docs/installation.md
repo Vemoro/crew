@@ -44,6 +44,8 @@ docker compose up -d crew
 
 Die Migration auf Schema 2 erhält bestehende Bewerbungen, Rückmeldungen und Kontosperren. Nach dem Update müssen bereits geöffnete Formulare für Bewerbungsentscheidungen neu geladen werden.
 
+Schema 3 ergänzt die Rücknahme offener Qualifikationsnachforderungen. Vorhandene Nachforderungen behalten ihren Zustand und starten mit Revision 1. Für einen Rückweg verwende den passenden älteren Crew-Stand mit der PostgreSQL-Sicherung vom Stand vor dem Update. [Sicherung und Wiederherstellung](sicherung.md)
+
 ## Zugang sperren oder wiederherstellen
 
 Die Dispo öffnet das Profil eines aktiven Poolmitglieds und kann den Zugang dort sperren oder wieder freigeben. Eine Sperre beendet bestehende Sitzungen. Bevorstehende bestätigte Schichten bleiben reserviert und zeigen der Dispo den Prüfbedarf. Nach der Wiederfreigabe meldet sich die Person neu an.

@@ -6,24 +6,30 @@ import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, R
   Submit, date, page, valueOf } from './ui';
 
 export interface Failure {
-  message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request' | 'application';
+  message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request' | 'application' | 'request-withdrawal';
   event?: number; shift?: number; person?: number; audienceError?: boolean;
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number };
 type NamedReply = Reply & { name: string; access_suspended: number };
 
-async function staffReview(db: Query, person: Staff, failure?: Failure) {
-  const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id)]);
+async function staffReview(db: Query, person: Staff, failure?: Failure, selected = false) {
+  const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const suspended = Boolean(person.access_suspended);
   const accessTitle = suspended ? 'Zugang wieder freigeben?' : 'Zugang sperren?';
-  return <li id={`person-${person.id}`} tabIndex={failure?.type === 'application' ? -1 : undefined} key={person.id}><details open={Boolean(failure)}><summary>{person.name}{' '}
+  const focusable = selected || failure?.type === 'application' || failure?.type === 'request-withdrawal';
+  return <li id={`person-${person.id}`} tabIndex={focusable ? -1 : undefined} key={person.id}><details open={selected || Boolean(failure)}><summary>{person.name}{' '}
     {suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}</summary>
     <Alert message={failure?.message}/><p>{person.email}</p><p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
     {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
     {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
-    <Qualifications entries={qualifications} admin/><Requests entries={requests}/>
+    <Qualifications entries={qualifications} admin/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
+      <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
+        action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
+        detail={<><p><strong>{request.name}</strong> · {person.name}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
+        <Hidden name="person" value={person.id}/><Hidden name="name" value={request.name}/><Hidden name="revision" value={request.revision}/>
+      </Confirmation>}/>
     {person.status === 'active' && !suspended && <details open={Boolean(values)}><summary>Nachweis anfordern</summary>
       <Form action="/dispo/nachforderung"><Hidden name="person" value={person.id}/>
         <Field title="Bezeichnung (wie im Personalnachweis)">{control => <input {...control} name="name" maxLength={100} required defaultValue={valueOf(values,'name')}/>}</Field>
@@ -151,13 +157,13 @@ function NewEvent({ open, failure }: { open: boolean; failure?: Failure }) {
       <Submit>Einsatz anlegen</Submit></Form></details>;
 }
 
-export async function adminHome(db: Query, user: Person, timezone: string, failure?: Failure) {
+export async function adminHome(db: Query, user: Person, timezone: string, failure?: Failure, openPerson?: number) {
   const [staff,events,shifts] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
     rows<CrewEvent>(db,'SELECT * FROM events ORDER BY id DESC'), rows<Shift>(db,shiftQuery+' ORDER BY s.starts'),
   ]);
-  const people = await Promise.all(staff.map(person => staffReview(db,person,failure?.person === person.id ? failure : undefined)));
+  const people = await Promise.all(staff.map(person => staffReview(db,person,failure?.person === person.id ? failure : undefined,person.id === openPerson)));
   const now = new Date().toISOString();
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);

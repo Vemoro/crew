@@ -87,7 +87,7 @@ CREATE INDEX auth_verifications_identifier ON auth_verifications(identifier);
 export async function ensureSchema(db: Query) {
   await db.query('CREATE TABLE IF NOT EXISTS crew_schema (version integer PRIMARY KEY)');
   const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
-  if (rows.length > 2 || rows.some((row, index) => row.version !== index + 1)) {
+  if (rows.length > 3 || rows.some((row, index) => row.version !== index + 1)) {
     throw new Error('Unbekannte Version des Crew-Datenbankschemas.');
   }
   if (rows.length === 0) {
@@ -97,6 +97,13 @@ export async function ensureSchema(db: Query) {
   if (rows.length < 2) {
     await db.query('ALTER TABLE people ADD COLUMN application_revision integer NOT NULL DEFAULT 1');
     await db.query('INSERT INTO crew_schema VALUES (2)');
+  }
+  if (rows.length < 3) {
+    await db.query(`ALTER TABLE qualification_requests
+      ADD COLUMN revision integer NOT NULL DEFAULT 1,
+      DROP CONSTRAINT qualification_requests_state_check,
+      ADD CONSTRAINT qualification_requests_state_check CHECK (state IN ('open','submitted','done','withdrawn'))`);
+    await db.query('INSERT INTO crew_schema VALUES (3)');
   }
 }
 
