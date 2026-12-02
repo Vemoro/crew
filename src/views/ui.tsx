@@ -84,9 +84,13 @@ export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;
 }
 
-export function Qualifications({ entries, reviewContext, editable = false }: { entries: Qualification[]; reviewContext?: string; editable?: boolean }) {
+export function Qualifications({ entries, reviewContext, editable = false, focusId }: {
+  entries: Qualification[]; reviewContext?: string; editable?: boolean; focusId?: number;
+}) {
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
-  return <ul className="items">{entries.map(q => <li key={q.id}><strong>{q.name}</strong>
+  return <ul className="items">{entries.map(q => <li key={q.id} id={reviewContext !== undefined ? `nachweis-${q.id}` : undefined}
+    tabIndex={q.id === focusId ? -1 : undefined}
+    data-entry-focus={q.id === focusId || undefined}><strong>{q.name}</strong>
     <span className="muted">{q.verified ? 'Geprüft' : 'Prüfung offen'}{q.valid_until ? ' · Gültig bis ' + q.valid_until : ''}</span>
     {q.has_evidence && <>{' '}<a href={reviewContext !== undefined ? `/nachweis/${q.id}/pruefung/${q.revision}` : `/nachweis/${q.id}`}
       aria-label={`PDF herunterladen: ${q.name}`}>PDF herunterladen</a></>}
