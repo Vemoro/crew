@@ -57,16 +57,6 @@ export function expiration(form: FormData) {
   return value;
 }
 
-export function localTime(value: string, key: 'starts' | 'ends') {
-  const date = new Date(value);
-  const format = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) || !Number.isFinite(+date) ||
-      format.format(date).replace(" ", "T") !== value) {
-    throw new FormFieldError("Datum und Uhrzeit prüfen.", key);
-  }
-  return date.toISOString();
-}
-
 export async function readForm(req: Request) {
   const type = req.headers.get("content-type") ?? "";
   requireInput(type.startsWith("application/x-www-form-urlencoded") || type.startsWith("multipart/form-data;"), "Ungültiges Formular.");

@@ -1,10 +1,11 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
-import { eventCreationRequest, expiration, field, id, lines, localTime, requireFormSession } from './forms';
+import { eventCreationRequest, expiration, field, id, lines, requireFormSession } from './forms';
 import { EvidenceInputError, FormFieldError, FormSessionError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
+import { shiftTimes } from './shift-time';
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
   if (path === '/verfuegbarkeit') {
@@ -43,7 +44,7 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
   return '/#bewerbungen';
 }
 
-async function addShift(db: Query, form: FormData, creator: string, secret: string, formContext: string) {
+async function addShift(db: Query, form: FormData, creator: string, secret: string, formContext: string, timezone: string) {
   const event = id(form, 'event');
   const attempt = shiftAttempt(form.get('shiftAttempt'), secret, event, creator);
   if (!attempt) throw new ShiftAttemptError('Das Schichtformular ist nicht mehr aktuell. Nutze das geöffnete Formular für einen neuen Versuch.');
@@ -52,8 +53,7 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Schichtentwurf erneut am aktuellen Einsatz ein.');
   requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1', [event]), 'Einsatz nicht gefunden.');
   const title = field(form, 'title', 120);
-  const starts = localTime(field(form, 'starts', 16), 'starts');
-  const ends = localTime(field(form, 'ends', 16), 'ends');
+  const { starts, ends } = shiftTimes(form, timezone);
   requireInput(starts < ends && starts > new Date().toISOString(), 'Die Schicht muss in der Zukunft starten und danach enden.');
   const slots = Number(form.get('slots'));
   if (!Number.isInteger(slots) || slots < 1 || slots > 999) {
@@ -160,7 +160,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       return `/dispo?profil=${person}#person-${person}`;
     }
     case '/dispo/einsatz': return addEvent(db, form, creator, formContext);
-    case '/dispo/schicht': return addShift(db, form, creator, shiftSecret, formContext);
+    case '/dispo/schicht': return addShift(db, form, creator, shiftSecret, formContext, timezone);
     case '/dispo/sichtbarkeit':
     case '/dispo/einladen':
     case '/dispo/einteilen': {

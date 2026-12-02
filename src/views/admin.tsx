@@ -3,13 +3,15 @@ import type { Person } from '../server/auth';
 import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import { missingQualifications, shiftQuery, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
+import type { ShiftTimeErrors } from '../server/shift-time';
+import { ShiftTimeField } from './shift-time';
 import { loadQualifications, loadRequests } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
 export interface Failure {
   message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
-  event?: number; shift?: number; person?: number; audienceError?: boolean; field?: string;
+  event?: number; shift?: number; person?: number; audienceError?: boolean; field?: string; timeErrors?: ShiftTimeErrors;
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number };
@@ -64,17 +66,20 @@ function ShiftForm({ event, timezone, attempt, formContext, failure }: {
 }) {
   const form = failure?.form;
   const error = (field: string) => failure?.field === field ? failure.message : undefined;
+  const timeErrors = failure?.timeErrors;
   return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary>
-    <Alert message={failure?.field ? undefined : failure?.message} focus={!form}/>
+    <Alert message={failure?.field || timeErrors ? undefined : failure?.message} focus={!form}/>
     <Form action="/dispo/schicht"><Hidden name="event" value={event.id}/>
       <Hidden name="shiftAttempt" value={valueOf(form, 'shiftAttempt', attempt)}/>
       <Hidden name="formContext" value={formContext}/>
       <Field title="Schichtname" error={error('title')}>{control => <input {...control} name="title" required maxLength={120}
         autoFocus={Boolean(error('title'))} defaultValue={valueOf(form,'title')}/>}</Field>
-      <div className="form-grid"><Field title="Beginn" error={error('starts')}>{control => <input {...control} name="starts" type="datetime-local"
-        required autoFocus={Boolean(error('starts'))} defaultValue={valueOf(form,'starts')}/>}</Field>
-        <Field title="Ende" error={error('ends')}>{control => <input {...control} name="ends" type="datetime-local"
-          required autoFocus={Boolean(error('ends'))} defaultValue={valueOf(form,'ends')}/>}</Field></div>
+      <div className="form-grid">
+        <ShiftTimeField name="starts" label="Beginn" choiceLabel="Vorkommen für den Beginn" timezone={timezone}
+          form={form} error={timeErrors?.starts} focus={Boolean(timeErrors?.starts)}/>
+        <ShiftTimeField name="ends" label="Ende" choiceLabel="Vorkommen für das Ende" timezone={timezone}
+          form={form} error={timeErrors?.ends} focus={Boolean(!timeErrors?.starts && timeErrors?.ends)}/>
+      </div>
       <p className="muted">Zeitzone: {timezone}</p><div className="form-grid">
         <Field title="Plätze" error={error('slots')}>{control => <input {...control} name="slots" type="number" min={1} max={999} required
           autoFocus={Boolean(error('slots'))} defaultValue={valueOf(form,'slots','1')}/>}</Field>

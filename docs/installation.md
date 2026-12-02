@@ -71,7 +71,7 @@ Für bestehende SQLite-Installationen gibt es einen Import mit Erhalt der Konten
 
 Die Beispiele binden den Host-Port an `127.0.0.1:8080`. Setze `PORT` beim nativen Start oder `CREW_PORT` für Compose, wenn ein anderer Host-Port benötigt wird. Setze auch `CREW_ORIGIN` auf die im Browser verwendete Adresse. HTTP ist ausschließlich für die lokale Loopback-Adresse vorgesehen. Eine externe Adresse braucht HTTPS. In Compose kannst du die Werte in der Shell oder einer lokalen `.env` konfigurieren.
 
-`TZ` legt die Zeitzone für alle Schichten auf dieser Instanz fest. Das Compose-Setup verwendet standardmäßig `Europe/Berlin`. Die Dispo erfasst lokale Uhrzeiten, Crew speichert Schichtgrenzen in UTC. In der doppelt vorkommenden Stunde bei der Zeitumstellung verwendet die Eingabe das frühere Vorkommen.
+`TZ` legt die Zeitzone für alle Schichten auf dieser Instanz fest. Das Compose-Setup verwendet standardmäßig `Europe/Berlin`. Die Dispo erfasst lokale Uhrzeiten, Crew speichert Schichtgrenzen in UTC. Kommt eine Ortszeit bei einer Zeitumstellung doppelt vor, wählt die Dispo nach dem ersten Absenden das gewünschte Vorkommen für Beginn oder Ende anhand des UTC-Offsets aus. Die Schichtübersicht zeigt den Offset bei solchen Uhrzeiten an. Übersprungene Ortszeiten sind ungültig.
 
 Betreibe Crew mit genau einer Anwendungsinstanz. Schütze Datenbank und Sicherungen durch passende Zugriffsrechte. [Sicherung und Wiederanlauf](sicherung.md) · [Personendaten exportieren und bereinigen](personendaten.md)
 
