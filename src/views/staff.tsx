@@ -211,6 +211,7 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const savedAnswers = hasActiveReply ? JSON.parse(response.answers) as string[] : [];
   const answeredQuestions = questions.slice(0, savedAnswers.length);
   const released = response?.status === 'withdrawn' && Boolean(response.released_by_dispo);
+  const full = shift.filled >= shift.slots;
   return page({ user, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/>
     <Alert focus={Boolean(reopen || failure?.invalidCount)} message={answerIndex === undefined ? alert : undefined}/>
@@ -227,9 +228,11 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
           <dd className="preserve">{savedAnswers[index]}</dd></div>)}
       </dl></Box>}</>}
     {reopen ? <p><a href={`/schichten/${id}`}>Schichtdetails neu öffnen</a></p>
-      : !hasActiveReply && !beforeApplication.size && <Box title="Für die Schicht bewerben"><Form action="/interesse"><Hidden name="shift" value={id}/>
+      : !hasActiveReply && !beforeApplication.size && <Box title={full ? 'Für die Nachbesetzung vormerken' : 'Für die Schicht bewerben'}>
+        {full && <p>Alle Plätze sind belegt. Mit deiner Rückmeldung meldest du Interesse. Die Dispo bestätigt eine mögliche Einteilung später.</p>}
+        <Form action="/interesse"><Hidden name="shift" value={id}/>
         <Hidden name="formContext" value={formContext}/><Hidden name="replyRevision" value={revision}/>
         {questions.map((question, index) => <Field title={question} key={index} error={answerIndex === index ? failure?.message : undefined}>{control => <textarea {...control} name="answer" maxLength={2000} required autoFocus={answerIndex === index}
           defaultValue={typeof answers[index] === 'string' ? answers[index].slice(0,2000) : ''}/>}</Field>)}
-        <Submit>Interesse melden</Submit></Form></Box>}</> });
+        <Submit>{full ? 'Interesse für die Nachbesetzung melden' : 'Interesse melden'}</Submit></Form></Box>}</> });
 }
