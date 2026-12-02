@@ -61,10 +61,11 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.doesNotMatch(await leni("/"), /Erste Rückmeldung/);
   const approval = { ...firstReview, status: "active", revision: 2 };
   await admin("/dispo/freigabe", approval, 303);
-  await admin("/dispo/kontozugang", { person: 2, revision: 1, action: "suspend" }, 303);
+  const accessFormContext = profileFormContext(await admin("/dispo"));
+  await admin("/dispo/kontozugang", { person: 2, revision: 1, action: "suspend", formContext: accessFormContext }, 303);
   const suspendedConflict = await admin("/dispo/freigabe", staleReview, 422);
   assert.match(suspendedConflict, /Zugang gesperrt[\s\S]+Gespeicherte Bewerbungsentscheidung[\s\S]+Im Pool[\s\S]+Erste Rückmeldung/);
-  await admin("/dispo/kontozugang", { person: 2, revision: 2, action: "resume" }, 303);
+  await admin("/dispo/kontozugang", { person: 2, revision: 2, action: "resume", formContext: accessFormContext }, 303);
   await mira("/anmelden", { email: "mira=abend@example.test", password }, 303);
   assert.match(await admin("/dispo/freigabe", approval, 422), /Erste Rückmeldung/);
   assert.match(await admin("/dispo/freigabe", staleReview, 422), /Erste Rückmeldung/);
