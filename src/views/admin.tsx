@@ -79,11 +79,12 @@ function Correction({ event, shifts, timezone, failure }: { event: CrewEvent; sh
       <Submit>Angaben aktualisieren</Submit></Form></details>;
 }
 
-function Invitation({ shift, staff }: { shift: Shift; staff: Staff[] }) {
+function Invitation({ shift, staff, formContext }: { shift: Shift; staff: Staff[]; formContext: string }) {
   const id = `invite-${shift.id}`;
   return <><div className="secondary"><button type="button" data-open-dialog={id}>Poolmitglied einladen</button></div>
     <dialog id={id} aria-labelledby={`${id}-title`}><h3 id={`${id}-title`}>Poolmitglied einladen</h3>
-      <Form action="/dispo/einladen"><Hidden name="shift" value={shift.id}/><Field title="Poolmitglied">{control => <select {...control} name="person" autoFocus>
+      <Form action="/dispo/einladen"><Hidden name="shift" value={shift.id}/><Hidden name="formContext" value={formContext}/>
+        <Field title="Poolmitglied">{control => <select {...control} name="person" autoFocus>
         {staff.map(person => <option key={person.id} value={person.id}>{person.name} · {person.email}</option>)}</select>}</Field>
         <div className="dialog-actions"><button className="quiet" type="submit" formMethod="dialog">Abbrechen</button><Submit>Einladung im Portal bereitstellen</Submit></div>
       </Form></dialog></>;
@@ -146,7 +147,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
       detail={<p>„{shift.title}“ ist anschließend für weitere Bewerbungen und Einteilungen geschlossen. Die erwartete Vergütung für diese Schicht entfällt im Portal.</p>}>
       <Hidden name="shift" value={shift.id}/><Hidden name="revision" value={shift.placement_revision}/>
       <Hidden name="formContext" value={formContext}/></Confirmation>}
-    {upcoming && shift.visibility === 'invite' && eligible.length > 0 && <Invitation shift={shift} staff={eligible}/>}
+    {upcoming && shift.visibility === 'invite' && eligible.length > 0 && <Invitation shift={shift} staff={eligible} formContext={formContext}/>}
     {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Rückmeldungen.</Empty>}</div>;
 }
 
