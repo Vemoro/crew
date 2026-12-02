@@ -157,7 +157,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         return <><p className="preserve">{shift.instructions}</p>
           {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
-          {shift.starts > now && <Cancellation shift={shift} revision={states.get(shift.id)!.revision}/>}</>;
+          {shift.starts > now && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
+            <Cancellation shift={shift} revision={states.get(shift.id)!.revision}/></>}</>;
       }}/></Box>
     <Box title="Offene Schichten" id="schichten"><ShiftList shifts={open} timezone={timezone} empty="Zurzeit gibt es keine neuen Schichtangebote für dich."
       render={shift => <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a>}/></Box>
@@ -187,6 +188,8 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   return page({ user, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/><Alert message={failure?.message}/>
     {released && <p><Status state="released"/></p>}
+    {response?.status === 'assigned' && shift.instructions.trim() && <Box title="Treffpunkt und Hinweise">
+      <p className="preserve">{shift.instructions}</p></Box>}
     {beforeApplication.size > 0 && <Box title="Vor der Bewerbung erforderlich">
       <p>{[...beforeApplication].join(', ')}</p><a href="/#profil">Qualifikationen ansehen</a></Box>}
     {beforePlacement.size > 0 && <Box title="Vor der Einteilung erforderlich">
