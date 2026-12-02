@@ -14,7 +14,9 @@ Erzeuge das Paket in einem Checkout mit Python 3.11 oder neuer. Ersetze `<vollst
 python3 scripts/package-release-source.py <vollständige-commit-id> build/release
 ```
 
-Prüfe die Prüfsumme wie oben. Für die automatisierte Installationsprobe übergib den ausgegebenen Ordner mit Archiv und Prüfsumme an `bash scripts/check-release-source.sh <Paketordner>`. Die Probe startet aus dem geprüften Archiv in einem getrennten Compose-Projekt und prüft Kontoanlage und Anmeldung mit synthetischen Daten. Der Workflow **Prüfungen** führt dieselbe Paket- und Installationsprobe aus. Seine Browserartefakte dokumentieren die Bedienung. Das Quellpaket wird dort geprüft und der Run dient als Nachweis für den Kandidaten.
+Prüfe die Prüfsumme wie oben. Für die automatisierte Installationsprobe brauchst du auf dem Prüfhost Bash, Bun 1.4.5, `sha256sum`, `tar`, `curl` und Docker mit Compose. Übergib den ausgegebenen Ordner mit Archiv und Prüfsumme an `bash scripts/check-release-source.sh <Paketordner>`. Die Probe startet aus dem geprüften Archiv in einem getrennten Compose-Projekt und prüft Kontoanlage und Anmeldung mit synthetischen Daten.
+
+Der Workflow **Prüfungen** führt dieselbe Paket- und Installationsprobe für `$GITHUB_SHA` aus. Bei einem Pull Request kann das der von GitHub erzeugte Merge-Commit sein. Verwende den Lauf als Nachweis für einen Release-Kandidaten, wenn der geprüfte Commit mit der vorgesehenen Kandidaten-ID übereinstimmt. Die Browserartefakte dokumentieren die Bedienung auf demselben Prüfstand.
 
 Der Packprozess übernimmt Dateien aus dem gewählten Git-Commit und vergleicht archivierte Dateien mit ihren Git-Blobs. Er basiert auf dem AGPL-3.0-only-Werkzeug aus Desk. [Desk-Quellpaketierung](https://github.com/Vemoro/desk/blob/00d01308b16c4d7d975f7c2224b1e213a6697d5e/scripts/package-release-source.py)
 
