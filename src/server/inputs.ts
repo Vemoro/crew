@@ -1,7 +1,15 @@
 export class InputError extends Error {}
 export class QualificationEditError extends InputError {}
+export class VisibilityInputError extends InputError {}
 export class EvidenceInputError extends InputError {
   constructor(message: string, readonly field: 'evidence' | 'validUntil' = 'evidence') { super(message); }
+}
+
+export function publishAudience(value: FormDataEntryValue | null) {
+  if (value !== 'pool' && value !== 'invite') {
+    throw new VisibilityInputError('Wähle aus, wer die Schicht sehen soll.');
+  }
+  return value;
 }
 
 export function requireInput(condition: unknown, message: string): asserts condition {
