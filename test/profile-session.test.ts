@@ -114,6 +114,9 @@ test("Profilformulare schreiben nur in der Sitzung, in der sie geöffnet wurden"
   assert.equal((await visit("/verfuegbarkeit", mira, { formContext: context, availabilityVersion: version(current), availability: "" })).status, 303);
   const empty = (await visit("/", mira)).text;
   assert.equal((await visit("/verfuegbarkeit", mira, { formContext: context, availabilityVersion: version(empty), availability: "Aktueller Stand" })).status, 303);
+  const unchanged = { formContext: context, availabilityVersion: version((await visit("/", mira)).text), availability: "Aktueller Stand" };
+  assert.equal((await visit("/verfuegbarkeit", mira, unchanged)).status, 303);
+  assert.equal((await visit("/verfuegbarkeit", mira, { ...unchanged, availability: "Späterer Entwurf" })).status, 422);
   await db.query("UPDATE people SET access_suspended=1 WHERE id=1");
   assert.equal((await visit("/verfuegbarkeit", mira, { formContext: context, availability: "Gesperrt" })).status, 422);
   assert.deepEqual((await snapshots()).profiles, [{ id: 1, availability: "Aktueller Stand" }, { id: 2, availability: "Leni West" }]);

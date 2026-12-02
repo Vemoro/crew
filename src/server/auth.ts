@@ -18,6 +18,7 @@ export interface Person {
   review_note: string;
   access_suspended: number;
   access_revision: number;
+  updatedAt: Date;
 }
 
 export const nextPersonId = `(SELECT greatest(coalesce((SELECT max(id) FROM people),0),greatest)+1

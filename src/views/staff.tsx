@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
 import { first, rows, type Query } from '../server/db';
-import { availabilityVersion } from '../server/forms';
 import { canSee, missingQualifications, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
@@ -38,7 +37,7 @@ type ProfileOptions = { formContext: string; evidenceFailure?: EvidenceFailure; 
 
 function AvailabilityForm({ user, formContext, conflict }: { user: Person; formContext: string; conflict?: AvailabilityConflict }) {
   return <Form action="/verfuegbarkeit">
-    <Hidden name="formContext" value={formContext}/><Hidden name="availabilityVersion" value={availabilityVersion(user.availability)}/>
+    <Hidden name="formContext" value={formContext}/><Hidden name="availabilityVersion" value={user.updatedAt.toISOString()}/>
     {conflict && <><Alert message={conflict.message}/><p><strong>Gespeicherte Verfügbarkeit</strong></p>
       <p className="preserve">{user.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p></>}
     <Field title="Typische Verfügbarkeit oder Hinweis" hint={conflict ? 'Dein bisher nicht gespeicherter Entwurf.' : undefined}>

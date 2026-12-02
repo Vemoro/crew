@@ -12,10 +12,6 @@ export function requireFormSession(form: FormData, context: string) {
     'Das Formular gehört zu einer früheren Sitzung. Bitte öffne dein aktuelles Profil und gib die Änderungen dort ein.');
 }
 
-export function availabilityVersion(value: string) {
-  return createHash('sha256').update('crew-availability\0').update(value).digest('hex');
-}
-
 export function field(form: FormData, key: string, max: number, required = true) {
   const value = form.get(key) ?? "";
   requireInput(typeof value === "string", "Ungültige Eingabe.");

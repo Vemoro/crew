@@ -24,11 +24,11 @@
 
 Bei wiederkehrenden Veranstaltungen ändern sich Ort, Uhrzeit und Besetzung. Die Dispo muss wissen, wer für eine Schicht infrage kommt, welche Nachweise fehlen und welche Zusagen bereits verbindlich sind. In Crew hängen diese Informationen am jeweiligen Poolprofil und an der Schicht. Frei gewordene Plätze können gezielt neu besetzt werden.
 
-Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Fragen zur Schicht beantwortet es direkt bei der Bewerbung. Aufgaben wie ein nachzureichender PDF-Nachweis bleiben sichtbar, bis die Dispo sie geprüft hat.
+Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Fragen zur Schicht beantwortet es direkt bei der Bewerbung. Aufgaben wie ein nachzureichender PDF-Nachweis bleiben sichtbar, bis die Dispo sie geprüft hat. Wenn sich die Verfügbarkeit seit dem Öffnen des Personalprofils geändert hat, zeigt Crew beim Speichern den aktuellen Stand und den eigenen Entwurf. Das Personal kann den Entwurf übernehmen oder verwerfen.
 
 ## So läuft ein Einsatz
 
-1. **Personal aufnehmen.** Bewerbende geben ihre Grunddaten und typische Verfügbarkeit an. Wurde die Verfügbarkeit gleichzeitig in einem anderen Tab geändert, zeigt Crew den gespeicherten Stand neben dem Entwurf. Die Dispo entscheidet über die Aufnahme in den Pool und prüft Qualifikationen und PDF-Nachweise.
+1. **Personal aufnehmen.** Bewerbende geben ihre Grunddaten und typische Verfügbarkeit an. Die Dispo entscheidet über die Aufnahme in den Pool und prüft Qualifikationen und PDF-Nachweise.
 2. **Schichten vorbereiten.** Die Dispo erfasst Ort, Zeitraum, Plätze und Pauschale. Je Schicht kann sie Qualifikationen und Pflichtfragen festlegen. Beim Veröffentlichen bestimmt sie, ob die Schicht für den aktiven Pool oder nur für Eingeladene sichtbar ist.
 3. **Verbindlich einteilen.** Poolmitglieder melden Interesse und beantworten die Fragen zur Schicht. Crew prüft bei der Vergabe verfügbare Plätze, Überschneidungen und die fälligen Qualifikationen.
 4. **Änderungen koordinieren.** Die Dispo kann künftige Einsatzdetails korrigieren, einen Platz freigeben oder eine Schicht zurücknehmen. Wenn Personal eine Zusage absagt, kann die Dispo den Platz neu besetzen. Das Portal zeigt die aktualisierte erwartete Vergütung.
