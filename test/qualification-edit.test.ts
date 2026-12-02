@@ -89,4 +89,12 @@ test('Vorhandene Nachweise werden nur nach Bestätigung ihres aktuellen Stands e
   assert.deepEqual(await snapshot(), latest);
   assert.equal((await visit('/qualifikation', staff, { name: 'Neue Qualifikation', formContext })).status, 303);
   assert.equal(await (await visit('/nachweis/1', staff)).text(), winner);
+  const ligatures = 'ﬃ'.repeat(34);
+  assert.equal((await visit('/qualifikation', staff, { name: ligatures, formContext })).status, 303);
+  const legacy = (await pool.query('SELECT id,name FROM qualifications WHERE name=$1', ['ffi'.repeat(34)])).rows[0];
+  assert.equal(legacy.name.length, 102);
+  assert.match(await (await visit(`/?nachweis=${legacy.id}`, staff)).text(), /Nachweis ersetzen: ffi/);
+  assert.equal((await visit('/qualifikation', staff, {
+    qualification: legacy.id, revision: 1, formContext, validUntil: '2099-12-01',
+  })).status, 303);
 });

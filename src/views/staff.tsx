@@ -46,7 +46,7 @@ function Profile({ user, qualifications, formContext, evidenceFailure, qualifica
       <Field title="Typische Verfügbarkeit oder Hinweis">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={user.availability}/>}</Field>
       <Submit>Verfügbarkeit speichern</Submit></Form>
     <Qualifications entries={qualifications} editable={user.status !== 'rejected'}/>
-    <Alert message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
+    <Alert focus message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
     {user.status !== 'rejected' && <QualificationForm formContext={formContext} evidenceFailure={stale ? undefined : evidenceFailure}
       replacement={replacement}/>}
   </Box>;
@@ -57,13 +57,13 @@ function QualificationForm({ formContext, evidenceFailure, replacement }: {
 }) {
   const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
   const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
-  return <section id={replacement ? 'nachweis-ersetzen' : undefined}>
-    <Form action="/qualifikation" multipart>
+  return <section id={replacement ? 'nachweis-ersetzen' : undefined} tabIndex={replacement ? -1 : undefined}>
+    <Form action="/qualifikation" multipart id={replacement ? 'nachweis-formular' : undefined}
+      confirmation={replacement ? 'nachweis-rueckfrage' : undefined}>
       <Hidden name="formContext" value={formContext}/>
       {replacement ? <><h3>Nachweis ersetzen: {replacement.name}</h3>
         <p>Der bisherige Nachweis wird ersetzt. Die Dispo prüft den neuen Stand.</p>
-        <Hidden name="qualification" value={replacement.id}/><Hidden name="revision" value={replacement.revision}/>
-        <Hidden name="name" value={replacement.name}/></> : <>
+        <Hidden name="qualification" value={replacement.id}/><Hidden name="revision" value={replacement.revision}/></> : <>
         <h3>Qualifikation einreichen</h3>
         <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
           defaultValue={valueOf(evidenceFailure?.form, 'name')}/>}</Field></>}
@@ -78,9 +78,17 @@ function QualificationForm({ formContext, evidenceFailure, replacement }: {
           </div>
         </div>}</Field>
       {dateError && <p className="muted">Wenn du eine PDF einreichen möchtest, wähle sie vor dem erneuten Absenden aus.</p>}
-      <Submit>{replacement ? 'Nachweis ersetzen bestätigen' : 'Qualifikation einreichen'}</Submit>
-      {replacement && <a href="/#profil">Abbrechen</a>}
+      {replacement && <p><a href="/#profil">Zurück zum Profil</a></p>}
+      <Submit>{replacement ? 'Nachweis ersetzen' : 'Qualifikation einreichen'}</Submit>
     </Form>
+    {replacement && <dialog id="nachweis-rueckfrage" aria-labelledby="nachweis-rueckfrage-titel" aria-describedby="nachweis-rueckfrage-folge">
+      <h3 id="nachweis-rueckfrage-titel">Nachweis ersetzen?</h3>
+      <p id="nachweis-rueckfrage-folge">Der bisherige Nachweis „{replacement.name}“ wird ersetzt. Die Dispo prüft den neuen Stand.</p>
+      <div className="dialog-actions">
+        <form method="dialog"><button className="quiet" type="submit" autoFocus>Abbrechen</button></form>
+        <button form="nachweis-formular" type="submit">Nachweis ersetzen bestätigen</button>
+      </div>
+    </dialog>}
   </section>;
 }
 

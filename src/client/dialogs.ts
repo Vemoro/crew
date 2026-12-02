@@ -7,6 +7,21 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-open-di
   dialog.addEventListener("close", () => button.focus());
 }
 
+for (const form of document.querySelectorAll<HTMLFormElement>('[data-confirm-dialog]')) {
+  const dialog = document.getElementById(form.dataset.confirmDialog ?? '');
+  if (!(dialog instanceof HTMLDialogElement)) continue;
+  let trigger: HTMLElement | null = null;
+  form.addEventListener('submit', event => {
+    if (dialog.open && dialog.contains(event.submitter)) return;
+    event.preventDefault();
+    trigger = event.submitter ?? form.querySelector('button[type="submit"]');
+    if (!dialog.open) dialog.showModal();
+  });
+  dialog.addEventListener('close', () => trigger?.focus());
+}
+
+document.querySelector<HTMLElement>('[data-error-focus]')?.focus();
+
 const mobileMenu = document.querySelector<HTMLDetailsElement>('.mobile-nav');
 const trigger = mobileMenu?.querySelector('summary');
 const navigationLinks = [...document.querySelectorAll<HTMLAnchorElement>('.sidebar nav a')];
