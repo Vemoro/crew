@@ -1,11 +1,11 @@
 import { password as bunPassword } from 'bun';
 import { APIError } from 'better-auth/api';
-import type { Pool } from 'pg';
-import { createPerson, verifyCredential, type CrewAuth, type Person } from './auth';
+import type { Pool, PoolClient } from 'pg';
+import { createAuth, createPerson, createTransactionAuth, verifyCredential, type Person } from './auth';
 import { first, writeTransaction, type Query } from './db';
 import { field } from './forms';
 import { InputError, normalizeEmail, requireInput, verifyPasswordLength } from './inputs';
-import { clientAddress } from './web-config';
+import { clientAddress, type webConfig } from './web-config';
 
 function createLimit() {
   const attempts = new Map<string, { count: number; until: number }>();
@@ -46,14 +46,19 @@ function authenticationHeaders(request: Request) {
   return headers;
 }
 
-export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: string) {
+export function createAccountActions(pool: Pool, authPool: Pool, { origin, trustedProxy }: ReturnType<typeof webConfig>) {
+  const secret = process.env.CREW_AUTH_SECRET;
+  const auth = createAuth(authPool, origin, secret);
   const limit = createLimit();
   const currentSession = async (request: Request) => {
     if (!request.headers.get('cookie')) return undefined;
     return (await auth.api.getSession({ headers: authenticationHeaders(request) }))?.session.id;
   };
 
-  async function signIn(db: Query, request: Request, email: string, password: string, prior?: string) {
+  async function signIn(db: PoolClient, request: Request, email: string, password: string, prior?: string) {
+    if (prior) {
+      requireInput(await sessionOwner(db, prior), 'Die bisherige Sitzung wurde inzwischen beendet. Öffne Crew erneut.');
+    }
     const person = await first<Person & { auth_email: string }>(db, `SELECT p.*,u.email AS auth_email
       FROM people p JOIN auth_users u ON u.id=p.auth_id WHERE p.email=$1`, [email]);
     try {
@@ -64,7 +69,7 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
       }
       // Crew owns the contact address. Better Auth signs in a stable internal address so its validation cannot reject existing Crew contacts.
       const authenticationEmail = person?.auth_email ?? '00000000-0000-0000-0000-000000000000@crew.invalid';
-      const result = await auth.api.signInEmail({ body: { email: authenticationEmail, password },
+      const result = await createTransactionAuth(db, origin, secret).api.signInEmail({ body: { email: authenticationEmail, password },
         headers: authenticationHeaders(request), returnHeaders: true });
       requireInput(person, loginError);
       await db.query('DELETE FROM auth_sessions WHERE "expiresAt"<=now() OR id=$1', [prior ?? null]);

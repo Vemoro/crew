@@ -4,7 +4,7 @@ import { authView, shiftView, staffHome } from '../views/staff';
 import { page } from '../views/ui';
 import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
-import { createAuth, type Person } from './auth';
+import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { readForm } from './forms';
 import { EvidenceInputError, InputError, requireInput } from './inputs';
@@ -37,8 +37,8 @@ async function adminFailure(pool: Pool, path: string, form: FormData, message: s
 }
 
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
-  const { origin, trustedProxy, registrationOpen } = config;
-  const accounts = createAccountActions(pool, createAuth(authPool, origin), trustedProxy);
+  const { origin, registrationOpen } = config;
+  const accounts = createAccountActions(pool, authPool, config);
   const baseHeaders = {
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store',
     'Content-Security-Policy': "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
