@@ -69,11 +69,19 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(missingAudience, /Wähle aus, wer die Schicht sehen soll/);
   await admin("/dispo/sichtbarkeit", { shift: 1, visibility: "pool" }, 422);
   await mira("/dispo/sichtbarkeit", { shift: 1, audience: "pool" }, 404);
+  await mira("/dispo/sichtbarkeit", { shift: 1, publishAudience: "pool" }, 404);
+  const preview = await admin("/dispo/sichtbarkeit", { shift: 1, audience: "pool" }, 200);
+  assert.match(preview, /„Aufbau“ im Einsatz „Stadtfest West“/);
+  assert.match(preview, /für den aktiven Pool sichtbar/);
+  assert.match(preview, /name="publishAudience" value="pool"/);
+  assert.doesNotMatch(await mira("/"), /Aufbau/);
   assert.deepEqual((await db.query("SELECT visibility,placement_revision FROM shifts WHERE id=1")).rows, draftBefore);
-  await admin("/dispo/sichtbarkeit", { shift: 1, audience: "pool" }, 303);
-  await admin("/dispo/sichtbarkeit", { shift: 1, audience: "invite" }, 422);
-  await admin("/dispo/sichtbarkeit", { shift: 2, audience: "invite" }, 303);
-  await admin("/dispo/sichtbarkeit", { shift: 3, audience: "pool" }, 303);
+  await admin("/dispo/sichtbarkeit", { shift: 1, publishAudience: "pool" }, 303);
+  await admin("/dispo/sichtbarkeit", { shift: 1, publishAudience: "invite" }, 422);
+  const invitationPreview = await admin("/dispo/sichtbarkeit", { shift: 2, audience: "invite" }, 200);
+  assert.match(invitationPreview, /erst für einzeln eingeladene Personen sichtbar/);
+  await admin("/dispo/sichtbarkeit", { shift: 2, publishAudience: "invite" }, 303);
+  await admin("/dispo/sichtbarkeit", { shift: 3, publishAudience: "pool" }, 303);
   assert.doesNotMatch(await pending("/"), /Stadtfest West/);
   await pending("/schichten/1", undefined, 404);
   await leni("/schichten/2", undefined, 404);
@@ -141,7 +149,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await addShift("Parallele Probe A", "60", 8, "14:00", "18:00");
   await addShift("Parallele Probe B", "60", 8, "15:00", "18:00");
   for (const shift of [4, 5]) {
-    await admin("/dispo/sichtbarkeit", { shift, audience: "pool" }, 303);
+    await admin("/dispo/sichtbarkeit", { shift, publishAudience: "pool" }, 303);
     await mira("/interesse", { shift }, 303);
   }
   const overlap = await Promise.allSettled([4, 5].map(shift => admin("/dispo/einteilen", { shift, person: 2, revision: 1 }, 303)));

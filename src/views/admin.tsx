@@ -126,7 +126,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
           <option value="">Empfängerkreis auswählen</option><option value="pool">Aktiver Pool</option>
           <option value="invite">Nur eingeladene Personen</option>
         </select>}</Field>
-      <Submit>Schicht veröffentlichen</Submit></Form>}
+      <Submit>Veröffentlichung prüfen</Submit></Form>}
     {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person => person.name).join(', ')}</p>}
     {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"

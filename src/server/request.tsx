@@ -2,12 +2,13 @@ import type { Pool } from 'pg';
 import { adminHome, type Failure } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
 import { page } from '../views/ui';
+import { publishShiftPreview } from '../views/publish-shift';
 import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
-import { readForm } from './forms';
-import { EvidenceInputError, InputError, requireInput, VisibilityInputError } from './inputs';
+import { id, readForm } from './forms';
+import { EvidenceInputError, InputError, publishAudience, requireInput, VisibilityInputError } from './inputs';
 import { webConfig } from './web-config';
 
 function recordId(value: unknown) {
@@ -37,6 +38,18 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
     const owner = await first<{ person: number }>(pool, 'SELECT person FROM qualifications WHERE id=$1', [qualification]);
     if (owner) return { person: owner.person, message };
   }
+}
+
+async function reviewPublication(pool: Pool, session: string, form: FormData) {
+  const current = await sessionOwner(pool, session);
+  requireInput(current?.role === 'admin', 'Bitte melde dich erneut als Dispo an.');
+  const shift = id(form, 'shift');
+  const audience = publishAudience(form.get('audience'));
+  const draft = await first<{ title: string; event_title: string }>(pool,
+    `SELECT s.title,e.title AS event_title FROM shifts s JOIN events e ON e.id=s.event
+     WHERE s.id=$1 AND s.visibility='draft' AND s.starts>$2 AND s.cancelled_at IS NULL`, [shift, new Date().toISOString()]);
+  requireInput(draft, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
+  return publishShiftPreview(current, shift, draft, audience);
 }
 
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
@@ -122,6 +135,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       requireInput(session, 'Bitte melde dich an.');
       if (path === '/abmelden') return redirect('/', await accounts.signOut(request, session));
       const submitted = form;
+      if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {
+        return respond(await reviewPublication(pool, session, form), 200);
+      }
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, session);
         requireInput(current, 'Bitte melde dich an.');

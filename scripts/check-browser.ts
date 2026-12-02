@@ -113,6 +113,14 @@ try {
   await admin.getByLabel("Ende").fill(future + "T18:00");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
   await admin.getByLabel("Veröffentlichen für").selectOption("pool");
+  await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
+  await admin.getByRole("heading", { name: "Schicht veröffentlichen?" }).waitFor();
+  await admin.getByText("Die Schicht ist anschließend für den aktiven Pool sichtbar.").waitFor();
+  assert.equal(await admin.locator(":focus").textContent(), "Abbrechen");
+  await admin.getByRole("button", { name: "Abbrechen" }).press("Enter");
+  await admin.locator("#shift-1").getByText("Entwurf", { exact: true }).waitFor();
+  await admin.getByLabel("Veröffentlichen für").selectOption("pool");
+  await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
   await admin.getByRole("button", { name: "Schicht veröffentlichen" }).click();
   await admin.getByText("Im Pool sichtbar", { exact: true }).waitFor();
   await staffMobile.goto(origin);
@@ -138,6 +146,8 @@ try {
   await admin.getByLabel("Vergütung pro Person in Euro").fill("45");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
   await admin.getByLabel("Veröffentlichen für").selectOption("invite");
+  await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
+  await admin.getByText("Die Schicht wird erst für einzeln eingeladene Personen sichtbar.").waitFor();
   await admin.getByRole("button", { name: "Schicht veröffentlichen" }).click();
   await admin.getByRole("button", { name: "Poolmitglied einladen" }).waitFor();
   await checkMobilePlanning(browser, planning, origin, show, engine);
