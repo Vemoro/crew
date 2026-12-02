@@ -32,6 +32,18 @@ HOST=127.0.0.1 PORT=8080 TZ=Europe/Berlin bun run start
 
 Die Beispiele verwenden eine POSIX-Shell. In PowerShell entfernst du das Initialpasswort mit `Remove-Item Env:CREW_ADMIN_PASSWORD`. Starte für Entwicklungsänderungen nach der Schemaeinrichtung `bun run dev --host 127.0.0.1 --port 8080`.
 
+## Bestehende PostgreSQL-Installation aktualisieren
+
+Halte den bisherigen Webdienst an und erstelle dann die letzte [Sicherung](sicherung.md). Unter Compose hält `docker compose stop crew` den Webdienst an. Führe nach erfolgreicher Sicherung die Migration mit dem neuen Crew-Stand aus. Der Migrationsbefehl kann nach einem Fehler erneut ausgeführt werden. Im nativen Betrieb installierst du aus dem neuen Stand die Abhängigkeiten mit `bun install --frozen-lockfile` und erzeugst das Laufzeitartefakt mit `bun run build`. Führe dann `bun run migrate` mit der vorgesehenen PostgreSQL-Verbindung aus. Starte den Webdienst mit dem neu gebauten Artefakt nach erfolgreicher Migration.
+
+```sh
+docker compose build crew &&
+docker compose run --rm crew bun run migrate &&
+docker compose up -d crew
+```
+
+Die Migration auf Schema 2 erhält bestehende Bewerbungen, Rückmeldungen und Kontosperren. Nach dem Update müssen bereits geöffnete Formulare für Bewerbungsentscheidungen neu geladen werden.
+
 ## Zugang sperren oder wiederherstellen
 
 Die Dispo öffnet das Profil eines aktiven Poolmitglieds und kann den Zugang dort sperren oder wieder freigeben. Eine Sperre beendet bestehende Sitzungen. Bevorstehende bestätigte Schichten bleiben reserviert und zeigen der Dispo den Prüfbedarf. Nach der Wiederfreigabe meldet sich die Person neu an.

@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { writeTransaction } from "../src/server/db";
+import { ensureSchema, migrate } from "../src/server/schema";
+import { createTestDatabase } from "./runtime";
+
+test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruch erneut laufen", async t => {
+  const database = await createTestDatabase({ initialize: false });
+  t.after(database.close);
+  const db = database.pool;
+  await db.query(`CREATE TABLE crew_schema (version integer PRIMARY KEY);
+    INSERT INTO crew_schema VALUES (1);
+    CREATE TABLE people (
+      id integer PRIMARY KEY,
+      auth_id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+      email text NOT NULL UNIQUE, name text NOT NULL,
+      role text NOT NULL CHECK (role IN ('staff','admin')),
+      status text NOT NULL CHECK (status IN ('pending','active','rejected')),
+      availability text NOT NULL DEFAULT '', review_note text NOT NULL DEFAULT '',
+      access_suspended smallint NOT NULL DEFAULT 0 CHECK (access_suspended IN (0,1)),
+      access_revision integer NOT NULL DEFAULT 1,
+      "createdAt" timestamptz NOT NULL DEFAULT now(),
+      "updatedAt" timestamptz NOT NULL DEFAULT now()
+    );
+    INSERT INTO people (id,email,name,role,status,review_note,access_suspended,access_revision) VALUES
+      (1,'mira@example.test','Mira Nord','staff','pending','Offene Altentscheidung',0,1),
+      (2,'leni@example.test','Leni West','staff','active','Bestehende Zusage',1,4);`);
+  const profiles = "SELECT id,auth_id,email,name,status,review_note,availability,access_suspended,access_revision FROM people ORDER BY id";
+  const old = (await db.query(profiles)).rows;
+  const versions = async () => (await db.query("SELECT version FROM crew_schema ORDER BY version")).rows.map(row => row.version);
+
+  await assert.rejects(writeTransaction(db, async tx => {
+    await ensureSchema(tx);
+    throw new Error("Synthetischer Abbruch vor dem Commit");
+  }), /Synthetischer Abbruch/);
+  assert.deepEqual(await versions(), [1]);
+  await assert.rejects(db.query("SELECT application_revision FROM people"), { code: "42703" });
+  await Promise.all([migrate(db), migrate(db)]);
+  assert.deepEqual(await versions(), [1, 2]);
+  assert.deepEqual((await db.query(profiles)).rows, old);
+  assert.deepEqual((await db.query("SELECT application_revision FROM people ORDER BY id")).rows,
+    [{ application_revision: 1 }, { application_revision: 1 }]);
+});
