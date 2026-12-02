@@ -13,6 +13,18 @@ import { webConfig } from './web-config';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
 
+function requireCurrentFormSession(user: Person, path: string, form: FormData, session?: string) {
+  if (user.role === 'staff' && profileFormPath(path)) requireFormSession(form, formSessionContext(session));
+  if (user.role === 'admin' && path === '/dispo/sichtbarkeit') {
+    requireFormSession(form, formSessionContext(session),
+      'Die Bestätigung gehört zu einer früheren Sitzung. Prüfe den Empfängerkreis erneut an der aktuellen Schicht.');
+  }
+  if (user.role === 'admin' && path === '/dispo/schicht-zuruecknehmen') {
+    requireFormSession(form, formSessionContext(session),
+      'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Rückfrage erneut an der aktuellen Schicht.');
+  }
+}
+
 function recordId(value: unknown) {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
@@ -71,7 +83,7 @@ async function reviewPublication(pool: Pool, session: string, form: FormData) {
     `SELECT s.title,e.title AS event_title FROM shifts s JOIN events e ON e.id=s.event
      WHERE s.id=$1 AND s.visibility='draft' AND s.starts>$2 AND s.cancelled_at IS NULL`, [shift, new Date().toISOString()]);
   requireInput(draft, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
-  return publishShiftPreview(current, shift, draft, audience);
+  return publishShiftPreview(current, shift, draft, audience, formSessionContext(session));
 }
 
 function createResponder(origin: string) {
@@ -109,7 +121,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (!user && ['/anmelden', '/registrieren'].includes(path)) return authView(path, registrationOpen, { message, form });
     if (user?.role === 'admin' && form) {
       const details = await adminFailure(pool, path, form, error);
-      if (details) return adminHome(pool, user, timezone, details);
+      if (details) return adminHome(pool, user, timezone, context, details);
     }
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
@@ -136,7 +148,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (body) return respond(body, 200);
     }
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
-    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, undefined, recordId(query.get('profil'))), 200) : redirect('/dispo');
+    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, undefined, recordId(query.get('profil'))), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
     return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen), 200);
   }
@@ -179,7 +191,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, session);
         requireInput(current, 'Bitte melde dich an.');
-        if (current.role === 'staff' && profileFormPath(path)) requireFormSession(submitted, formSessionContext(session));
+        requireCurrentFormSession(current, path, submitted, session);
         return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone) : submitPlanning(db, path, submitted, timezone);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user), 404);
