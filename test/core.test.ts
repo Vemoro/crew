@@ -180,7 +180,15 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   const invalidAnswers = await mira("/interesse", unanswered, 422);
   assert.match(invalidAnswers, /beantworte alle Fragen/);
   assert.match(invalidAnswers, /<textarea[^>]*>Beispiel Tor 4<\/textarea>/);
-  await mira("/interesse", new URLSearchParams([["shift", "1"], ["answer", "Tor 4"], ["answer", "13:30"]]), 303);
+  const firstAnswer = "Tor 4\nBei der fiktiven Annahme warten";
+  await mira("/interesse", new URLSearchParams([["shift", "1"], ["answer", firstAnswer], ["answer", "13:30"]]), 303);
+  const currentAnswers = () => db.query("SELECT answers,revision FROM responses WHERE shift=1 AND person=2").then(result => result.rows[0]);
+  const beforeRead = await currentAnswers();
+  assert.match(await mira("/"), /Meine Rückmeldungen[\s\S]+<a href="\/schichten\/1">Schicht ansehen<\/a>/);
+  assert.match(await mira("/schichten/1"), /Meine Antworten[\s\S]+<dt>An welchem Eingang wartest du\?<\/dt><dd class="preserve">Tor 4\nBei der fiktiven Annahme warten<\/dd>[\s\S]+<dd class="preserve">13:30<\/dd>/);
+  assert.deepEqual(await currentAnswers(), beforeRead);
+  assert.doesNotMatch(await leni("/schichten/1"), /Meine Antworten|Bei der fiktiven Annahme warten/);
+  assert.doesNotMatch(await pending("/schichten/1", undefined, 404), /Bei der fiktiven Annahme warten/);
   assert.match(await admin("/dispo"), /An welchem Eingang wartest du\?[\s\S]+Tor 4/);
   assert.match(await mira("/"), /sicherheitsfreigabe prüfen lassen/);
   assert.match(await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422), /Fehlende geprüfte Qualifikationen/);
@@ -194,6 +202,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await admin("/dispo/nachweis", { qualification: 2, revision: 1 }, 422);
   await admin("/dispo/nachweis", { qualification: 2, revision: 3 }, 303);
   await mira("/absagen", { shift: 1, status: "interested", revision: 1 }, 303);
+  assert.doesNotMatch(await mira("/schichten/1"), /Meine Antworten|Bei der fiktiven Annahme warten/);
   await mira("/interesse", new URLSearchParams([["shift", "1"], ["answer", "Tor 6"], ["answer", "13:30"]]), 303);
   assert.match(await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422), /Bewerbung hat sich geändert/);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>0,00\s€/);
@@ -202,7 +211,10 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 2 }, 303);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>80,00\s€/);
   assert.match(await mira("/"), /Treffpunkt Tor 4/);
+  assert.match(await mira("/"), /Meine Rückmeldungen[\s\S]+<a href="\/schichten\/1">Schicht ansehen<\/a>/);
+  assert.match(await mira("/schichten/1"), /Meine Antworten[\s\S]+Tor 6[\s\S]+13:30/);
   await mira("/interesse", { shift: 2 }, 303);
+  assert.doesNotMatch(await mira("/schichten/2"), /Meine Antworten/);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>80,00\s€/);
   await admin("/dispo/einteilen", { shift: 2, person: 2, revision: 1 }, 303);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>125,00\s€/);

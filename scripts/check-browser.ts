@@ -131,7 +131,7 @@ try {
   assert.ok(((await mobileMenu.boundingBox())?.height ?? 0) >= 44);
   await mobileMenu.click();
   await staffMobile.getByRole("link", { name: "Schichten", exact: true }).click();
-  await staffMobile.getByRole("link", { name: "Schicht ansehen" }).click();
+  await staffMobile.locator("#schichten").getByRole("link", { name: "Schicht ansehen", exact: true }).click();
   await staffMobile.getByLabel("An welchem Eingang wartest du?").fill("Tor 4");
   await staffMobile.getByRole("button", { name: "Interesse melden" }).click();
   await staffMobile.getByText("Interesse gemeldet", { exact: true }).waitFor();
@@ -200,7 +200,7 @@ try {
   await admin.emulateMedia({ colorScheme: "dark" });
   await show(admin, "dispo-dunkel");
 
-  await staff.getByRole("link", { name: "Schicht ansehen", exact: true }).click();
+  await staff.locator("#schichten").getByRole("link", { name: "Schicht ansehen", exact: true }).click();
   await staff.getByRole("button", { name: "Interesse melden" }).click();
   await staff.getByText("Interesse gemeldet", { exact: true }).waitFor();
   await admin.reload();
