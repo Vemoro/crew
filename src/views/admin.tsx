@@ -67,8 +67,10 @@ function ShiftForm({ event, timezone, attempt, failure }: { event: CrewEvent; ti
       <Hidden name="shiftAttempt" value={valueOf(form, 'shiftAttempt', attempt)}/>
       <Field title="Schichtname" error={error('title')}>{control => <input {...control} name="title" required maxLength={120}
         autoFocus={Boolean(error('title'))} defaultValue={valueOf(form,'title')}/>}</Field>
-      <div className="form-grid"><Field title="Beginn">{control => <input {...control} name="starts" type="datetime-local" required defaultValue={valueOf(form,'starts')}/>}</Field>
-        <Field title="Ende">{control => <input {...control} name="ends" type="datetime-local" required defaultValue={valueOf(form,'ends')}/>}</Field></div>
+      <div className="form-grid"><Field title="Beginn" error={error('starts')}>{control => <input {...control} name="starts" type="datetime-local"
+        required autoFocus={Boolean(error('starts'))} defaultValue={valueOf(form,'starts')}/>}</Field>
+        <Field title="Ende" error={error('ends')}>{control => <input {...control} name="ends" type="datetime-local"
+          required autoFocus={Boolean(error('ends'))} defaultValue={valueOf(form,'ends')}/>}</Field></div>
       <p className="muted">Zeitzone: {timezone}</p><div className="form-grid">
         <Field title="Plätze" error={error('slots')}>{control => <input {...control} name="slots" type="number" min={1} max={999} required
           autoFocus={Boolean(error('slots'))} defaultValue={valueOf(form,'slots','1')}/>}</Field>

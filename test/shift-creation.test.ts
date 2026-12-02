@@ -66,6 +66,16 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
   assert.match(payField, /aria-invalid="true"/);
   assert.match(payField, /autofocus=""/);
   assert.match(invalidCard, /Gib die Vergütung in Euro mit höchstens zwei Nachkommastellen ein/);
+  for (const [name, value] of [['starts', ''], ['ends', '2099-02-31T12:00']] as const) {
+    const invalidTime = await post({ ...fields, [name]: value });
+    assert.equal(invalidTime.status, 422);
+    const html = await invalidTime.text();
+    assert.equal(formAttempt(html), fields.shiftAttempt);
+    const input = new RegExp(`<input\\b[^>]*\\bname="${name}"[^>]*>`).exec(affectedEvent(html))?.[0] ?? '';
+    assert.match(input, /aria-invalid="true"/);
+    assert.match(input, /aria-describedby="[^"]+-error"/);
+    assert.match(input, /autofocus=""/);
+  }
   assert.deepEqual(await revisions(), [1, 1]);
   assert.deepEqual(await shifts(), []);
 

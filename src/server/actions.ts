@@ -51,8 +51,8 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   if (previous) return `/dispo#shift-${previous.id}`;
   requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1', [event]), 'Einsatz nicht gefunden.');
   const title = field(form, 'title', 120);
-  const starts = localTime(field(form, 'starts', 16));
-  const ends = localTime(field(form, 'ends', 16));
+  const starts = localTime(field(form, 'starts', 16), 'starts');
+  const ends = localTime(field(form, 'ends', 16), 'ends');
   requireInput(starts < ends && starts > new Date().toISOString(), 'Die Schicht muss in der Zukunft starten und danach enden.');
   const slots = Number(form.get('slots'));
   if (!Number.isInteger(slots) || slots < 1 || slots > 999) {
