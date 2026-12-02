@@ -13,6 +13,14 @@ import { webConfig } from './web-config';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
 
+function requireCurrentFormSession(user: Person, path: string, form: FormData, session?: string) {
+  if (user.role === 'staff' && profileFormPath(path)) requireFormSession(form, formSessionContext(session));
+  if (user.role === 'admin' && path === '/dispo/sichtbarkeit') {
+    requireFormSession(form, formSessionContext(session),
+      'Die Bestätigung gehört zu einer früheren Sitzung. Prüfe den Empfängerkreis erneut an der aktuellen Schicht.');
+  }
+}
+
 function recordId(value: unknown) {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
@@ -64,7 +72,7 @@ async function reviewPublication(pool: Pool, session: string, form: FormData) {
     `SELECT s.title,e.title AS event_title FROM shifts s JOIN events e ON e.id=s.event
      WHERE s.id=$1 AND s.visibility='draft' AND s.starts>$2 AND s.cancelled_at IS NULL`, [shift, new Date().toISOString()]);
   requireInput(draft, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
-  return publishShiftPreview(current, shift, draft, audience);
+  return publishShiftPreview(current, shift, draft, audience, formSessionContext(session));
 }
 
 function createResponder(origin: string) {
@@ -171,7 +179,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, session);
         requireInput(current, 'Bitte melde dich an.');
-        if (current.role === 'staff' && profileFormPath(path)) requireFormSession(submitted, formSessionContext(session));
+        requireCurrentFormSession(current, path, submitted, session);
         return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone) : submitPlanning(db, path, submitted, timezone);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user), 404);
