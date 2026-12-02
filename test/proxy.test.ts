@@ -45,7 +45,7 @@ test("HTTPS-Proxy begrenzt Clients getrennt und pausiert Registrierungen", { tim
   const address = proxy.address();
   assert.ok(address && typeof address !== "string");
   const origin = `https://127.0.0.1:${address.port}`;
-  upstream = await startDynamicTestServer(database.url, origin, "paused", "127.0.0.1");
+  upstream = await startDynamicTestServer(database.url, { origin, registration: "paused", trustedProxy: "127.0.0.1" });
 
   const browser = (path: string, options: Partial<SendOptions> = {}) => send(httpsRequest, origin + path, { ca: cert, origin, ...options });
   const paused = await browser("/registrieren");

@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import type { TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createPool, type Query } from '../src/server/db';
 import { createPerson, type Role } from '../src/server/auth';
 import { migrate } from '../src/server/schema';
@@ -59,6 +61,20 @@ function testServerEnvironment(url: string, origin: string, registration: string
 }
 
 const testServerCommand = [process.execPath, '.output/server/index.mjs'];
+const originPreload = fileURLToPath(new URL('./server-origin.ts', import.meta.url));
+
+export async function createHttpTest(t: TestContext, options?: { initialize?: boolean }) {
+  const database = await createTestDatabase(options);
+  let app: ReturnType<typeof Bun.spawn> | undefined;
+  t.after(async () => {
+    try { await stopTestServer(app); } finally { await database.close(); }
+  });
+  return { ...database, async start(registration = 'open') {
+    const server = await startDynamicTestServer(database.url, { registration });
+    app = server.app;
+    return server.origin;
+  } };
+}
 
 export async function startTestServer(url: string, origin: string, registration = 'open', trustedProxy = '', port?: number) {
   const listenPort = String(port ?? new URL(origin).port);
@@ -67,11 +83,15 @@ export async function startTestServer(url: string, origin: string, registration 
   return waitForTestServer(app, listenPort);
 }
 
-export async function startDynamicTestServer(url: string, origin: string, registration: string, trustedProxy: string) {
-  const app = Bun.spawn(testServerCommand, { stdout: 'pipe', stderr: 'inherit',
-    env: { ...testServerEnvironment(url, origin, registration, trustedProxy, '0'), TEST: '' } });
-  const port = Promise.withResolvers<string>();
-  const timeout = setTimeout(() => port.reject(new Error('Der Crew-Testserver hat seinen Port nicht gemeldet.')), 5000);
+export async function startDynamicTestServer(url: string, { origin, registration = 'open', trustedProxy = '' }: {
+  origin?: string; registration?: string; trustedProxy?: string;
+} = {}) {
+  const startup = Promise.withResolvers<{ port: string; origin: string }>();
+  let endpoint: { port: string; origin: string } | undefined;
+  const app = Bun.spawn([testServerCommand[0], '--preload', originPreload, testServerCommand[1]], { stdout: 'pipe', stderr: 'inherit',
+    env: { ...testServerEnvironment(url, '', registration, trustedProxy, '0'), TEST: '' },
+    ipc(message) { if (endpoint && message === endpoint.origin) startup.resolve(endpoint); } });
+  const timeout = setTimeout(() => startup.reject(new Error('Der Crew-Testserver hat Port und Origin nicht bestätigt.')), 5000);
   const decoder = new TextDecoder();
   let remainder = '';
   void app.stdout.pipeTo(new WritableStream<Uint8Array>({
@@ -80,15 +100,18 @@ export async function startDynamicTestServer(url: string, origin: string, regist
       remainder = lines.pop() ?? '';
       for (const line of lines) {
         const announced = /^➜ Listening on: http:\/\/127\.0\.0\.1:(\d+)\/$/.exec(line.trim())?.[1];
-        if (announced) port.resolve(announced);
+        if (announced && !endpoint) {
+          endpoint = { port: announced, origin: origin ?? `http://127.0.0.1:${announced}` };
+          app.send(endpoint.origin);
+        }
       }
     },
-    close() { port.reject(new Error('Der Crew-Testserver endete vor der Portmeldung.')); },
-  })).catch(port.reject);
+    close() { startup.reject(new Error('Der Crew-Testserver endete vor der Startbestätigung.')); },
+  })).catch(startup.reject);
   try {
-    const listenPort = await port.promise;
-    await waitForTestServer(app, listenPort);
-    return { app, port: Number(listenPort) };
+    const ready = await startup.promise;
+    await waitForTestServer(app, ready.port);
+    return { app, port: Number(ready.port), origin: ready.origin };
   } catch (error) {
     await stopTestServer(app);
     throw error;
@@ -101,7 +124,7 @@ async function waitForTestServer(app: ReturnType<typeof Bun.spawn>, listenPort: 
   const deadline = AbortSignal.timeout(5000);
   while (app.exitCode === null && !deadline.aborted) {
     try {
-      const ready = await fetch(`http://127.0.0.1:${listenPort}/ready`, { signal: deadline });
+      const ready = await fetch(`http://127.0.0.1:${listenPort}/ready`, { signal: deadline, proxy: false, redirect: 'manual' });
       if (ready.ok && app.exitCode === null) return app;
     } catch { /* Der Server startet oder die Bereitschaftsfrist ist abgelaufen. */ }
     await Bun.sleep(50);
