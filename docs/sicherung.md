@@ -25,6 +25,7 @@ Wähle eine erfolgreich erstellte Sicherungsdatei aus und prüfe die zugehörige
 ```sh
 backup=/geschuetzt/crew-sicherung-20260101T120000Z.sql
 sha256sum --check "$backup.sha256" &&
+docker compose -p crew-restore build crew &&
 docker compose -p crew-restore up -d --wait postgres &&
 docker compose -p crew-restore exec -T postgres psql -X -U crew -d crew \
   --single-transaction -v ON_ERROR_STOP=1 < "$backup" &&

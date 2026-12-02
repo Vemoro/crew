@@ -21,6 +21,7 @@ async function staffReview(db: Query, person: Staff, failure?: Failure) {
   return <li id={`person-${person.id}`} tabIndex={failure?.type === 'application' ? -1 : undefined} key={person.id}><details open={Boolean(failure)}><summary>{person.name}{' '}
     {suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}</summary>
     <Alert message={failure?.message}/><p>{person.email}</p><p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
+    {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
     {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
     <Qualifications entries={qualifications} admin/><Requests entries={requests}/>
     {person.status === 'active' && !suspended && <details open={Boolean(values)}><summary>Nachweis anfordern</summary>
