@@ -77,7 +77,7 @@ test("Schichtinteresse ist an die geladene Rückmeldung und die Anmeldesitzung g
   assert.deepEqual(await state(mira.id), first);
   assert.equal((await visit("/interesse", cookie, { ...original, answer: winner })).status, 303);
   assert.deepEqual(await state(mira.id), first);
-  const absent = { shift: 1, status: "interested", revision: 1 };
+  const absent = { shift: 1, status: "interested", revision: 1, formContext: original.formContext };
   assert.equal((await visit("/absagen", cookie, absent)).status, 303);
   assert.equal((await visit("/absagen", cookie, absent)).status, 303);
   const correction = await visit("/interesse", cookie, { ...original, answer: "Alte Korrektur" });
