@@ -48,7 +48,7 @@ function Profile({ user, qualifications, formContext, evidenceFailure, qualifica
   const replacement = qualifications.find(entry => entry.id === replacementId && (!failedReplacement ||
     evidenceFailure?.form.get('revision') === String(entry.revision)));
   const stale = Boolean(failedReplacement && !replacement);
-  return <Box title="Profil und Qualifikationen" id="profil">
+  return <Box title="Profil und Qualifikationen" id="profil" tabIndex={-1}>
     <Form action="/verfuegbarkeit"><Hidden name="formContext" value={formContext}/>
       <Field title="Typische Verfügbarkeit oder Hinweis">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={user.availability}/>}</Field>
       <Submit>Verfügbarkeit speichern</Submit></Form>
@@ -183,7 +183,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     <Box title="Aufgaben" id="aufgaben"><Requests entries={requests} actions={request => request.state === 'open' &&
       <a href={`/?nachforderung=${requestedNameKey(profileOptions.formContext, request)}#qualifikation-einreichen`}
         aria-label={`Bezeichnung übernehmen: ${request.name}`}>Bezeichnung übernehmen</a>}/>{user.review_note && <p>{user.review_note}</p>}
-      {tasks.length ? <ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}</Box>
+      {tasks.length ? <><ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul>
+        <p><a href="/#profil">Qualifikationen ansehen</a></p></> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}</Box>
     <Profile user={user} qualifications={qualifications} {...profileOptions} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
 }
 
