@@ -181,12 +181,14 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Rückmeldungen.</Empty>}</div>;
 }
 
-function NewEvent({ open, failure }: { open: boolean; failure?: Failure }) {
+function NewEvent({ open, formContext, failure }: { open: boolean; formContext: string; failure?: Failure }) {
   const form = failure?.form;
   const error = (key: string) => failure?.field === key ? failure.message : undefined;
-  return <details id="neuer-einsatz" open={open}><summary>Einsatz anlegen</summary><Alert message={failure?.field ? undefined : failure?.message}/>
+  return <details id="neuer-einsatz" open={open} tabIndex={failure ? -1 : undefined}><summary>Einsatz anlegen</summary>
+    <Alert message={failure?.field ? undefined : failure?.message} focus={!form}/>
     <Form action="/dispo/einsatz">
       <Hidden name="creationRequest" value={eventCreationRequest(form) ?? crypto.randomUUID()}/>
+      <Hidden name="formContext" value={formContext}/>
       <div className="form-grid">
       <Field title="Einsatzname" error={error('title')}>{control => <input {...control} name="title" required maxLength={120}
         autoFocus={Boolean(error('title'))} defaultValue={valueOf(form,'title')}/>}</Field>
@@ -245,5 +247,6 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
     <Box title="Personal" id="personal">{staff.length > 0 && <StaffFilters query={query} status={status}/>}
       {people.length ? <ul className="items">{people}</ul> : <Empty>{staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
-    <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} failure={newEventFailure}/>{eventViews}</Box></> });
+    <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext}
+      failure={newEventFailure}/>{eventViews}</Box></> });
 }

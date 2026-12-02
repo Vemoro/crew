@@ -115,10 +115,12 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.doesNotMatch(noMatch, /id="person-2"/);
   assert.match(await admin("/dispo/einsatz", { title: "Stadtfest West", location: "Musterhalle", reference: "Desk DEMO-1",
     instructions: "Treffpunkt Tor 4" }, 422, "https://not-crew.example.test"), /Ursprung/);
-  const creationRequest = (await admin("/dispo")).match(/name="creationRequest" value="([^"]+)"/)?.[1];
-  assert.ok(creationRequest);
+  const eventForm = /<form[^>]+action="\/dispo\/einsatz"[^>]*>[\s\S]*?<\/form>/.exec(await admin("/dispo"))?.[0] ?? "";
+  const creationRequest = eventForm.match(/name="creationRequest" value="([^"]+)"/)?.[1];
+  const eventContext = eventForm.match(/name="formContext" value="([a-f0-9]+)"/)?.[1];
+  assert.ok(creationRequest && eventContext);
   await admin("/dispo/einsatz", { title: "Stadtfest West", location: "Musterhalle", reference: "Desk DEMO-1",
-    instructions: "Treffpunkt Tor 4", creationRequest }, 303);
+    instructions: "Treffpunkt Tor 4", creationRequest, formContext: eventContext }, 303);
 
   async function addShift(title: string, pay: string, day: number, start: string, end: string, fields: FormFields = {}) {
     const form = /<form[^>]+action="\/dispo\/schicht"[^>]*>[\s\S]*?<\/form>/.exec(await admin("/dispo"))?.[0] ?? "";

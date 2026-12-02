@@ -1,7 +1,7 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { eventCreationRequest, expiration, field, id, lines, localTime, requireFormSession } from './forms';
-import { EvidenceInputError, FormFieldError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
+import { EvidenceInputError, FormFieldError, FormSessionError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
@@ -95,15 +95,14 @@ async function changeShift(db: Query, shift: number, path: string, form: FormDat
   return `/dispo#shift-${shift}`;
 }
 
-async function addEvent(db: Query, form: FormData, creator: string) {
+async function addEvent(db: Query, form: FormData, creator: string, formContext: string) {
   const request = eventCreationRequest(form);
-  requireInput(request, 'Bitte prüfe das Einsatzformular und sende es erneut.');
-  const prior = await first<{ id: number; creator_auth_id: string }>(db,
+  const prior = request && await first<{ id: number; creator_auth_id: string }>(db,
     'SELECT id,creator_auth_id FROM events WHERE creation_request=$1', [request]);
-  if (prior) {
-    requireInput(prior.creator_auth_id === creator, 'Öffne das Formular für diesen Einsatz erneut.');
-    return `/dispo#event-${prior.id}`;
-  }
+  if (prior && prior.creator_auth_id === creator) return `/dispo#event-${prior.id}`;
+  requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Einsatz im aktuellen Formular erneut ein.');
+  if (prior) throw new FormSessionError('Öffne das Formular für einen neuen Einsatz und gib die Daten erneut ein.');
+  requireInput(request, 'Bitte prüfe das Einsatzformular und sende es erneut.');
   const result = await db.query<{ id: number }>(`INSERT INTO events
     (title,location,reference,instructions,creation_request,creator_auth_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
   [field(form, 'title', 120), field(form, 'location', 180), field(form, 'reference', 250, false),
@@ -160,7 +159,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       await withdrawQualificationRequest(db, person, name, id(form, 'revision'));
       return `/dispo?profil=${person}#person-${person}`;
     }
-    case '/dispo/einsatz': return addEvent(db, form, creator);
+    case '/dispo/einsatz': return addEvent(db, form, creator, formContext);
     case '/dispo/schicht': return addShift(db, form, creator, shiftSecret, formContext);
     case '/dispo/sichtbarkeit':
     case '/dispo/einladen':
