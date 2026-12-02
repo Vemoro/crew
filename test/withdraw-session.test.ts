@@ -48,9 +48,16 @@ test("Alte Absageformulare können keinen Platz und kein Interesse eines anderen
   }
 
   const first = await login("mira@example.test");
-  const oldContext = profileFormContext((await visit("/", first)).text);
-  const oldAbsence = { shift: 1, revision: 1, status: "assigned", formContext: oldContext };
-  const oldInterest = { shift: 2, revision: 1, status: "interested", formContext: oldContext };
+  const portal = (await visit("/", first)).text;
+  const responseForms = [...portal.matchAll(/<form\b[^>]*action="\/absagen"[^>]*>([\s\S]*?)<\/form>/g)].map(form => form[1]);
+  function formFor(shift: number, status: string) {
+    const form = responseForms.find(markup => markup.includes(`name="shift" value="${shift}"`) && markup.includes(`name="status" value="${status}"`));
+    assert.ok(form, `Formular für ${status} an Schicht ${shift} fehlt`);
+    assert.match(form, /name="revision" value="1"/);
+    return { shift, revision: 1, status, formContext: profileFormContext(form) };
+  }
+  const oldAbsence = formFor(1, "assigned");
+  const oldInterest = formFor(2, "interested");
   const before = await snapshot();
   const second = await login("leni@example.test", first);
   for (const form of [oldAbsence, oldInterest]) {
