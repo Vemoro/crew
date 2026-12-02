@@ -42,7 +42,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   assert.doesNotMatch((await visit("/", other)).html, /Bitte den neuen Nachweis/);
   await visit("/dispo/nachweis-zuruecknehmen", admin, { qualification: 1, revision: 1 }, 303);
   await visit("/dispo/nachweis", admin, { qualification: 1, revision: 1 }, 422);
-  await visit("/interesse", mira, { shift: 2 }, 422);
+  await visit("/interesse", mira, { shift: 2, formContext, replyRevision: 0 }, 422);
   await visit("/dispo/einteilen", admin, { shift: 3, person: 2, revision: 1 }, 422);
   assert.match((await visit("/dispo", admin)).html, /Besetzung prüfen\. Fehlende geprüfte Nachweise: funk/);
   assert.match((await visit("/", mira)).html, /Erwartete Vergütung<\/span><strong>80,00\s€/);

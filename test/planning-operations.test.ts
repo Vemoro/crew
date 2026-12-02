@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { shiftQuery } from "../src/server/planning";
-import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, type FormRequest } from "./runtime";
+import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, profileFormContext, type FormRequest } from "./runtime";
 
 test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz und nimmt die Schicht zurück", async t => {
   const database = await createTestDatabase();
@@ -62,7 +62,7 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   const after = (await visit("/", { cookie: mira })).body;
   assert.match(after, /Durch die Dispo freigegeben/);
   assert.match(after, /Erwartete Vergütung<\/span><strong>45,00\s€/);
-  await visit("/interesse", { cookie: leni, data: { shift: 1 }, expected: 303 });
+  await visit("/interesse", { cookie: leni, data: { shift: 1, formContext: profileFormContext(invitation.body), replyRevision: 0 }, expected: 303 });
   await visit("/dispo/einteilen", { cookie: admin, data: { shift: 1, person: 3, revision: 1 }, expected: 303 });
   await visit("/dispo/schicht-zuruecknehmen", { cookie: admin, data: { shift: 1, revision: 2 }, expected: 422 });
   await visit("/dispo/schicht-zuruecknehmen", { cookie: admin, data: { shift: 1, revision: 3 }, expected: 303 });
@@ -72,7 +72,7 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   await visit("/dispo/einladen", { cookie: admin, data: { shift: 2, person: 4 }, expected: 303 });
   assert.equal((await byId(2)).placement_revision, 2);
   await visit("/dispo/schicht-zuruecknehmen", { cookie: admin, data: { shift: 2, revision: 1 }, expected: 422 });
-  await visit("/interesse", { cookie: mira, data: { shift: 1 }, expected: 422 });
+  await visit("/interesse", { cookie: mira, data: { shift: 1, formContext: profileFormContext(after), replyRevision: 2 }, expected: 422 });
   const cancelled = (await visit("/", { cookie: leni })).body;
   assert.match(cancelled, /Schicht zurückgenommen/);
   assert.match(cancelled, /Erwartete Vergütung<\/span><strong>0,00\s€/);

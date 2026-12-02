@@ -1,8 +1,8 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
-import { expiration, field, id, lines, localTime } from './forms';
+import { expiration, field, id, lines, localTime, replyFormRevision } from './forms';
 import { EvidenceInputError, qualificationName, requireInput } from './inputs';
-import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
+import { assign, cancelShift, changedInterest, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { requestQualification, reviewQualification, submitQualification } from './qualifications';
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
@@ -28,8 +28,10 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
   requireInput(user.status === 'active', 'Die Dispo muss deine Bewerbung zuerst freigeben.');
   const shift = id(form, 'shift');
   if (path === '/interesse') {
+    const revision = replyFormRevision(form);
+    requireInput(revision !== undefined, changedInterest);
     const answers = form.getAll('answer').map(value => typeof value === 'string' ? value.trim() : '');
-    await respond(db, shift, user.id, answers, timezone);
+    await respond(db, shift, user.id, revision, answers, timezone);
   } else {
     const status = field(form, 'status', 10);
     requireInput(status === 'interested' || status === 'assigned', 'Antwortstatus prüfen.');

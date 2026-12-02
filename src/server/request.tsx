@@ -12,6 +12,12 @@ import { webConfig } from './web-config';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
 
+function requirePersonalFormSession(path: string, form: FormData, context: string) {
+  if (profileFormPath(path)) requireFormSession(form, context);
+  if (path === '/interesse') requireFormSession(form, context,
+    'Das Formular gehört zu einer früheren Sitzung. Bitte öffne die Schichtdetails erneut.');
+}
+
 function recordId(value: unknown) {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
@@ -67,7 +73,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
-      return await shiftView(pool, user, shift, timezone, { message, form }) ?? notice(message, user);
+      return await shiftView(pool, user, shift, timezone, context, { message, form }) ?? notice(message, user);
     }
     return notice(message, user, user?.role === 'staff' && profileFormPath(path));
   }
@@ -82,7 +88,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     const shift = recordId(/^\/schichten\/(\d+)$/.exec(path)?.[1]);
     if (shift && user?.role === 'staff' && user.status === 'active') {
-      const body = await shiftView(pool, user, shift, timezone);
+      const body = await shiftView(pool, user, shift, timezone, context);
       if (body) return respond(body, 200);
     }
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
@@ -124,7 +130,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, session);
         requireInput(current, 'Bitte melde dich an.');
-        if (current.role === 'staff' && profileFormPath(path)) requireFormSession(submitted, formSessionContext(session));
+        if (current.role === 'staff') requirePersonalFormSession(path, submitted, formSessionContext(session));
         return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone) : submitPlanning(db, path, submitted, timezone);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user), 404);

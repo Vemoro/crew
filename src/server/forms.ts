@@ -7,9 +7,15 @@ export function formSessionContext(session?: string) {
   return session ? createHash('sha256').update('crew-form-session\0').update(session).digest('hex') : '';
 }
 
-export function requireFormSession(form: FormData, context: string) {
-  requireInput(context && form.get('formContext') === context,
-    'Das Formular gehört zu einer früheren Sitzung. Bitte öffne dein aktuelles Profil und gib die Änderungen dort ein.');
+export function requireFormSession(form: FormData, context: string, message =
+  'Das Formular gehört zu einer früheren Sitzung. Bitte öffne dein aktuelles Profil und gib die Änderungen dort ein.') {
+  requireInput(context && form.get('formContext') === context, message);
+}
+
+export function replyFormRevision(form: FormData) {
+  const value = form.get('replyRevision');
+  if (typeof value !== 'string' || !/^\d{1,10}$/.test(value) || Number(value) > 2147483647) return undefined;
+  return Number(value);
 }
 
 export function field(form: FormData, key: string, max: number, required = true) {
