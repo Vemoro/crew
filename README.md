@@ -24,14 +24,20 @@
 
 Bei wiederkehrenden Veranstaltungen ändern sich Ort, Uhrzeit und Besetzung. Die Dispo muss wissen, wer für eine Schicht infrage kommt, welche Nachweise fehlen und welche Zusagen bereits verbindlich sind. In Crew hängen diese Informationen am jeweiligen Poolprofil und an der Schicht. Frei gewordene Plätze können gezielt neu besetzt werden.
 
-Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Fragen zur Schicht beantwortet es direkt bei der Bewerbung. Aufgaben wie ein nachzureichender PDF-Nachweis bleiben sichtbar, bis die Dispo sie geprüft hat.
+Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Offene Angebote zeigen, welche geprüften Nachweise bereits für die Bewerbung fehlen. Fragen zur Schicht beantwortet es direkt bei der Bewerbung. Bei einer bevorstehenden bestätigten Schicht zeigt Crew nachträglich fehlende geprüfte Nachweise direkt an der Schicht. Geprüfte Nachforderungen bleiben im Portal als erledigt sichtbar. Nimmt die Dispo eine offene Nachforderung zurück, verschwindet die Aufgabe.
+
+Öffne unter „Als Nächstes“ bei deiner bestätigten, noch nicht begonnenen Schicht „Schicht ansehen“. Wenn die Dispo einen Treffpunkt oder Hinweise hinterlegt hat, findest du den Text im Abschnitt „Treffpunkt und Hinweise“.
+
+Für einen neuen Eintrag wähle im Profil „Qualifikation einreichen“. Öffne einen vorhandenen Eintrag über „Nachweis bearbeiten“. Markiere „Vorhandene PDF behalten“, wenn du die Datei weiterverwenden möchtest. Wähle eine neue PDF aus, wenn du die Datei ersetzen möchtest. „Änderungen prüfen“ öffnet die Rückfrage. Nach der Bestätigung prüft die Dispo den neuen Stand. Ohne JavaScript bestätigst du die Änderungen über das Kontrollkästchen im Formular. Wenn sich der Nachweis inzwischen geändert hat, öffne den aktuellen Stand erneut.
+
+Bei einer offenen Nachforderung führt „Bezeichnung übernehmen“ zum Formular „Qualifikation einreichen“. Crew füllt die Bezeichnung aus. Für einen neuen Eintrag kannst du Datum und PDF ergänzen und den Nachweis einreichen. Öffne einen vorhandenen gleichnamigen Nachweis im Profil über „Nachweis bearbeiten“.
 
 ## So läuft ein Einsatz
 
-1. **Personal aufnehmen.** Bewerbende geben ihre Grunddaten und typische Verfügbarkeit an. Die Dispo entscheidet über die Aufnahme in den Pool und prüft Qualifikationen und PDF-Nachweise.
-2. **Schichten vorbereiten.** Die Dispo erfasst Ort, Zeitraum, Plätze und Pauschale. Je Schicht kann sie Qualifikationen und Pflichtfragen festlegen. Beim Veröffentlichen bestimmt sie, ob die Schicht für den aktiven Pool oder nur für Eingeladene sichtbar ist.
-3. **Verbindlich einteilen.** Poolmitglieder melden Interesse und beantworten die Fragen zur Schicht. Crew prüft bei der Vergabe verfügbare Plätze, Überschneidungen und die fälligen Qualifikationen.
-4. **Änderungen koordinieren.** Die Dispo kann künftige Einsatzdetails korrigieren, einen Platz freigeben oder eine Schicht zurücknehmen. Wenn Personal eine Zusage absagt, kann die Dispo den Platz neu besetzen. Das Portal zeigt die aktualisierte erwartete Vergütung.
+1. **Personal aufnehmen.** Bewerbende geben ihre Grunddaten und typische Verfügbarkeit an. Die Dispo kann den Personalabschnitt nach Name, Kontaktadresse und Bewerbungsstatus filtern. Sie entscheidet über die Aufnahme in den Pool und prüft Qualifikationen und PDF-Nachweise. Der PDF-Link an der Prüfkarte gehört zum angezeigten Nachweisstand. Wenn sich der Nachweis geändert hat, führt Crew zurück zum Personalprofil für die aktuelle Fassung.
+2. **Schichten vorbereiten.** Die Dispo erfasst Ort, Zeitraum, Plätze und Pauschale. Je Schicht kann sie Qualifikationen und Pflichtfragen festlegen. Sie wählt „Aktiver Pool“ oder „Nur eingeladene Personen“ und prüft auf der Bestätigungsseite, wer die Schicht sehen wird. Nach einem Sitzungswechsel öffnet sie die Bestätigung erneut. Eine Einladungsschicht erscheint erst für einzeln eingeladene Personen.
+3. **Verbindlich einteilen.** Poolmitglieder melden Interesse und beantworten die Fragen zur Schicht. Im Schichtdetail sehen sie, welche geprüften Nachweise vor der Bewerbung und welche erst vor der Einteilung fehlen. Crew prüft bei der Vergabe verfügbare Plätze, Überschneidungen und die fälligen Qualifikationen.
+4. **Änderungen koordinieren.** Die Dispo kann künftige Einsatzdetails korrigieren, einen Platz freigeben oder eine Schicht zurücknehmen. Öffne nach einem Sitzungswechsel die Rückfrage zur Schichtrücknahme erneut an der aktuellen Schicht. Gibt die Dispo einen Platz frei, sieht die betroffene Person den Status auch im Schichtdetail. Sind die Bewerbungsvoraussetzungen erfüllt, kann sie erneut Interesse melden. Wenn Personal eine Zusage absagt, kann die Dispo den Platz neu besetzen. Das Portal zeigt die aktualisierte erwartete Vergütung.
 
 Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personalpool aus. Zum Abbau lädt sie ausgewählte Personen ein. Mira beantwortet für den Aufbau die Frage nach dem Treffpunkt. Nach ihrer Einteilung stehen die bestätigte Schicht und 80 € erwartete Vergütung im Portal. [Durchgespielter Musterfall](scripts/check-browser.ts)
 
@@ -40,7 +46,7 @@ Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personal
 | Bereich | Was du in Crew erledigst |
 | --- | --- |
 | **Bewerbung und Pool** | Grunddaten und typische Verfügbarkeit erfassen, Bewerbungen prüfen und Personen in den Pool aufnehmen. Zugänge bei Bedarf sperren und wieder freigeben. |
-| **Qualifikationen und Aufgaben** | PDF-Nachweise einreichen und prüfen. Fehlende Nachweise anfordern, frühere Prüfungen zurücknehmen und fällige Aufgaben im Personalportal verfolgen. |
+| **Qualifikationen und Aufgaben** | PDF-Nachweise einreichen, prüfen und frühere Prüfungen zurücknehmen. Fehlende Nachweise anfordern, offene Nachforderungen im Poolprofil zurücknehmen und Aufgaben im Personalportal verfolgen. |
 | **Einsätze und Schichten** | Mehrere Schichten pro Einsatz planen, Sichtbarkeit und Voraussetzungen festlegen, Fragen stellen und Plätze verbindlich besetzen. Künftige Details korrigieren und freigegebene Plätze neu besetzen. |
 | **Personalportal und PWA** | Angebote, Einladungen, Zusagen und Aufgaben ansehen. Interesse melden, Nachweise hochladen und eigene Einteilungen absagen. Crew aus einem unterstützten Browser als App öffnen. |
 | **Erwartete Vergütung** | Pauschalen je Schicht hinterlegen. Das Portal addiert die Beträge der bestätigten Schichten, die noch laufen oder bevorstehen. |
