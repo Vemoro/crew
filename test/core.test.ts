@@ -123,7 +123,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
     instructions: "Treffpunkt Tor 4", creationRequest, formContext: eventContext }, 303);
 
   async function addShift(title: string, pay: string, day: number, start: string, end: string, fields: FormFields = {}) {
-    const form = await admin("/dispo");
+    const form = /<form[^>]+action="\/dispo\/schicht"[^>]*>[\s\S]*?<\/form>/.exec(await admin("/dispo"))?.[0] ?? "";
     const shiftAttempt = /name="shiftAttempt" value="([^"]+)"/.exec(form)?.[1];
     const formContext = /name="formContext" value="([a-f0-9]+)"/.exec(form)?.[1];
     assert.ok(shiftAttempt && formContext);

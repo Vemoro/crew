@@ -31,13 +31,15 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
   const admin = await login('dispo-a@example.test');
   const peer = await login('dispo-b@example.test');
   const staff = await login('staff@example.test');
+  const affectedEvent = (html: string) => /<article id="event-1"[\s\S]*?<\/article>/.exec(html)?.[0] ?? '';
   const formAttempt = (body: string) => {
     const attempt = /name="event" value="1"\/><input[^>]*name="shiftAttempt" value="([^"]+)"/.exec(body)?.[1];
     assert.ok(attempt);
     return attempt;
   };
   const sessionContext = (body: string) => {
-    const context = /name="formContext" value="([a-f0-9]+)"/.exec(body)?.[1];
+    const form = /<form[^>]+action="\/dispo\/schicht"[^>]*>[\s\S]*?<\/form>/.exec(affectedEvent(body))?.[0] ?? '';
+    const context = /name="formContext" value="([a-f0-9]+)"/.exec(form)?.[1];
     assert.ok(context);
     return context;
   };
@@ -73,7 +75,6 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
   const invalidTitle = await post({ ...fields, title: ' ', pay: 'ungültig' });
   assert.equal(invalidTitle.status, 422);
   const titleCard = await invalidTitle.text();
-  const affectedEvent = (html: string) => /<article id="event-1"[\s\S]*?<\/article>/.exec(html)?.[0] ?? '';
   const titleField = /<input\b[^>]*\bname="title"[^>]*>/.exec(affectedEvent(titleCard))?.[0] ?? '';
   assert.match(titleField, /aria-invalid="true"/);
   assert.match(titleField, /autofocus=""/);
