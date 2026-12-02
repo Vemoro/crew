@@ -12,6 +12,6 @@ Halte Commit, Laufzeitversion, isolierte Prüfstände und Datum fest. Verknüpfe
 | Codegröße und Felder | `bun run lint` und `bun run check:fields` am Kandidaten ausführen. Datei- und Funktionsgrenzen, Raster und gemeinsame Felder bestehen die Prüfung. |
 | Gestaltung und Bedienung | Browserläufe in Chromium und WebKit am Kandidaten ausführen. Halte die Axe-Ergebnisse in Chromium sowie die Prüfung von Tastatur, Fokus, Fehlerkorrektur, Dialogen, Hell und Dunkel und schmalen Touch-Ansichten fest. Vergleiche geänderte Ansichten mit dem dokumentierten Ausgangsstand. |
 | Öffentliche Auslieferung | Git-Historie, Issues, PRs, Beispiele, Auslieferungsdateien und Prüfnachweise auf veröffentlichbare Inhalte kontrollieren. Lizenz und zugehörigen Quellstand prüfen. |
-| Freigabe | Abnahme am Kandidatenstand dokumentieren. Merge, Release 0.1.0.0 und öffentliche Sichtbarkeit erfordern die Freigabe der Maintainer. |
+| Freigabe | Abnahme am Kandidatenstand dokumentieren. Merge, Tag, Release und eine Änderung der Repository-Sichtbarkeit erfordern die ausdrückliche Freigabe der Maintainer. |
 
 [Entwicklung](entwicklung.md#änderungen-prüfen) · [Quellpaket](quellpaket.md) · [Versionshinweise](../CHANGELOG.md)
