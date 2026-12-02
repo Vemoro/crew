@@ -5,7 +5,7 @@ import { Alert, Field, Form, Hidden, Submit, page } from './ui';
 export function passwordView(user: Person, context: string, error?: InputError) {
   const fieldError = error instanceof PasswordChangeInputError ? error : undefined;
   const title = 'Passwort ändern';
-  return page({ user, title, children: <div className="narrow"><h1>{title}</h1>
+  return page({ user, formContext: context, title, children: <div className="narrow"><h1>{title}</h1>
     <p>Nach der Änderung meldet Crew alle Sitzungen dieses Kontos ab. Melde dich anschließend mit dem neuen Passwort an.</p>
     {fieldError && <p><a href={`#password-${fieldError.field}`}>Zum Feld mit der Fehlermeldung</a></p>}
     <Alert message={fieldError ? undefined : error?.message}/>

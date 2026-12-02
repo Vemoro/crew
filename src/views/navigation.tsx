@@ -18,7 +18,9 @@ function groups(user: Person | undefined, registrationOpen: boolean): Group[] {
     ? [['/anmelden', 'Anmelden'], ['/registrieren', 'Registrieren']] : [['/anmelden', 'Anmelden']] }];
 }
 
-function SidebarPanel({ user, registrationOpen, compact }: { user?: Person; registrationOpen: boolean; compact?: boolean }) {
+function SidebarPanel({ user, formContext, registrationOpen, compact }: {
+  user?: Person; formContext: string; registrationOpen: boolean; compact?: boolean;
+}) {
   return <nav className={`sidebar-panel ${compact ? 'mobile-nav-panel' : 'desktop-nav'}`} aria-label="Hauptnavigation">
     <div className="sidebar-work">
       {user && <a data-overview href={user.role === 'admin' ? '/dispo' : '/'}>Übersicht</a>}
@@ -34,19 +36,20 @@ function SidebarPanel({ user, registrationOpen, compact }: { user?: Person; regi
         <a href="/konto/passwort">Passwort ändern</a></>}
       <a href="https://github.com/Vemoro/crew/blob/main/docs/installation.md#crew-als-app-installieren">Dokumentation</a>
       <a href="https://github.com/Vemoro/crew">Crew-Projekt auf GitHub</a>
-      {user && <form method="post" action="/abmelden" className="sign-out"><button type="submit">Abmelden</button></form>}
+      {user && <form method="post" action="/abmelden" className="sign-out">
+        <input type="hidden" name="formContext" value={formContext}/><button type="submit">Abmelden</button></form>}
       <small className="sidebar-version">Crew {crewVersion}</small>
     </div>
   </nav>;
 }
 
-export function Sidebar({ user, registrationOpen }: { user?: Person; registrationOpen: boolean }) {
+export function Sidebar({ user, formContext, registrationOpen }: { user?: Person; formContext: string; registrationOpen: boolean }) {
   const home = user?.role === 'admin' ? '/dispo' : '/';
   return <aside className="sidebar">
     <a className="brand" href={home}><img src="/icon.svg" alt="" width="28" height="28"/>Crew<span aria-hidden="true">.</span></a>
-    <SidebarPanel user={user} registrationOpen={registrationOpen}/>
+    <SidebarPanel user={user} formContext={formContext} registrationOpen={registrationOpen}/>
     <details className="mobile-nav"><summary>Menü</summary>
-      <SidebarPanel user={user} registrationOpen={registrationOpen} compact/>
+      <SidebarPanel user={user} formContext={formContext} registrationOpen={registrationOpen} compact/>
     </details>
   </aside>;
 }

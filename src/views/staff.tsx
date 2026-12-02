@@ -1,25 +1,37 @@
+import { createHash } from 'node:crypto';
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
+import { localCalendarDate } from '../server/calendar';
 import { first, rows, type Query } from '../server/db';
-import { canSee, missingQualifications, shiftQuery, type Reply, type Shift } from '../server/planning';
+import { replyFormRevision } from '../server/forms';
+import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, money, page, valueOf, type StatusName } from './ui';
 
-export function authView(path: string, registrationOpen: boolean, failure?: { message: string; form?: FormData }) {
+export function authView(path: string, registrationOpen: boolean, details?: {
+  message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
+}) {
+  const { savedApplication, switchingAccount } = details ?? {};
   const registering = path === '/registrieren' && registrationOpen;
-  const title = registering ? 'Für den Personalpool bewerben' : 'Bei Crew anmelden';
-  return page({ title, registrationOpen, children: <div className="narrow"><h1>{title}</h1>
+  const title = savedApplication ? 'Deine Bewerbung wurde gespeichert' : switchingAccount ? 'Konto wechseln'
+    : registering ? 'Für den Personalpool bewerben' : 'Bei Crew anmelden';
+  return page({ title, registrationOpen: registrationOpen && !savedApplication && !switchingAccount, children: <div className="narrow"><h1>{title}</h1>
     {registering && <p>Die Dispo prüft deine Bewerbung. Den Status und deine Nachweise siehst du anschließend im Portal.</p>}
     {path === '/registrieren' && !registrationOpen && <p>Die Selbstregistrierung ist derzeit pausiert.</p>}
-    <Alert message={failure?.message}/><Form action={registering ? '/registrieren' : '/anmelden'}>
-      {registering && <Field title="Name">{control => <input {...control} name="name" autoComplete="name" defaultValue={valueOf(failure?.form,'name')} required maxLength={100}/>}</Field>}
-      <Field title="E-Mail-Adresse">{control => <input {...control} type="email" name="email" autoComplete="email" defaultValue={valueOf(failure?.form,'email')} required/>}</Field>
+    {details?.shift && <p>Melde dich an, um die Schichtdetails zu öffnen.</p>}
+    {savedApplication && <p>Die automatische Anmeldung ist fehlgeschlagen. Melde dich mit der E-Mail-Adresse und dem Passwort deiner Bewerbung an.</p>}
+    {switchingAccount && <p>Dein bisheriges Konto bleibt bis zum erfolgreichen Wechsel angemeldet. <a href="/">Zum bisherigen Konto</a></p>}
+    <Alert message={details?.message}/><Form action={registering ? '/registrieren' : '/anmelden'}>
+      {details?.shift && <Hidden name="schicht" value={details.shift}/>}
+      {details?.staleSession && <Hidden name="staleSession" value={details.staleSession}/>}
+      {registering && <Field title="Name">{control => <input {...control} name="name" autoComplete="name" defaultValue={valueOf(details?.form,'name')} required maxLength={100}/>}</Field>}
+      <Field title="E-Mail-Adresse">{control => <input {...control} type="email" name="email" autoComplete="email" defaultValue={valueOf(details?.form,'email')} required/>}</Field>
       <Field title="Passwort" hint={registering ? 'Mindestens 12 Zeichen.' : undefined}>{control =>
         <input {...control} name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'}
           required minLength={registering ? 12 : undefined} maxLength={128}/>}</Field>
-      {registering && <Field title="Verfügbarkeit">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={valueOf(failure?.form,'availability')}/>}</Field>}
-      <Submit>{registering ? 'Bewerbung starten' : 'Anmelden'}</Submit>
+      {registering && <Field title="Verfügbarkeit">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={valueOf(details?.form,'availability')}/>}</Field>}
+      <Submit>{registering ? 'Bewerbung starten' : switchingAccount ? 'Zum neuen Konto wechseln' : 'Anmelden'}</Submit>
     </Form></div> });
 }
 
@@ -27,36 +39,95 @@ export async function loadQualifications(db: Query, person: number) {
   return rows<Qualification>(db, 'SELECT id,person,name,valid_until,verified,revision,evidence IS NOT NULL AS has_evidence FROM qualifications WHERE person=$1 ORDER BY name', [person]);
 }
 
-export async function loadRequests(db: Query, person: number) {
-  return rows<QualificationRequest>(db, `SELECT name,note,state FROM qualification_requests WHERE person=$1 ORDER BY state='done',name`, [person]);
+export async function loadRequests(db: Query, person: number, includeWithdrawn = false) {
+  return rows<QualificationRequest>(db, `SELECT name,note,state,revision FROM qualification_requests
+    WHERE person=$1 AND ($2=1 OR state<>'withdrawn') ORDER BY state IN ('done','withdrawn'),name`, [person, includeWithdrawn ? 1 : 0]);
 }
 
-type EvidenceFailure = { message: string; form: FormData };
-type ProfileOptions = { formContext: string; evidenceFailure?: EvidenceFailure };
+type EvidenceFailure = { message: string; form: FormData; field: 'evidence' | 'validUntil' };
+type AvailabilityConflict = { message: string; value: string };
+type ProfileOptions = {
+  formContext: string; evidenceFailure?: EvidenceFailure; qualificationError?: string; replacementId?: number; availabilityConflict?: AvailabilityConflict;
+};
 
-function Profile({ user, qualifications, formContext, evidenceFailure }: ProfileOptions & { user: Person; qualifications: Qualification[] }) {
-  return <Box title="Profil und Qualifikationen" id="profil">
-    <Form action="/verfuegbarkeit"><Hidden name="formContext" value={formContext}/>
-      <Field title="Typische Verfügbarkeit oder Hinweis">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={user.availability}/>}</Field>
-      <Submit>Verfügbarkeit speichern</Submit></Form>
-    <Qualifications entries={qualifications}/>
-    {user.status !== 'rejected' && <Form action="/qualifikation" multipart>
+function AvailabilityForm({ user, formContext, conflict }: { user: Person; formContext: string; conflict?: AvailabilityConflict }) {
+  return <Form action="/verfuegbarkeit">
+    <Hidden name="formContext" value={formContext}/><Hidden name="availabilityVersion" value={user.updatedAt.toISOString()}/>
+    {conflict && <><Alert message={conflict.message}/><p><strong>Gespeicherte Verfügbarkeit</strong></p>
+      <p className="preserve">{user.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p></>}
+    <Field title="Typische Verfügbarkeit oder Hinweis" hint={conflict ? 'Dein bisher nicht gespeicherter Entwurf.' : undefined}>
+      {control => <textarea {...control} name="availability" maxLength={1000} defaultValue={conflict?.value ?? user.availability}
+        autoFocus={Boolean(conflict)}/>}</Field>
+    {conflict && <p><a href="/#profil">Entwurf verwerfen</a></p>}
+    <Submit>{conflict ? 'Änderung übernehmen' : 'Verfügbarkeit speichern'}</Submit>
+  </Form>;
+}
+
+function requestedNameKey(context: string, request: QualificationRequest) {
+  return createHash('sha256').update('crew-request-name\0').update(JSON.stringify([context, request.name, request.revision])).digest('hex');
+}
+
+function Profile({ user, qualifications, today, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestMissing, availabilityConflict }: ProfileOptions & {
+  user: Person; qualifications: Qualification[]; today: string; requestName?: string; requestMissing?: boolean;
+}) {
+  const failedReplacement = evidenceFailure?.form.get('qualification');
+  const replacement = qualifications.find(entry => entry.id === replacementId && (!failedReplacement ||
+    evidenceFailure?.form.get('revision') === String(entry.revision)));
+  const stale = Boolean(failedReplacement && !replacement);
+  return <Box title="Profil und Qualifikationen" id="profil" tabIndex={-1}>
+    <AvailabilityForm user={user} formContext={formContext} conflict={availabilityConflict}/>
+    <Qualifications entries={qualifications} today={today} editable={user.status !== 'rejected'}/>
+    <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
+    {user.status === 'rejected' && requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar."/>}
+    {user.status !== 'rejected' && <QualificationForm formContext={formContext} evidenceFailure={stale ? undefined : evidenceFailure}
+      replacement={replacement} requestName={requestName} requestMissing={requestMissing}/>}
+  </Box>;
+}
+
+function QualificationForm({ formContext, evidenceFailure, replacement, requestName, requestMissing }: {
+  formContext: string; evidenceFailure?: EvidenceFailure; replacement?: Qualification; requestName?: string; requestMissing?: boolean;
+}) {
+  const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
+  const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
+  return <section id={replacement ? 'nachweis-ersetzen' : 'qualifikation-einreichen'} tabIndex={-1}>
+    {requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar. Du kannst eine Qualifikation im Profil einreichen."/>}
+    <Form action={replacement ? '/qualifikation#nachweis-hinweis' : '/qualifikation'} multipart id={replacement ? 'nachweis-formular' : undefined}
+      confirmation={replacement ? 'nachweis-rueckfrage' : undefined}>
       <Hidden name="formContext" value={formContext}/>
-      <h3>Qualifikation einreichen oder erneuern</h3><p className="muted">Wenn du dieselbe Bezeichnung verwendest, ersetzt du den bisherigen Eintrag. Die Dispo prüft den neuen Stand.</p>
-      <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
-        defaultValue={valueOf(evidenceFailure?.form, 'name')}/>}</Field>
-      <Field title="Gültig bis (optional)">{control => <input {...control} name="validUntil" type="date"
-        defaultValue={valueOf(evidenceFailure?.form, 'validUntil')}/>}</Field>
-      <Field title="Nachweis als PDF" hint="Optional, bis 2 MB." error={evidenceFailure?.message}>{control =>
+      {replacement ? <><h3>Nachweis bearbeiten: {replacement.name}</h3>
+        <p>Die Dispo prüft den neuen Stand.</p>
+        <Hidden name="qualification" value={replacement.id}/><Hidden name="revision" value={replacement.revision}/></> : <>
+        <h3>Qualifikation einreichen</h3>
+        <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
+          autoFocus={Boolean(requestName)} defaultValue={valueOf(evidenceFailure?.form, 'name', requestName)}/>}</Field></>}
+      <Field title="Gültig bis (optional)" error={dateError}>{control => <input {...control} name="validUntil" type="date"
+        autoFocus={Boolean(dateError)} defaultValue={dateError ? '' : valueOf(evidenceFailure?.form, 'validUntil', replacement?.valid_until)}/>}</Field>
+      {replacement?.has_evidence && <Field title="Vorhandene PDF behalten">{control =>
+        <input {...control} type="checkbox" name="keepEvidence" value="yes"
+          defaultChecked={valueOf(evidenceFailure?.form, 'keepEvidence') === 'yes'}/>}</Field>}
+      <Field title="Nachweis als PDF" hint={replacement?.has_evidence ? 'Wähle hier eine neue PDF bis 2 MB, wenn du die Datei ersetzen möchtest.' : 'Optional, bis 2 MB.'} error={fileError}>{control =>
         <div className="file-picker">
-          <input {...control} name="evidence" type="file" accept="application/pdf" autoFocus={Boolean(evidenceFailure)}/>
+          <input {...control} name="evidence" type="file" accept="application/pdf" autoFocus={Boolean(fileError)}/>
           <div className="file-picker-control" hidden>
             <button type="button" className="quiet"><span id={`${control.id}-choose`}>Datei wählen</span></button>
             <span className="muted" role="status">Keine Datei ausgewählt</span>
           </div>
         </div>}</Field>
-      <Submit>Qualifikation einreichen</Submit></Form>}
-  </Box>;
+      {dateError && <p className="muted">Wenn du eine PDF einreichen möchtest, wähle sie vor dem erneuten Absenden aus.</p>}
+      {replacement && <div data-confirm-fallback><Field title="Ich bestätige die Änderungen am Nachweis.">{control =>
+        <input {...control} type="checkbox" name="confirmReplacement" value="yes" required/>}</Field></div>}
+      {replacement && <p><a href="/#profil">Zurück zum Profil</a></p>}
+      <Submit>{replacement ? 'Änderungen prüfen' : 'Qualifikation einreichen'}</Submit>
+    </Form>
+    {replacement && <dialog id="nachweis-rueckfrage" aria-labelledby="nachweis-rueckfrage-titel" aria-describedby="nachweis-rueckfrage-folge">
+      <h3 id="nachweis-rueckfrage-titel">Nachweis ändern?</h3>
+      <p id="nachweis-rueckfrage-folge">Die Änderungen an „{replacement.name}“ werden gespeichert. Eine neu ausgewählte PDF ersetzt die bisherige Datei. Die Dispo prüft den neuen Stand.</p>
+      <div className="dialog-actions">
+        <form method="dialog"><button className="quiet" type="submit" autoFocus>Abbrechen</button></form>
+        <button form="nachweis-formular" type="submit" name="confirmReplacement" value="yes">Änderungen bestätigen</button>
+      </div>
+    </dialog>}
+  </section>;
 }
 
 function ShiftList({ shifts, render, timezone, empty }: { shifts: Shift[]; render: (shift: Shift) => ReactNode; timezone: string; empty: string }) {
@@ -64,21 +135,30 @@ function ShiftList({ shifts, render, timezone, empty }: { shifts: Shift[]; rende
     <ShiftFacts shift={shift} timezone={timezone}/>{render(shift)}</li>)}</ul> : <Empty>{empty}</Empty>;
 }
 
-function Cancellation({ shift, revision }: { shift: Shift; revision: number }) {
+function Offer({ shift, missing }: { shift: Shift; missing: string[] }) {
+  return <>{missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
+    <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a></>;
+}
+
+function Cancellation({ shift, revision, formContext }: { shift: Shift; revision: number; formContext: string }) {
   return <Confirmation id={`cancel-${shift.id}`} title="Einsatz absagen?" toggle="Einsatz absagen" action="/absagen" submit="Absage bestätigen"
     detail={<><p><strong>{shift.event_title} · {shift.title}</strong></p><p>Dein Platz wird wieder frei. Die Schicht entfällt aus deiner erwarteten Vergütung.</p></>}>
     <Hidden name="shift" value={shift.id}/><Hidden name="status" value="assigned"/><Hidden name="revision" value={revision}/>
+    <Hidden name="formContext" value={formContext}/>
   </Confirmation>;
 }
 
-export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions) {
+export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string }) {
+  const { requestKey } = profileOptions;
   const qualifications = await loadQualifications(db, user.id);
-  const profile = <Profile user={user} qualifications={qualifications} {...profileOptions}/>;
+  const time = new Date();
+  const today = localCalendarDate(time, timezone);
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
-  if (user.status !== 'active') return page({ user, title: 'Meine Bewerbung', children: <>{heading}
+  if (user.status !== 'active') return page({ user, formContext: profileOptions.formContext, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
-      {user.review_note && <p>{user.review_note}</p>}</Box>{profile}</> });
-  const now = new Date().toISOString();
+      {user.review_note && <p>{user.review_note}</p>}</Box>
+      <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
+  const now = time.toISOString();
   const [responses, relations, cancelledInvites, offers, requests] = await Promise.all([
     rows<Shift>(db, shiftQuery + ' JOIN responses r ON r.shift=s.id WHERE r.person=$1 ORDER BY s.starts', [user.id]),
     rows<Reply>(db, 'SELECT * FROM responses WHERE person=$1', [user.id]),
@@ -89,45 +169,94 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     loadRequests(db, user.id),
   ]);
   const states = new Map(relations.map(item => [item.shift,item]));
+  const requestName = requestKey ? requests.find(request => request.state === 'open' &&
+    requestedNameKey(profileOptions.formContext, request) === requestKey)?.name : undefined;
   const state = (shift: Shift): StatusName => shift.cancelled_at ? 'cancelled'
     : states.get(shift.id)?.released_by_dispo ? 'released' : states.get(shift.id)?.status ?? 'interested';
-  const upcoming = responses.filter(shift => shift.ends > now && state(shift) === 'assigned');
+  const currentAssignments = responses.filter(shift => shift.ends > now && state(shift) === 'assigned');
+  const upcoming = currentAssignments.filter(shift => shift.starts > now);
+  const visibleOffers = new Set(offers.map(shift => shift.id));
   const open = offers.filter(shift => !states.has(shift.id) || !['assigned','interested'].includes(state(shift)));
-  const tasks = (await Promise.all(responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
-    .map(async shift => (await missingQualifications(db, shift, user.id, 'assign', timezone))
-      .map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` }))))).flat();
-  return page({ user, title: 'Meine Einsätze', children: <>{heading}
+  const verified = qualifications.filter(qualification => qualification.verified === 1);
+  const missingNames = (shift: Shift) => missingRequirementsForShift(shift, verified, timezone).map(requirement => requirement.name);
+  const upcomingProofs = new Map(upcoming
+    .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
+  const tasks = responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
+    .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
+  return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
-      <div><span className="muted">Erwartete Vergütung</span><strong>{money(upcoming.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
-    <Box title="Als Nächstes"><ShiftList shifts={upcoming} timezone={timezone} empty="Du bist für keine bevorstehende Schicht eingeteilt."
-      render={shift => <><p className="preserve">{shift.instructions}</p>{shift.starts > now && <Cancellation shift={shift} revision={states.get(shift.id)!.revision}/>}</>}/></Box>
+      <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
+    <Box title="Als Nächstes"><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
+      render={shift => {
+        const missing = upcomingProofs.get(shift.id);
+        return <>{shift.starts <= now && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
+          {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
+            <a href="/#profil">Qualifikationen ansehen</a></div> : null}
+          {shift.starts > now && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
+            <Cancellation shift={shift} revision={states.get(shift.id)!.revision} formContext={profileOptions.formContext}/></>}</>;
+      }}/></Box>
     <Box title="Offene Schichten" id="schichten"><ShiftList shifts={open} timezone={timezone} empty="Zurzeit gibt es keine neuen Schichtangebote für dich."
-      render={shift => <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a>}/></Box>
+      render={shift => <Offer shift={shift} missing={missingRequirementsForShift(shift, verified, timezone)
+        .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>}/></Box>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={[...responses,...cancelledInvites]} timezone={timezone} empty="Deine Bewerbungen und Zusagen erscheinen hier."
-      render={shift => <><p><Status state={state(shift)}/></p>{state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
+      render={shift => <><p><Status state={state(shift)}/></p>
+        {visibleOffers.has(shift.id) && ['interested', 'assigned'].includes(state(shift)) &&
+          <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
+        {state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
         <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={states.get(shift.id)!.revision}/>
+        <Hidden name="formContext" value={profileOptions.formContext}/>
         <Submit>Interesse zurückziehen</Submit></Form>}</>}/></Box>
-    <Box title="Aufgaben" id="aufgaben"><Requests entries={requests}/>{user.review_note && <p>{user.review_note}</p>}
-      {tasks.length ? <ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}</Box>
-    {profile}</> });
+    <Box title="Aufgaben" id="aufgaben"><Requests entries={requests} actions={request => request.state === 'open' &&
+      <a href={`/?nachforderung=${requestedNameKey(profileOptions.formContext, request)}#qualifikation-einreichen`}
+        aria-label={`Bezeichnung übernehmen: ${request.name}`}>Bezeichnung übernehmen</a>}/>{user.review_note && <p>{user.review_note}</p>}
+      {tasks.length ? <><ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul>
+        <p><a href="/#profil">Qualifikationen ansehen</a></p></> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}</Box>
+    <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
 }
 
-export async function shiftView(db: Query, user: Person, id: number, timezone: string, failure?: { message: string; form: FormData }) {
+type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };
+
+export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, failure?: InterestFailure) {
   const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts>$2', [id,new Date().toISOString()]);
   if (!shift || !await canSee(db, shift, user.id)) return null;
-  const [missing, allMissing, response] = await Promise.all([
-    missingQualifications(db,shift,user.id,'apply',timezone), missingQualifications(db,shift,user.id,'assign',timezone),
+  const [requirements, response] = await Promise.all([
+    missingRequirements(db, shift, user.id, timezone),
     first<Reply>(db,'SELECT * FROM responses WHERE shift=$1 AND person=$2',[id,user.id]),
   ]);
+  const beforeApplication = new Set(requirements.filter(item => item.timing === 'apply').map(item => item.name));
+  const beforePlacement = new Set(requirements.filter(item => item.timing !== 'apply' && !beforeApplication.has(item.name)).map(item => item.name));
   const questions = JSON.parse(shift.questions) as string[];
-  const answers = failure?.form.getAll('answer') ?? [];
-  return page({ user, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
-    <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/><Alert message={failure?.message}/>
-    {allMissing.length > 0 && <p>Noch zu prüfen: {allMissing.join(', ')}</p>}
-    {response && response.status !== 'withdrawn' ? <p><Status state={response.status}/></p> : missing.length
-      ? <Box title="Vor der Bewerbung erforderlich"><p>{missing.join(', ')}</p><a href="/#profil">Qualifikationen ansehen</a></Box>
-      : <Box title="Für die Schicht bewerben"><Form action="/interesse"><Hidden name="shift" value={id}/>
-        {questions.map((question, index) => <Field title={question} key={index}>{control => <textarea {...control} name="answer" maxLength={2000} required
+  const hasActiveReply = response?.status === 'interested' || response?.status === 'assigned';
+  const revision = response?.revision ?? 0;
+  const reopen = failure && (hasActiveReply || replyFormRevision(failure.form) !== revision || failure.form.get('formContext') !== formContext);
+  const answers = reopen || failure?.invalidCount ? [] : failure?.form.getAll('answer') ?? [];
+  const answerIndex = !reopen && !beforeApplication.size ? failure?.answerIndex : undefined;
+  const alert = reopen && failure.answerIndex !== undefined ? changedInterest : failure?.message;
+  const savedAnswers = hasActiveReply ? JSON.parse(response.answers) as string[] : [];
+  const answeredQuestions = questions.slice(0, savedAnswers.length);
+  const released = response?.status === 'withdrawn' && Boolean(response.released_by_dispo);
+  const full = shift.filled >= shift.slots;
+  return page({ user, formContext, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
+    <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/>
+    <Alert focus={Boolean(reopen || failure?.invalidCount)} message={answerIndex === undefined ? alert : undefined}/>
+    {released && <p><Status state="released"/></p>}
+    {response?.status === 'assigned' && shift.instructions.trim() && <Box title="Treffpunkt und Hinweise">
+      <p className="preserve">{shift.instructions}</p></Box>}
+    {beforeApplication.size > 0 && <Box title="Vor der Bewerbung erforderlich">
+      <p>{[...beforeApplication].join(', ')}</p><a href="/#profil">Qualifikationen ansehen</a></Box>}
+    {beforePlacement.size > 0 && <Box title="Vor der Einteilung erforderlich">
+      <p>{[...beforePlacement].join(', ')}</p>{!beforeApplication.size && <a href="/#profil">Qualifikationen ansehen</a>}</Box>}
+    {hasActiveReply && <><p><Status state={response.status}/></p>
+      {answeredQuestions.length > 0 && <Box title="Meine Antworten"><dl className="shift-answers">
+        {answeredQuestions.map((question, index) => <div key={index}><dt>{question}</dt>
+          <dd className="preserve">{savedAnswers[index]}</dd></div>)}
+      </dl></Box>}</>}
+    {reopen ? <p><a href={`/schichten/${id}`}>Schichtdetails neu öffnen</a></p>
+      : !hasActiveReply && !beforeApplication.size && <Box title={full ? 'Für die Nachbesetzung vormerken' : 'Für die Schicht bewerben'}>
+        {full && <p>Alle Plätze sind belegt. Mit deiner Rückmeldung meldest du Interesse. Die Dispo bestätigt eine mögliche Einteilung später.</p>}
+        <Form action="/interesse"><Hidden name="shift" value={id}/>
+        <Hidden name="formContext" value={formContext}/><Hidden name="replyRevision" value={revision}/>
+        {questions.map((question, index) => <Field title={question} key={index} error={answerIndex === index ? failure?.message : undefined}>{control => <textarea {...control} name="answer" maxLength={2000} required autoFocus={answerIndex === index}
           defaultValue={typeof answers[index] === 'string' ? answers[index].slice(0,2000) : ''}/>}</Field>)}
-        <Submit>Interesse melden</Submit></Form></Box>}</> });
+        <Submit>{full ? 'Interesse für die Nachbesetzung melden' : 'Interesse melden'}</Submit></Form></Box>}</> });
 }
