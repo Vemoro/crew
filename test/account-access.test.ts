@@ -3,10 +3,10 @@ import { spawnSync } from "node:child_process";
 import { request as startRequest, type ClientRequest } from "node:http";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, profileFormContext, type FormRequest } from "./runtime";
+import { createHttpTest, seedPerson, encodeForm, profileFormContext, type FormRequest } from "./runtime";
 
 test("Pool-Sperre und CLI-Passwortwiederherstellung widerrufen alte Sitzungen", async t => {
-  const database = await createTestDatabase();
+  const database = await createHttpTest(t);
   const db = database.pool;
   const password = "synthetic-access-password";
   const replacement = "synthetic-recovery-password";
@@ -23,17 +23,12 @@ test("Pool-Sperre und CLI-Passwortwiederherstellung widerrufen alte Sitzungen", 
     INSERT INTO invitations (shift,person) VALUES (1,2);
     INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','[]'),(2,2,'interested','[]');
   `);
-  const origin = "http://127.0.0.1:42695";
+  const origin = await database.start();
   const base = origin;
-  const server = await startTestServer(database.url, origin);
-  t.after(async () => {
-    await stopTestServer(server);
-    await database.close();
-  });
   async function request(path: string, { cookie, data, expected = 200 }: FormRequest = {}) {
     const headers: Record<string, string> = { Origin: origin };
     if (cookie) headers.Cookie = cookie;
-    const response = await fetch(base + path, { headers, method: data ? "POST" : "GET",
+    const response = await fetch(base + path, { headers, proxy: false, method: data ? "POST" : "GET",
       body: data && encodeForm(data), redirect: "manual" });
     const html = await response.text();
     assert.equal(response.status, expected, `${path}: ${html}`);

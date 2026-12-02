@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { shiftQuery } from "../src/server/planning";
-import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, profileFormContext, type FormRequest } from "./runtime";
+import { createHttpTest, seedPerson, encodeForm, profileFormContext, type FormRequest } from "./runtime";
 
 test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz und nimmt die Schicht zurück", async t => {
-  const database = await createTestDatabase();
+  const database = await createHttpTest(t);
   const db = database.pool;
-  t.after(database.close);
   const password = "synthetic-planning-password";
   await seedPerson(db, "dispo@example.test", "Dispo", password, "admin");
   await seedPerson(db, "mira@example.test", "Mira", password);
@@ -27,12 +26,10 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   await db.query("UPDATE shifts SET cancelled_at=now() WHERE id=6");
   await db.query(`INSERT INTO invitations VALUES (1,2),(2,2),(1,3),(4,2);
     INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','[]'),(2,2,'assigned','[]'),(3,2,'assigned','[]'),(4,2,'assigned','[]');`);
-  const origin = "http://127.0.0.1:42692";
+  const origin = await database.start();
   const base = origin;
-  const server = await startTestServer(database.url, origin);
-  t.after(() => stopTestServer(server));
   async function visit(path: string, { cookie, data, expected = 200 }: FormRequest = {}) {
-    const response = await fetch(base + path, { method: data ? "POST" : "GET", redirect: "manual",
+    const response = await fetch(base + path, { method: data ? "POST" : "GET", redirect: "manual", proxy: false,
       headers: { origin, ...(cookie ? { Cookie: cookie } : {}) }, body: data && encodeForm(data) });
     const body = await response.text();
     assert.equal(response.status, expected, `${path}: ${body}`);

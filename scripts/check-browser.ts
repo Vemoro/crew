@@ -1,9 +1,9 @@
-import { chromium, webkit, type Locator, type Page } from "playwright";
+import { chromium, webkit, type Browser, type Locator, type Page } from "playwright";
 import { mkdirSync } from "node:fs";
-import { platform, release } from "node:os";
+import { platform, release as osRelease } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { createTestDatabase, startTestServer, stopTestServer } from "../test/runtime";
+import { createTestDatabase, startDynamicTestServer, stopTestServer } from "../test/runtime";
 import { createPerson } from "../src/server/auth";
 import { writeTransaction } from "../src/server/db";
 import { checkEvidence } from "./browser-evidence";
@@ -16,17 +16,11 @@ export type ShowScreenshot = (page: Page, name: string, fullPage?: boolean) => P
 const engine = process.env.CREW_BROWSER_ENGINE || "chromium";
 assert.ok(engine === "chromium" || engine === "webkit", "CREW_BROWSER_ENGINE muss chromium oder webkit sein.");
 const engines = { chromium, webkit };
-const browser = await engines[engine].launch({ channel: engine === "chromium" ? process.env.CREW_BROWSER_CHANNEL : undefined, headless: true });
-console.log(`${engine} ${browser.version()}, ${platform()} ${release()}, Touch-Emulation bei 360 und 390 CSS-Pixeln.`);
-const database = await createTestDatabase();
+const requestedPort = Number(process.env.CREW_BROWSER_PORT || 0);
+assert.ok(Number.isInteger(requestedPort) && requestedPort >= 0 && requestedPort <= 65535,
+  "CREW_BROWSER_PORT muss 0 oder eine gültige Portnummer sein.");
 const password = "synthetic-browser-password";
-const hash = await Bun.password.hash(password);
-await writeTransaction(database.pool, db => createPerson(db, "dispo@example.test", "Crew Dispo", hash, "admin"));
-const port = Number(process.env.CREW_BROWSER_PORT || 42671);
-const origin = `http://127.0.0.1:${port}`;
-let runningApp = await startTestServer(database.url, origin);
 const screenshotDirectory = process.env.CREW_SCREENSHOTS || (engine === "chromium" ? "build/screenshots" : "build/webkit");
-mkdirSync(screenshotDirectory, { recursive: true });
 const auditedViews = new Set(["personal-hell", "personal-dunkel", "personal-handy-dunkel", "personal-handy-hell",
   "dispo-hell", "dispo-dunkel", "einladung-390-dark", "einladung-390-light", "pdf-formatfehler",
   "navigation-handy-hell-offen", "navigation-handy-dunkel-offen"]);
@@ -37,7 +31,28 @@ const show: ShowScreenshot = async (page, name, fullPage = true) => {
   await page.screenshot({ path: join(screenshotDirectory, name + ".png"), fullPage });
 };
 
+const database = await createTestDatabase();
+let browser: Browser | undefined;
+let runningApp: Awaited<ReturnType<typeof startDynamicTestServer>>["app"] | undefined;
+
+async function startBrowserServer(port: number, registration: "open" | "paused") {
+  try {
+    const endpoint = await startDynamicTestServer(database.url, { port, registration });
+    runningApp = endpoint.app;
+    return endpoint;
+  } catch (error) {
+    const phase = registration === "open" ? "Start der Browserprobe" : "Neustart mit pausierter Registrierung";
+    throw new Error(`${phase} fehlgeschlagen.`, { cause: error });
+  }
+}
+
 try {
+  const hash = await Bun.password.hash(password);
+  await writeTransaction(database.pool, db => createPerson(db, "dispo@example.test", "Crew Dispo", hash, "admin"));
+  const { port, origin } = await startBrowserServer(requestedPort, "open");
+  browser = await engines[engine].launch({ channel: engine === "chromium" ? process.env.CREW_BROWSER_CHANNEL : undefined, headless: true });
+  console.log(`${engine} ${browser.version()}, ${platform()} ${osRelease()}, Touch-Emulation bei 360 und 390 CSS-Pixeln.`);
+  mkdirSync(screenshotDirectory, { recursive: true });
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light", locale: "de-DE" });
   const staff = await desktop.newPage();
   await staff.goto(origin + "/registrieren");
@@ -364,8 +379,13 @@ try {
   await writer.goto(origin);
   await writer.getByLabel("Typische Verfügbarkeit oder Hinweis").fill("Darf offline nicht gespeichert werden");
   await stopTestServer(runningApp);
-  await checkDisconnection(staff, writer, origin, show);
-  runningApp = await startTestServer(database.url, origin, "paused");
+  // Keep the origin owned while the browser exercises a real connection failure.
+  const offlinePort = Bun.listen({
+    hostname: "127.0.0.1", port,
+    socket: { open(socket) { socket.terminate(); }, data() {} },
+  });
+  try { await checkDisconnection(staff, writer, origin, show); } finally { offlinePort.stop(true); }
+  await startBrowserServer(port, "paused");
   await staff.getByRole("link", { name: "Crew erneut öffnen" }).click();
   await staff.getByRole("heading", { name: "Hallo, Mira Nord" }).waitFor();
   assert.equal(await availability.inputValue(), originalAvailability);
@@ -385,7 +405,7 @@ try {
   await pausedPortal.close();
   console.log("Browser: Kernablauf, PDF, schmale Dispo, PWA, Verbindungsabbruch und pausierte Registrierung geprüft.");
 } finally {
-  await browser.close();
-  await stopTestServer(runningApp);
-  await database.close();
+  try { await browser?.close(); } finally {
+    try { await stopTestServer(runningApp); } finally { await database.close(); }
+  }
 }

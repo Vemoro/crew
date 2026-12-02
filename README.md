@@ -18,7 +18,7 @@
 [Warum Crew?](#warum-crew) · [Einsatzablauf](#so-läuft-ein-einsatz) · [Funktionen](#funktionen) · [Desk und Haben](#desk-und-haben) · [Schnellstart](#schnellstart) · [FAQ](#häufige-fragen)
 
 > [!NOTE]
-> Crew 0.1.0.0 ist in Vorbereitung. Für einen Probelauf kannst du den aktuellen Quellstand lokal starten. [Schnellstart](#schnellstart) · [Crew Roadmap](https://github.com/orgs/Vemoro/projects/3/views/1)
+> Crew 0.1.0.0 ist veröffentlicht. Der Release enthält das Quellarchiv und `SHA256SUMS`. Aus dem geprüften Archiv kannst du Crew selbst installieren. [Release 0.1.0.0](https://github.com/Vemoro/crew/releases/tag/v0.1.0.0) · [Quellpaket prüfen](docs/quellpaket.md) · [Schnellstart](#schnellstart)
 
 ## Warum Crew?
 

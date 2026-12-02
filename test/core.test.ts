@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { missingQualifications, type Shift } from "../src/server/planning";
-import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, profileFormContext, type FormFields } from "./runtime";
+import { createHttpTest, seedPerson, encodeForm, profileFormContext, type FormFields } from "./runtime";
 
 function future(days: number) {
   const date = new Date();
@@ -10,22 +10,19 @@ function future(days: number) {
 }
 
 test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung", async t => {
-  const database = await createTestDatabase();
+  const database = await createHttpTest(t);
   const db = database.pool;
-  t.after(database.close);
   const password = "synthetic-test-password";
   await seedPerson(db, "dispo@example.test", "Dispo", password, "admin");
-  const origin = "http://127.0.0.1:42691";
+  const origin = await database.start();
   const base = origin;
-  const server = await startTestServer(database.url, origin);
-  t.after(() => stopTestServer(server));
   function client() {
     let session: string | undefined;
     return async (path: string, fields?: FormFields | FormData | URLSearchParams, status = 200, source = origin, head = false) => {
       const body = fields instanceof FormData || fields instanceof URLSearchParams || !fields ? fields : encodeForm(fields);
       const headers: Record<string, string> = { Origin: source };
       if (session) headers.Cookie = session;
-      const response = await fetch(base + path, { method: head ? "HEAD" : body ? "POST" : "GET", body, headers, redirect: "manual" });
+      const response = await fetch(base + path, { method: head ? "HEAD" : body ? "POST" : "GET", body, headers, redirect: "manual", proxy: false });
       const cookie = response.headers.get("set-cookie");
       if (cookie) session = cookie.split(";")[0];
       const html = await response.text();
@@ -321,9 +318,8 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
 });
 
 test("Ein bis zum Schichttag gültiger Nachweis reicht bis zum exklusiven Ende um Mitternacht", async t => {
-  const database = await createTestDatabase();
+  const database = await createHttpTest(t);
   const db = database.pool;
-  t.after(database.close);
   await seedPerson(db, "mira@example.test", "Mira Nord", "synthetic-midnight-password");
   await db.query("INSERT INTO qualifications (id,person,name,valid_until,verified) VALUES (1,1,'aufbau','2030-01-02',1)");
   const requirements = JSON.stringify([{ name: "aufbau", timing: "apply" }]);
@@ -342,18 +338,16 @@ test("Ein bis zum Schichttag gültiger Nachweis reicht bis zum exklusiven Ende u
       VALUES ($1,1,$2,'2099-01-02T21:00:00.000Z',$3,1,8000,$4,'[]','pool',$5)`, [shiftId, title, end, requirements, filled]);
   }
   await db.query("UPDATE qualifications SET valid_until='2099-01-02' WHERE id=1");
-  const origin = "http://127.0.0.1:42755";
-  const server = await startTestServer(database.url, origin);
-  t.after(() => stopTestServer(server));
-  const login = await fetch(origin + "/anmelden", { method: "POST", headers: { Origin: origin }, redirect: "manual",
+  const origin = await database.start();
+  const login = await fetch(origin + "/anmelden", { method: "POST", headers: { Origin: origin }, redirect: "manual", proxy: false,
     body: encodeForm({ email: "mira@example.test", password: "synthetic-midnight-password" }) });
   assert.equal(login.status, 303);
   const cookie = login.headers.getSetCookie()[0].split(";")[0];
-  const portal = await (await fetch(origin, { headers: { Cookie: cookie } })).text();
+  const portal = await (await fetch(origin, { headers: { Cookie: cookie }, proxy: false })).text();
   const hint = "Vor der Bewerbung fehlen geprüfte Nachweise: aufbau";
   assert.doesNotMatch(portal.split("Ende nach Mitternacht")[0], new RegExp(hint));
   assert.match(portal, /Ende nach Mitternacht[\s\S]*Vor der Bewerbung fehlen geprüfte Nachweise: aufbau[\s\S]*Für die Nachbesetzung vormerken/);
-  const posting = await fetch(origin + "/interesse", { method: "POST", headers: { Origin: origin, Cookie: cookie }, redirect: "manual",
+  const posting = await fetch(origin + "/interesse", { method: "POST", headers: { Origin: origin, Cookie: cookie }, redirect: "manual", proxy: false,
     body: encodeForm({ shift: 2, formContext: profileFormContext(portal), replyRevision: 0 }) });
   assert.equal(posting.status, 422);
   assert.match(await posting.text(), /Für diese Bewerbung fehlen geprüfte Qualifikationen/);
