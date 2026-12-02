@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
 import { first, rows, type Query } from '../server/db';
+import { availabilityVersion } from '../server/forms';
 import { canSee, missingQualifications, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
@@ -32,13 +33,25 @@ export async function loadRequests(db: Query, person: number) {
 }
 
 type EvidenceFailure = { message: string; form: FormData };
-type ProfileOptions = { formContext: string; evidenceFailure?: EvidenceFailure };
+type AvailabilityConflict = { message: string; value: string };
+type ProfileOptions = { formContext: string; evidenceFailure?: EvidenceFailure; availabilityConflict?: AvailabilityConflict };
 
-function Profile({ user, qualifications, formContext, evidenceFailure }: ProfileOptions & { user: Person; qualifications: Qualification[] }) {
+function AvailabilityForm({ user, formContext, conflict }: { user: Person; formContext: string; conflict?: AvailabilityConflict }) {
+  return <Form action="/verfuegbarkeit">
+    <Hidden name="formContext" value={formContext}/><Hidden name="availabilityVersion" value={availabilityVersion(user.availability)}/>
+    {conflict && <><Alert message={conflict.message}/><p><strong>Gespeicherte Verfügbarkeit</strong></p>
+      <p className="preserve">{user.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p></>}
+    <Field title="Typische Verfügbarkeit oder Hinweis" hint={conflict ? 'Dein bisher nicht gespeicherter Entwurf.' : undefined}>
+      {control => <textarea {...control} name="availability" maxLength={1000} defaultValue={conflict?.value ?? user.availability}
+        autoFocus={Boolean(conflict)}/>}</Field>
+    {conflict && <p><a href="/#profil">Entwurf verwerfen</a></p>}
+    <Submit>{conflict ? 'Änderung übernehmen' : 'Verfügbarkeit speichern'}</Submit>
+  </Form>;
+}
+
+function Profile({ user, qualifications, formContext, evidenceFailure, availabilityConflict }: ProfileOptions & { user: Person; qualifications: Qualification[] }) {
   return <Box title="Profil und Qualifikationen" id="profil">
-    <Form action="/verfuegbarkeit"><Hidden name="formContext" value={formContext}/>
-      <Field title="Typische Verfügbarkeit oder Hinweis">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={user.availability}/>}</Field>
-      <Submit>Verfügbarkeit speichern</Submit></Form>
+    <AvailabilityForm user={user} formContext={formContext} conflict={availabilityConflict}/>
     <Qualifications entries={qualifications}/>
     {user.status !== 'rejected' && <Form action="/qualifikation" multipart>
       <Hidden name="formContext" value={formContext}/>

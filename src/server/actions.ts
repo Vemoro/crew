@@ -1,13 +1,16 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
-import { expiration, field, id, lines, localTime } from './forms';
-import { EvidenceInputError, qualificationName, requireInput } from './inputs';
+import { availabilityVersion, expiration, field, id, lines, localTime } from './forms';
+import { AvailabilityConflictError, EvidenceInputError, qualificationName, requireInput } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { requestQualification, reviewQualification, submitQualification } from './qualifications';
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
   if (path === '/verfuegbarkeit') {
-    await db.query('UPDATE people SET availability=$1 WHERE id=$2', [field(form, 'availability', 1000, false), user.id]);
+    const value = field(form, 'availability', 1000, false);
+    if (form.get('availabilityVersion') !== availabilityVersion(user.availability)) throw new AvailabilityConflictError(value);
+    const saved = await db.query('UPDATE people SET availability=$1 WHERE id=$2 AND availability=$3', [value, user.id, user.availability]);
+    if (saved.rowCount !== 1) throw new AvailabilityConflictError(value);
     return '/#profil';
   }
   if (path === '/qualifikation') {

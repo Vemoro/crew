@@ -7,7 +7,7 @@ import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, readForm, requireFormSession } from './forms';
-import { EvidenceInputError, InputError, requireInput } from './inputs';
+import { AvailabilityConflictError, EvidenceInputError, InputError, requireInput } from './inputs';
 import { webConfig } from './web-config';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
@@ -59,6 +59,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     const { message } = error;
     if (error instanceof EvidenceInputError && form && user?.role === 'staff') {
       return staffHome(pool, user, timezone, { formContext: context, evidenceFailure: { message, form } });
+    }
+    if (error instanceof AvailabilityConflictError && user?.role === 'staff') {
+      return staffHome(pool, user, timezone, { formContext: context, availabilityConflict: { message, value: error.value } });
     }
     if (!user && ['/anmelden', '/registrieren'].includes(path)) return authView(path, registrationOpen, { message, form });
     if (user?.role === 'admin' && form) {

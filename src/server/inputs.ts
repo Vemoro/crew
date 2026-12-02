@@ -1,5 +1,8 @@
 export class InputError extends Error {}
 export class EvidenceInputError extends InputError {}
+export class AvailabilityConflictError extends InputError {
+  constructor(readonly value: string) { super('Die Verfügbarkeit wurde inzwischen geändert. Prüfe deinen Entwurf und den gespeicherten Stand.'); }
+}
 
 export function requireInput(condition: unknown, message: string): asserts condition {
   if (!condition) throw new InputError(message);
