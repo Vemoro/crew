@@ -23,12 +23,12 @@ test("Ablaufdatum und Prüfstatus bleiben an der lokalen Tagesgrenze getrennt", 
   for (const admin of [false, true]) {
     const markup = renderToStaticMarkup(createElement(Qualifications, { entries, today, admin }));
     const items = [...markup.matchAll(/<li>(.*?)<\/li>/gs)].map(match => match[1]);
-    assert.match(items[0], /Geprüft · Gültig bis 2030-01-02[^]*Abgelaufen/);
+    assert.match(items[0], /Geprüft<\/span> · Gültig bis 2030-01-02[^]*Abgelaufen/);
     assert.match(items[0], /href="\/nachweis\/1"/);
-    assert.match(items[1], /Prüfung offen · Gültig bis 2030-01-02[^]*Abgelaufen/);
-    assert.match(items[2], /Geprüft · Gültig bis 2030-01-03/);
+    assert.match(items[1], /Prüfung offen<\/span> · Gültig bis 2030-01-02[^]*Abgelaufen/);
+    assert.match(items[2], /Geprüft<\/span> · Gültig bis 2030-01-03/);
     assert.doesNotMatch(items[2], /Abgelaufen/);
-    assert.match(items[3], /Prüfung offen · Kein Ablaufdatum angegeben/);
+    assert.match(items[3], /Prüfung offen<\/span> · Kein Ablaufdatum angegeben/);
     assert.doesNotMatch(items[3], /Abgelaufen/);
     assert.equal(markup.includes('action="/dispo/nachweis"'), admin);
   }
