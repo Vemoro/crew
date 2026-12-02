@@ -13,7 +13,7 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
   if (path === '/qualifikation') {
     requireInput(user.status !== 'rejected', 'Deine Bewerbung wurde abgelehnt.');
     const name = qualificationName(field(form, 'name', 100));
-    const validUntil = expiration(field(form, 'validUntil', 10, false));
+    const validUntil = expiration(form);
     const file = form.get('evidence');
     let evidence = null;
     if (file instanceof File && file.size) {

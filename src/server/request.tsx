@@ -58,7 +58,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '') {
     const { message } = error;
     if (error instanceof EvidenceInputError && form && user?.role === 'staff') {
-      return staffHome(pool, user, timezone, { formContext: context, evidenceFailure: { message, form } });
+      return staffHome(pool, user, timezone, { formContext: context, evidenceFailure: { message, form, field: error.field } });
     }
     if (!user && ['/anmelden', '/registrieren'].includes(path)) return authView(path, registrationOpen, { message, form });
     if (user?.role === 'admin' && form) {
