@@ -67,13 +67,16 @@ function ShiftForm({ event, timezone, failure }: { event: CrewEvent; timezone: s
       <Submit>Schichtentwurf speichern</Submit></Form></details>;
 }
 
-function Correction({ event, shifts, timezone, failure }: { event: CrewEvent; shifts: Shift[]; timezone: string; failure?: Failure }) {
+function Correction({ event, shifts, timezone, formContext, failure }: {
+  event: CrewEvent; shifts: Shift[]; timezone: string; formContext: string; failure?: Failure;
+}) {
   const form = failure?.form;
   return <details open={Boolean(failure)}><summary>Ort und Hinweise korrigieren</summary><Alert message={failure?.message}/>
     {shifts.length ? <><p>Die Änderung betrifft diese Schichten</p><ul>{shifts.map(shift => <li key={shift.id}>{shift.title} · {date(shift.starts,timezone)}</li>)}</ul></>
       : <p>Derzeit sind keine bevorstehenden Schichten betroffen.</p>}
     <p>Begonnene, vergangene und zurückgenommene Schichten behalten ihre bisherigen Angaben.</p>
     <Form action="/dispo/einsatz-korrigieren"><Hidden name="event" value={event.id}/><Hidden name="revision" value={event.revision}/>
+      <Hidden name="formContext" value={formContext}/>
       <Field title="Korrigierter Ort">{control => <input {...control} name="location" required maxLength={180} defaultValue={valueOf(form,'location',event.location)}/>}</Field>
       <Field title="Korrigierter Treffpunkt und Hinweise">{control => <textarea {...control} name="instructions" maxLength={2000} defaultValue={valueOf(form,'instructions',event.instructions)}/>}</Field>
       <Submit>Angaben aktualisieren</Submit></Form></details>;
@@ -191,8 +194,9 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
     const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,formContext,failure?.shift === shift.id ? failure : undefined)));
-    return <article id={`event-${event.id}`} key={event.id}><h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
-      <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone}
+    return <article id={`event-${event.id}`} tabIndex={failure?.type === 'correction' && failure.event === event.id ? -1 : undefined} key={event.id}>
+      <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
+      <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{eventShifts}</article>;
   }));

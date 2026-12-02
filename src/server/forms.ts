@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { EvidenceInputError, InputError, requireInput } from './inputs';
+import { EvidenceInputError, FormSessionError, InputError, requireInput } from './inputs';
 
 const maxBody = 2_200_000;
 
@@ -9,7 +9,7 @@ export function formSessionContext(session?: string) {
 
 export function requireFormSession(form: FormData, context: string,
   message = 'Das Formular gehört zu einer früheren Sitzung. Bitte öffne dein aktuelles Profil und gib die Änderungen dort ein.') {
-  requireInput(context && form.get('formContext') === context, message);
+  if (!context || form.get('formContext') !== context) throw new FormSessionError(message);
 }
 
 export function field(form: FormData, key: string, max: number, required = true) {
