@@ -1,8 +1,8 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
-import { eventCreationRequest, expiration, field, id, lines, requireFormSession } from './forms';
+import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
 import { EvidenceInputError, FormFieldError, FormSessionError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
-import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
+import { assign, cancelShift, changedInterest, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
 import { shiftTimes } from './shift-time';
@@ -34,8 +34,10 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
   requireInput(user.status === 'active', 'Die Dispo muss deine Bewerbung zuerst freigeben.');
   const shift = id(form, 'shift');
   if (path === '/interesse') {
+    const revision = replyFormRevision(form);
+    requireInput(revision !== undefined, changedInterest);
     const answers = form.getAll('answer').map(value => typeof value === 'string' ? value.trim() : '');
-    await respond(db, shift, user.id, answers, timezone);
+    await respond(db, shift, user.id, revision, answers, timezone);
   } else {
     const status = field(form, 'status', 10);
     requireInput(status === 'interested' || status === 'assigned', 'Antwortstatus prüfen.');

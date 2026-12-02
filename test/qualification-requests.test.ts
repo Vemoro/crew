@@ -133,7 +133,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   await visit(revokePath, admin, { qualification: 1, revision: 1, formContext: revokeContext }, 303);
   const staleProof = await visit(approvalPath, admin, { qualification: 1, revision: 1, formContext: revokeContext }, 422);
   assert.match(staleProof.html, /Der Nachweis hat sich geändert/);
-  await visit("/interesse", mira, { shift: 2 }, 422);
+  await visit("/interesse", mira, { shift: 2, formContext, replyRevision: 0 }, 422);
   const placementContext = profileFormContext((await visit("/dispo", admin)).html);
   assert.match((await visit("/dispo/einteilen", admin, { shift: 3, person: 2, revision: 1, formContext: placementContext }, 422)).html,
     /Fehlende geprüfte Qualifikationen: funk/);
