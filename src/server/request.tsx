@@ -41,9 +41,11 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Platzfreigabe erneut an der aktuellen Schicht.');
   }
-  if (user.role === 'admin' && path === '/dispo/einsatz-korrigieren') {
-    requireFormSession(form, formSessionContext(session),
-      'Das Formular gehört zu einer früheren Sitzung. Prüfe Ort und Hinweise erneut am aktuellen Einsatz.');
+  if (user.role === 'admin' && (path === '/dispo/einsatz-korrigieren' || path === '/dispo/einsatz-referenz')) {
+    const message = path === '/dispo/einsatz-referenz'
+      ? 'Das Formular gehört zu einer früheren Sitzung. Öffne die externe Referenz erneut am aktuellen Einsatz.'
+      : 'Das Formular gehört zu einer früheren Sitzung. Prüfe Ort und Hinweise erneut am aktuellen Einsatz.';
+    requireFormSession(form, formSessionContext(session), message);
   }
   if (user.role === 'admin' && path === '/dispo/einteilen') {
     requireFormSession(form, formSessionContext(session),
@@ -120,6 +122,10 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
   const person = recordId(form.get('person'));
   if (path === '/dispo/einsatz') return { type: 'event', message,
     form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined };
+  if (event && path === '/dispo/einsatz-referenz' && await first(pool, 'SELECT 1 FROM events WHERE id=$1', [event])) {
+    const invalidReference = error instanceof FormFieldError && error.field === 'reference';
+    return { type: 'reference', event, message, form: invalidReference ? form : undefined, field: invalidReference ? error.field : undefined };
+  }
   if (event && ['/dispo/schicht', '/dispo/einsatz-korrigieren'].includes(path) && await first(pool, 'SELECT 1 FROM events WHERE id=$1', [event])) {
     return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message,
       form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined,

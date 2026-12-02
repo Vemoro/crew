@@ -228,6 +228,38 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   await db.query("UPDATE events SET instructions='' WHERE id=1");
   assert.doesNotMatch((await visit("/schichten/5", { cookie: mira })).body, /Treffpunkt und Hinweise/);
 
+  const savedEvent = () => db.query("SELECT location,instructions,reference,revision FROM events WHERE id=1").then(result => result.rows[0]);
+  const before = await savedEvent();
+  const shiftsBefore = (await db.query("SELECT * FROM shifts ORDER BY id")).rows;
+  const responsesBefore = (await db.query("SELECT * FROM responses ORDER BY shift,person")).rows;
+  const reference = { event: 1, revision: before.revision, reference: "000512", formContext };
+  await visit("/dispo/einsatz-referenz", { data: reference, expected: 422 });
+  await visit("/dispo/einsatz-referenz", { cookie: mira, data: reference, expected: 404 });
+  const oldReference = await visit("/dispo/einsatz-referenz", { cookie: secondDispo, data: reference, expected: 422 });
+  assert.match(oldReference.body, /Öffne die externe Referenz erneut am aktuellen Einsatz/);
+  const tooLongReference = "0".repeat(251);
+  const invalidReference = await visit("/dispo/einsatz-referenz", { cookie: admin, data: { ...reference, reference: tooLongReference }, expected: 422 });
+  assert.match(invalidReference.body, /href="#reference-input-1"/);
+  assert.match(invalidReference.body, /aria-describedby="reference-input-1-error" aria-invalid="true"[^>]+name="reference"/);
+  assert.ok(invalidReference.body.includes(`value="${tooLongReference}"`));
+  assert.deepEqual(await savedEvent(), before);
+  await visit("/dispo/einsatz-referenz", { cookie: admin, data: reference, expected: 303 });
+  const stale = await visit("/dispo/einsatz-referenz", { cookie: admin, data: { ...reference, reference: "ALT" }, expected: 422 });
+  assert.match(stale.body, /href="#event-reference-1">Zur externen Referenz mit der Fehlermeldung/);
+  assert.match(stale.body, /name="reference"[^>]+value="000512"/);
+  assert.doesNotMatch(stale.body, /value="ALT"/);
+  const invalidStale = await visit("/dispo/einsatz-referenz", { cookie: admin, data: { ...reference, reference: tooLongReference }, expected: 422 });
+  assert.match(invalidStale.body, new RegExp(`action="/dispo/einsatz-referenz"[^]*?name="revision" value="${before.revision}"`));
+  assert.doesNotMatch((await visit("/", { cookie: mira })).body, /000512/);
+  assert.doesNotMatch((await visit("/", {})).body, /000512/);
+  assert.deepEqual(await savedEvent(), { ...before, reference: "000512", revision: before.revision + 1 });
+  await visit("/dispo/einsatz-referenz", { cookie: admin, data: { ...reference, revision: before.revision + 1, reference: "000716" }, expected: 303 });
+  assert.equal((await savedEvent()).reference, "000716");
+  await visit("/dispo/einsatz-referenz", { cookie: admin, data: { ...reference, revision: before.revision + 2, reference: "" }, expected: 303 });
+  assert.equal((await savedEvent()).reference, "");
+  assert.deepEqual((await db.query("SELECT * FROM shifts ORDER BY id")).rows, shiftsBefore);
+  assert.deepEqual((await db.query("SELECT * FROM responses ORDER BY shift,person")).rows, responsesBefore);
+
   await db.query(`UPDATE people SET name=CASE id WHEN 2 THEN 'Alex Test' ELSE 'Alex  Test' END WHERE id IN (2,3);
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
     (101,1,'Nachtdienst','2099-08-05T08:30:01.000Z','2099-08-05T11:00:00.000Z',2,4000,'[]','[]','pool'),

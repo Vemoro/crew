@@ -118,9 +118,20 @@ async function addEvent(db: Query, form: FormData, creator: string, formContext:
   return `/dispo#event-${result.rows[0].id}`;
 }
 
+async function updateEventReference(db: Query, form: FormData) {
+  const event = id(form, 'event');
+  const revision = id(form, 'revision');
+  const reference = field(form, 'reference', 250, false);
+  const result = await db.query('UPDATE events SET reference=$1,revision=revision+1 WHERE id=$2 AND revision=$3',
+    [reference, event, revision]);
+  requireInput(result.rowCount === 1, 'Der Einsatz hat sich geändert. Prüfe die aktuelle Referenz vor dem Speichern.');
+  return `/dispo#event-${event}`;
+}
+
 export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string,
   creator: string, shiftSecret: string, formContext: string) {
   switch (path) {
+    case '/dispo/einsatz-referenz': return updateEventReference(db, form);
     case '/dispo/einsatz-korrigieren': {
       const event = id(form, 'event');
       await correctEvent(db, event, id(form, 'revision'), field(form, 'location', 180), field(form, 'instructions', 2000, false));

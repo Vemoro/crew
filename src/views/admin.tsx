@@ -11,7 +11,7 @@ import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, R
   Submit, date, page, valueOf } from './ui';
 
 export interface Failure {
-  message: string; form?: FormData; type?: 'event' | 'correction' | 'shift' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
+  message: string; form?: FormData; type?: 'event' | 'correction' | 'reference' | 'shift' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
   event?: number; shift?: number; person?: number; audienceError?: boolean; field?: string; timeErrors?: ShiftTimeErrors;
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
@@ -222,6 +222,20 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Rückmeldungen.</Empty>}</div>;
 }
 
+function EventReference({ event, formContext, failure }: { event: CrewEvent; formContext: string; failure?: Failure }) {
+  const invalid = failure?.field === 'reference';
+  return <details id={`event-reference-${event.id}`} open={Boolean(failure)} tabIndex={-1}>
+    <summary>Externe Referenz bearbeiten</summary><Alert message={invalid ? undefined : failure?.message}/>
+    <Form action="/dispo/einsatz-referenz">
+      <Hidden name="event" value={event.id}/><Hidden name="formContext" value={formContext}/>
+      <Hidden name="revision" value={valueOf(failure?.form, 'revision', String(event.revision))}/>
+      <Field title="Externe Referenz (optional)" inputId={`reference-input-${event.id}`} error={invalid ? failure.message : undefined}>{control =>
+        <input {...control} name="reference" maxLength={250} autoFocus={invalid} defaultValue={valueOf(failure?.form, 'reference', event.reference)}/>}</Field>
+      <Submit>Referenz speichern</Submit>
+    </Form>
+  </details>;
+}
+
 function NewEvent({ open, formContext, failure }: { open: boolean; formContext: string; failure?: Failure }) {
   const form = failure?.form;
   const error = (key: string) => failure?.field === key ? failure.message : undefined;
@@ -284,12 +298,15 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
+      <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id)}
         formContext={formContext} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{eventShifts}</article>;
   }));
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
   return page({ user, formContext, title: 'Disposition', children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
-    {failure?.event && <p><a href={`#event-${failure.event}`}>{failure.type === 'correction' ? 'Zur Korrektur' : 'Zum Schichtformular'} mit der Fehlermeldung</a></p>}
+    {failure?.event && (failure.type === 'reference'
+      ? <p><a href={`#${failure.field === 'reference' ? 'reference-input' : 'event-reference'}-${failure.event}`}>Zur externen Referenz mit der Fehlermeldung</a></p>
+      : <p><a href={`#event-${failure.event}`}>{failure.type === 'correction' ? 'Zur Korrektur' : 'Zum Schichtformular'} mit der Fehlermeldung</a></p>)}
     {failure?.shift && <p><a href={`#shift-${failure.shift}`}>Zur Schicht mit der Fehlermeldung</a></p>}
     {failure?.person && <p><a href={`#person-${failure.person}`}>Zum Personalprofil mit der Fehlermeldung</a></p>}
     {newEventFailure && <p><a href="#neuer-einsatz">Zum Einsatzformular mit der Fehlermeldung</a></p>}
