@@ -8,11 +8,18 @@ import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { readForm } from './forms';
 import { EvidenceInputError, InputError, requireInput } from './inputs';
+import { schemaReady } from './schema';
 import { webConfig } from './web-config';
 
 function recordId(value: unknown) {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
+}
+
+async function checkReadiness(pool: Pool) {
+  if (!await schemaReady(pool)) return { status: 503, message: 'Crew benötigt die aktuelle Datenbankmigration.' };
+  await pool.query('SELECT 1 FROM people LIMIT 1');
+  return { status: 200, message: 'OK' };
 }
 
 async function adminFailure(pool: Pool, path: string, form: FormData, message: string): Promise<Failure | undefined> {
@@ -96,8 +103,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     let form: FormData | undefined;
     try {
       if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) {
-        await pool.query('SELECT 1 FROM people LIMIT 1');
-        return respond(request.method === 'HEAD' ? null : 'OK', 200, { 'Content-Type': 'text/plain' });
+        const { status, message } = await checkReadiness(pool);
+        return respond(request.method === 'HEAD' ? null : message, status, { 'Content-Type': 'text/plain' });
       }
       if (path === '/api/auth' || path.startsWith('/api/auth/')) return respond(notice('Die Seite ist nicht verfügbar.'), 404);
       session = await accounts.currentSession(request);

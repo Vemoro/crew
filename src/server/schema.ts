@@ -90,6 +90,11 @@ ALTER TABLE events ADD COLUMN creation_request uuid UNIQUE, ADD COLUMN creator_a
 `;
 const migrations = [schema, eventCreationSchema];
 
+export async function schemaReady(db: Query) {
+  const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
+  return rows.length === migrations.length && rows.every(({ version }, index) => version === index + 1);
+}
+
 export async function ensureSchema(db: Query) {
   await db.query('CREATE TABLE IF NOT EXISTS crew_schema (version integer PRIMARY KEY)');
   const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');

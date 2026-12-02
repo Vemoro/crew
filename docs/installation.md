@@ -34,9 +34,9 @@ Die Beispiele verwenden eine POSIX-Shell. In PowerShell entfernst du das Initial
 
 ## Bestehende Installation aktualisieren
 
-Sperre während des Updates den öffentlichen Zugriff auf Crew und sichere die PostgreSQL-Datenbank vor dem Start des neuen Builds. Starte Compose aus dem aktualisierten Quellstand mit `docker compose up --build -d`. Der Container führt die Migration vor dem Start des Webdiensts aus. Bei nativem Betrieb führe aus dem aktualisierten Quellstand `bun run migrate` aus und starte danach den neuen Build. Prüfe `/ready`, bevor du den Zugriff wieder freigibst.
+Halte den bisherigen Crew-Dienst an und sichere die PostgreSQL-Datenbank. Starte Compose aus dem aktualisierten Quellstand mit `docker compose up --build -d`. Der Container führt die Migration vor dem Start des Webdiensts aus. Bei nativem Betrieb führe aus dem aktualisierten Quellstand `bun run migrate` aus und starte danach den neuen Build. Prüfe `/ready` vor der Freigabe. Der Endpunkt meldet HTTP 503, wenn im vorhandenen Schema der erwartete Migrationsstand fehlt.
 
-Vorhandene Einsätze bleiben beim Schemaschritt 2 erhalten. Ein Build mit Schemaschritt 1 kann erst nach Wiederherstellung der Sicherung von vor dem Update gegen die Datenbank starten. [Sicherung und Wiederanlauf](sicherung.md)
+Vorhandene Einsätze bleiben beim Schemaschritt 2 erhalten. Die Migrationsroutine des vorherigen Builds weist Schemaschritt 2 zurück. Falls du vor der Freigabe zurückwechseln musst, halte den Dienst an und stelle die Sicherung von vor dem Update in einer getrennten leeren Datenbank wieder her. Führe für dieses Ziel mit dem vorherigen Quellstand die Migration aus, starte dessen Build und prüfe den Betrieb vor der Freigabe. Wenn seit der Freigabe Schreibzugriffe stattgefunden haben, sichere zuerst den aktuellen Stand und kläre die Übernahme dieser Änderungen vor der Umschaltung. [Sicherung und Wiederanlauf](sicherung.md)
 
 Lade eine vor dem Update geöffnete Dispo-Übersicht neu, bevor du einen Einsatz anlegst. Crew erkennt die erneute Übermittlung anhand des ursprünglichen Formularversuchs. Lade für einen bewusst identischen zweiten Einsatz die Dispo-Übersicht neu und öffne „Einsatz anlegen“.
 

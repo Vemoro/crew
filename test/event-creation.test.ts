@@ -88,8 +88,23 @@ test('Migration 2 erhält bestehende Einsatz- und Schichtdaten und ist wiederhol
     INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
       VALUES (1,1,'Abbau','2031-02-01T10:00:00.000Z','2031-02-01T12:00:00.000Z',1,2200,'[]','[]','pool');`);
   const before = (await pool.query('SELECT * FROM events JOIN shifts ON shifts.event=events.id')).rows;
+  const origin = 'http://127.0.0.1:41768';
+  const previous = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = 'synthetic-event-migration-test-signing-secret';
+  t.after(() => {
+    if (previous === undefined) delete process.env.CREW_AUTH_SECRET;
+    else process.env.CREW_AUTH_SECRET = previous;
+  });
+  const handle = createCrewHandler(pool, pool, webConfig({ CREW_ORIGIN: origin }));
+  const ready = (method: 'GET' | 'HEAD') => handle(new Request(origin + '/ready', { method }));
+  assert.equal((await ready('GET')).status, 503);
+  const oldHead = await ready('HEAD');
+  assert.equal(oldHead.status, 503);
+  assert.equal(await oldHead.text(), '');
   await migrate(pool);
   await migrate(pool);
+  assert.equal((await ready('GET')).status, 200);
+  assert.equal((await ready('HEAD')).status, 200);
   const migrated = (await pool.query('SELECT * FROM events JOIN shifts ON shifts.event=events.id')).rows;
   assert.deepEqual(migrated, before.map(event => ({ ...event, creation_request: null, creator_auth_id: null })));
   assert.deepEqual((await pool.query('SELECT version FROM crew_schema ORDER BY version')).rows, [{ version: 1 }, { version: 2 }]);
