@@ -54,6 +54,10 @@ export const shiftQuery = `
   FROM shifts s JOIN events e ON e.id=s.event
 `;
 
+export const assignmentOverlapQuery = `FROM responses booked JOIN shifts planned ON planned.id=booked.shift
+  WHERE booked.status='assigned' AND planned.cancelled_at IS NULL AND planned.starts<$2 AND planned.ends>$3`;
+export const assignmentOverlapNotice = 'Die Person ist zeitgleich bereits eingeteilt.';
+
 export async function missingRequirements(db: Query, shift: Shift, person: number, timezone: string) {
   const verified = await rows<VerifiedQualification>(db,
     'SELECT name,valid_until FROM qualifications WHERE person=$1 AND verified=1', [person]);
@@ -116,9 +120,8 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
   requireInput(shift.filled < shift.slots, 'Alle Plätze sind bereits besetzt.');
   const missing = await missingQualifications(db, shift, person, 'assign', timezone);
   requireInput(!missing.length, 'Fehlende geprüfte Qualifikationen: ' + missing.join(', '));
-  requireInput(!await first(db, `SELECT 1 FROM responses r JOIN shifts s ON s.id=r.shift
-    WHERE r.person=$1 AND r.status='assigned' AND s.cancelled_at IS NULL AND s.starts<$2 AND s.ends>$3`,
-  [person, shift.ends, shift.starts]), 'Die Person ist zeitgleich bereits eingeteilt.');
+  requireInput(!await first(db, 'SELECT 1 ' + assignmentOverlapQuery + ' AND booked.person=$1',
+    [person, shift.ends, shift.starts]), assignmentOverlapNotice);
   await db.query(`UPDATE responses SET status='assigned' WHERE shift=$1 AND person=$2`, [shiftId, person]);
   await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shiftId]);
 }

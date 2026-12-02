@@ -3,7 +3,8 @@ import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
-import { missingQualifications, shiftQuery, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
+import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
+  type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import type { ShiftTimeErrors } from '../server/shift-time';
 import { ShiftTimeField } from './shift-time';
 import { loadQualifications, loadRequests } from './staff';
@@ -16,7 +17,7 @@ export interface Failure {
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number };
-type NamedReply = Reply & { name: string; email: string; access_suspended: number };
+type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
 
 async function staffReview(db: Query, person: Staff, formContext: string, today: string, failure?: Failure, selected = false, reviewTarget?: string) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
@@ -136,6 +137,7 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
   const questions = JSON.parse(shift.questions) as string[];
   const releaseId = `release-${shift.id}-${response.person}`;
   const target = `${personLabel} · ${shiftLabel}`;
+  const canConfirm = response.status === 'interested' && upcoming && !response.access_suspended && !missing.length && shift.filled < shift.slots;
   return <li><strong>{personLabel}</strong>{' '}<Status state={response.released_by_dispo ? 'released' : response.status}/>
     {response.status === 'assigned' && upcoming && Boolean(response.access_suspended) && <p>Zugang gesperrt. Besetzung prüfen.</p>}
     {response.status === 'interested' && upcoming && Boolean(response.access_suspended) &&
@@ -144,7 +146,10 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
     {response.status === 'assigned' && needsQualification && missing.length > 0 && <p>Besetzung prüfen. Fehlende geprüfte Nachweise: {missing.join(', ')}</p>}
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
-    {response.status === 'interested' && upcoming && !response.access_suspended && !missing.length && shift.filled < shift.slots &&
+    {response.status === 'interested' && upcoming && response.conflicting_shift !== null &&
+      <AssignmentConflict hint={`assignment-conflict-${shift.id}-${response.person}`} target={response.conflicting_shift}
+        showAction={canConfirm} label={`Besetzung bestätigen: ${target}`}/>}
+    {canConfirm && response.conflicting_shift === null &&
       <Form action="/dispo/einteilen"><ReplyFields shift={shift} response={response} formContext={formContext}/>
         <Submit label={`Besetzung bestätigen: ${target}`}>Besetzung bestätigen</Submit></Form>}
     {upcoming && response.status === 'assigned' && <Confirmation id={releaseId} toggle="Platz freigeben" title="Platz freigeben?"
@@ -154,6 +159,11 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
         <p>Dieser Platz wird wieder frei. Für die eingeteilte Person entfällt die erwartete Vergütung für die Schicht.</p></div>}>
       <ReplyFields shift={shift} response={response} formContext={formContext}/></Confirmation>}
   </li>;
+}
+
+function AssignmentConflict({ hint, target, showAction, label }: { hint: string; target: number; showAction: boolean; label: string }) {
+  return <><p id={hint}>{assignmentOverlapNotice}{' '}<a href={`#shift-${target}`}>Zur überschneidenden Schicht</a></p>
+    {showAction && <button type="button" aria-label={label} aria-disabled="true" aria-describedby={hint}>Besetzung bestätigen</button>}</>;
 }
 
 function ResponseAnswer({ question, answer }: {question: string; answer: string}) { return <><dt>{question}</dt><dd>{answer}</dd></>; }
@@ -183,8 +193,13 @@ function ambiguousShifts(shifts: Shift[], timezone: string) {
 
 async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
   const [responses, invited] = await Promise.all([
-    rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended FROM responses r JOIN people p ON p.id=r.person
-      WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`, [shift.id]),
+    rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended,
+      CASE WHEN r.status='interested' THEN
+        (SELECT planned.id ${assignmentOverlapQuery} AND booked.person=r.person ORDER BY planned.starts,planned.id LIMIT 1)
+      END AS conflicting_shift
+      FROM responses r JOIN people p ON p.id=r.person
+      WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`,
+    [shift.id, shift.ends, shift.starts]),
     rows<{name:string}>(db, 'SELECT p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name', [shift.id]),
   ]);
   const now = new Date().toISOString();
@@ -201,7 +216,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
-  return <div className="shift" id={`shift-${shift.id}`} tabIndex={failure ? -1 : undefined} key={shift.id}><h3>{title}</h3>
+  return <div className="shift" id={`shift-${shift.id}`} tabIndex={-1} key={shift.id}><h3>{title}</h3>
     <Alert message={audienceError ? undefined : failure?.message}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}

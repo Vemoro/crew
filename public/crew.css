@@ -126,6 +126,7 @@ input, textarea, select { width: 100%; min-width: 0; background: var(--surface);
 textarea { resize: vertical; }
 button { color: var(--action); background: var(--accent); border-color: var(--accent); cursor: pointer; font-weight: 650; box-shadow: var(--shadow); }
 button:hover { background: var(--accent-hover); }
+button[aria-disabled="true"], button[aria-disabled="true"]:hover { color: var(--muted); background: var(--surface); border-color: var(--control-line); cursor: default; }
 button.danger { color: var(--on-danger); background: var(--danger); border-color: var(--danger); }
 button.danger:hover { background: var(--danger-hover); }
 .secondary button, button.quiet { color: var(--accent); background: var(--surface); }
