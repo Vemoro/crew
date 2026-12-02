@@ -141,6 +141,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const state = (shift: Shift): StatusName => shift.cancelled_at ? 'cancelled'
     : states.get(shift.id)?.released_by_dispo ? 'released' : states.get(shift.id)?.status ?? 'interested';
   const upcoming = responses.filter(shift => shift.ends > now && state(shift) === 'assigned');
+  const visibleOffers = new Set(offers.map(shift => shift.id));
   const open = offers.filter(shift => !states.has(shift.id) || !['assigned','interested'].includes(state(shift)));
   const verified = qualifications.filter(qualification => qualification.verified === 1);
   const missingNames = (shift: Shift) => missingRequirementsForShift(shift, verified, timezone).map(requirement => requirement.name);
@@ -163,7 +164,10 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     <Box title="Offene Schichten" id="schichten"><ShiftList shifts={open} timezone={timezone} empty="Zurzeit gibt es keine neuen Schichtangebote für dich."
       render={shift => <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a>}/></Box>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={[...responses,...cancelledInvites]} timezone={timezone} empty="Deine Bewerbungen und Zusagen erscheinen hier."
-      render={shift => <><p><Status state={state(shift)}/></p>{state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
+      render={shift => <><p><Status state={state(shift)}/></p>
+        {visibleOffers.has(shift.id) && ['interested', 'assigned'].includes(state(shift)) &&
+          <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
+        {state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
         <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={states.get(shift.id)!.revision}/>
         <Submit>Interesse zurückziehen</Submit></Form>}</>}/></Box>
     <Box title="Aufgaben" id="aufgaben"><Requests entries={requests} actions={request => request.state === 'open' &&
@@ -184,6 +188,9 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const beforePlacement = new Set(requirements.filter(item => item.timing !== 'apply' && !beforeApplication.has(item.name)).map(item => item.name));
   const questions = JSON.parse(shift.questions) as string[];
   const answers = failure?.form.getAll('answer') ?? [];
+  const hasActiveReply = response?.status === 'interested' || response?.status === 'assigned';
+  const savedAnswers = hasActiveReply ? JSON.parse(response.answers) as string[] : [];
+  const answeredQuestions = questions.slice(0, savedAnswers.length);
   const released = response?.status === 'withdrawn' && Boolean(response.released_by_dispo);
   return page({ user, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/><Alert message={failure?.message}/>
@@ -194,7 +201,11 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
       <p>{[...beforeApplication].join(', ')}</p><a href="/#profil">Qualifikationen ansehen</a></Box>}
     {beforePlacement.size > 0 && <Box title="Vor der Einteilung erforderlich">
       <p>{[...beforePlacement].join(', ')}</p>{!beforeApplication.size && <a href="/#profil">Qualifikationen ansehen</a>}</Box>}
-    {response && response.status !== 'withdrawn' ? <p><Status state={response.status}/></p>
+    {hasActiveReply ? <><p><Status state={response.status}/></p>
+      {answeredQuestions.length > 0 && <Box title="Meine Antworten"><dl>
+        {answeredQuestions.map((question, index) => <div key={index}><dt>{question}</dt>
+          <dd className="preserve">{savedAnswers[index]}</dd></div>)}
+      </dl></Box>}</>
       : !beforeApplication.size && <Box title="Für die Schicht bewerben"><Form action="/interesse"><Hidden name="shift" value={id}/>
         {questions.map((question, index) => <Field title={question} key={index}>{control => <textarea {...control} name="answer" maxLength={2000} required
           defaultValue={typeof answers[index] === 'string' ? answers[index].slice(0,2000) : ''}/>}</Field>)}
