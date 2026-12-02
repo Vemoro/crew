@@ -12,13 +12,16 @@ export function passwordView(user: Person, context: string, error?: InputError) 
     <Form action="/konto/passwort">
       <Hidden name="formContext" value={context}/>
       <Field title="Bisheriges Passwort" inputId="password-current" error={fieldError?.field === 'current' ? fieldError.message : undefined}>
-        {control => <input {...control} name="current" type="password" autoComplete="current-password" maxLength={128} required/>}
+        {control => <input {...control} name="current" type="password" autoComplete="current-password" maxLength={128}
+          autoFocus={fieldError?.field === 'current'} required/>}
       </Field>
       <Field title="Neues Passwort" inputId="password-next" hint="Mindestens 12 Zeichen." error={fieldError?.field === 'next' ? fieldError.message : undefined}>
-        {control => <input {...control} name="next" type="password" autoComplete="new-password" minLength={12} maxLength={128} required/>}
+        {control => <input {...control} name="next" type="password" autoComplete="new-password" minLength={12} maxLength={128}
+          autoFocus={fieldError?.field === 'next'} required/>}
       </Field>
       <Field title="Neues Passwort bestätigen" inputId="password-confirmation" error={fieldError?.field === 'confirmation' ? fieldError.message : undefined}>
-        {control => <input {...control} name="confirmation" type="password" autoComplete="new-password" minLength={12} maxLength={128} required/>}
+        {control => <input {...control} name="confirmation" type="password" autoComplete="new-password" minLength={12} maxLength={128}
+          autoFocus={fieldError?.field === 'confirmation'} required/>}
       </Field>
       <Submit>{title}</Submit>
     </Form>

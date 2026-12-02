@@ -101,3 +101,48 @@ test("Personal und Dispo ändern das eigene Passwort und widerrufen alle bisheri
   assert.match(await (await visit("/dispo", undefined, adminNew)).text(), /Crew Dispo/);
   assert.equal((await db.query("SELECT role FROM people WHERE id=$1", [admin.id])).rows[0].role, "admin");
 });
+
+test("Der Passwortwechsel erhält den letzten Anmeldeversuch für die Wiederanmeldung", async t => {
+  const database = await createTestDatabase();
+  t.after(database.close);
+  const db = database.pool;
+  const email = "limit@example.test";
+  const current = "synthetic-old-limit-password";
+  const next = "synthetic-new-limit-password";
+  await seedPerson(db, email, "Crew Test", current);
+  const origin = "http://127.0.0.1:8080";
+  const secret = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = "synthetic-password-limit-test-secret";
+  const handler = createCrewHandler(db, db, webConfig({ CREW_ORIGIN: origin }));
+  if (secret === undefined) delete process.env.CREW_AUTH_SECRET;
+  else process.env.CREW_AUTH_SECRET = secret;
+  const visit = (path: string, data?: FormFields, cookie = "") => handler(new Request(origin + path, {
+    method: data ? "POST" : "GET", headers: { origin, ...(cookie ? { Cookie: cookie } : {}) }, body: data && encodeForm(data),
+  }), "192.0.2.10");
+  const cookieOf = (response: Response) => response.headers.getSetCookie().map(value => value.split(";")[0]).join("; ");
+  const path = "/konto/passwort";
+  const getContext = async (cookie: string) => {
+    const response = await visit(path, undefined, cookie);
+    assert.equal(response.status, 200);
+    const context = /name="formContext" value="([a-f0-9]+)"/.exec(await response.text())?.[1];
+    assert.ok(context);
+    return context;
+  };
+  let originalSession = "";
+  for (let attempt = 0; attempt < 49; attempt += 1) {
+    const login = await visit("/anmelden", { email, password: current });
+    assert.equal(login.status, 303);
+    originalSession = cookieOf(login);
+  }
+  const changed = await visit(path, { current, next, confirmation: next, formContext: await getContext(originalSession) }, originalSession);
+  assert.equal(changed.status, 303);
+  const login = await visit("/anmelden", { email, password: next });
+  assert.equal(login.status, 303);
+  const renewedSession = cookieOf(login);
+  const blocked = await visit(path, {
+    current: next, next: current, confirmation: current, formContext: await getContext(renewedSession),
+  }, renewedSession);
+  assert.equal(blocked.status, 422);
+  assert.match(await blocked.text(), /Zu viele Versuche/);
+  assert.ok(await getContext(renewedSession));
+});

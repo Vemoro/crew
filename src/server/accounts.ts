@@ -9,7 +9,7 @@ import { clientAddress } from './web-config';
 
 function createLimit() {
   const attempts = new Map<string, { count: number; until: number }>();
-  return (ip: string, email: string) => {
+  function check(ip: string, email: string) {
     const now = Date.now();
     for (const [key, entry] of attempts) {
       if (entry.until <= now) attempts.delete(key);
@@ -19,13 +19,19 @@ function createLimit() {
     for (const [index, key] of keys.entries()) {
       requireInput((attempts.get(key)?.count ?? 0) < (index === 0 ? 50 : 8), 'Zu viele Versuche. Bitte versuche es später erneut.');
     }
+    return keys;
+  }
+  function record(ip: string, email: string) {
+    const keys = check(ip, email);
+    const now = Date.now();
     for (const key of keys) {
       const entry = attempts.get(key) ?? { until: now + 900_000, count: 0 };
       entry.count += 1;
       attempts.set(key, entry);
     }
     return () => attempts.delete(keys[1]);
-  };
+  }
+  return { check, record };
 }
 
 export async function sessionOwner(db: Query, sessionId?: string) {
@@ -47,7 +53,8 @@ function authenticationHeaders(request: Request) {
 }
 
 export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: string) {
-  const limit = createLimit();
+  const loginLimit = createLimit();
+  const passwordLimit = createLimit();
   const currentSession = async (request: Request) => {
     if (!request.headers.get('cookie')) return undefined;
     return (await auth.api.getSession({ headers: authenticationHeaders(request) }))?.session.id;
@@ -79,7 +86,7 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
     const email = normalizeEmail(field(form, 'email', 254));
     const password = form.get('password');
     requireInput(typeof password === 'string' && password.length <= 128, 'Anmeldedaten prüfen.');
-    const clear = limit(clientAddress(request.headers, peer, trustedProxy), email);
+    const clear = loginLimit.record(clientAddress(request.headers, peer, trustedProxy), email);
     if (path === '/registrieren') {
       verifyPasswordLength(password);
       const name = field(form, 'name', 100);
@@ -121,13 +128,15 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
         throw error;
       }
       if (next !== form.get('confirmation')) throw new PasswordChangeInputError('confirmation', 'Die neuen Passwörter stimmen nicht überein.');
-      const resetLimit = limit(clientAddress(request.headers, peer, trustedProxy), `password-change:${current.auth_id}`);
+      const ip = clientAddress(request.headers, peer, trustedProxy);
+      const resetLimit = passwordLimit.record(ip, current.auth_id);
       const credential = await first<{ password: string }>(db, `SELECT password FROM auth_accounts
         WHERE "userId"=$1 AND "providerId"='credential'`, [current.auth_id]);
       if (!credential?.password || !await verifyCredential(previous, credential.password)) {
         throw new PasswordChangeInputError('current', 'Das bisherige Passwort stimmt nicht.');
       }
       if (next === previous) throw new PasswordChangeInputError('next', 'Das neue Passwort muss sich vom bisherigen unterscheiden.');
+      loginLimit.check(ip, current.email);
       await replacePassword(db, current.auth_id, next);
       return resetLimit;
     });
