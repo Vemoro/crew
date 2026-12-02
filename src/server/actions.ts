@@ -3,7 +3,7 @@ import { first, type Query } from './db';
 import { expiration, field, id, lines, localTime } from './forms';
 import { EvidenceInputError, publishAudience, QualificationEditError, qualificationName, requireInput } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
-import { replaceQualification, requestQualification, reviewQualification, submitQualification } from './qualifications';
+import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
   if (path === '/verfuegbarkeit') {
@@ -104,8 +104,11 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     case '/dispo/freigabe': {
       const status = field(form, 'status', 10);
       requireInput(['active', 'rejected', 'pending'].includes(status), 'Ungültiger Bewerbungsstatus.');
-      await db.query(`UPDATE people SET status=$1,review_note=$2 WHERE id=$3 AND role='staff' AND status<>'active'`,
-        [status, field(form, 'note', 1000, false), id(form, 'person')]);
+      const person = id(form, 'person');
+      const updated = await db.query(`UPDATE people SET status=$1,review_note=$2,application_revision=application_revision+1
+        WHERE id=$3 AND role='staff' AND status<>'active' AND application_revision=$4`,
+        [status, field(form, 'note', 1000, false), person, id(form, 'revision')]);
+      requireInput(updated.rowCount === 1, 'Die Bewerbung ist nicht mehr auf dem Stand des Formulars. Bitte prüfe die aktuellen Angaben.');
       return '/dispo#personal';
     }
     case '/dispo/nachweis':
@@ -116,6 +119,13 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       const person = id(form, 'person');
       await requestQualification(db, person, qualificationName(field(form, 'name', 100)), field(form, 'note', 1000));
       return `/dispo#person-${person}`;
+    }
+    case '/dispo/nachforderung-zuruecknehmen': {
+      const person = id(form, 'person');
+      const name = form.get('name');
+      requireInput(typeof name === 'string' && name.length > 0, 'Nachforderung prüfen.');
+      await withdrawQualificationRequest(db, person, name, id(form, 'revision'));
+      return `/dispo?profil=${person}#person-${person}`;
     }
     case '/dispo/einsatz': {
       const created = await first<{ id: number }>(db, 'INSERT INTO events (title,location,reference,instructions) VALUES ($1,$2,$3,$4) RETURNING id',
