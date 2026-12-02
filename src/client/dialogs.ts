@@ -29,6 +29,7 @@ for (const form of document.querySelectorAll<HTMLFormElement>('[data-confirm-dia
 document.querySelector<HTMLElement>('[data-error-focus]')?.focus();
 
 const mobileMenu = document.querySelector<HTMLDetailsElement>('.mobile-nav');
+const confirmationCancel = document.querySelector<HTMLButtonElement>('[data-confirmation-cancel]');
 const trigger = mobileMenu?.querySelector('summary');
 const navigationLinks = [...document.querySelectorAll<HTMLAnchorElement>('.sidebar nav a')];
 const desktopPanel = document.querySelector('.desktop-nav');
@@ -75,10 +76,15 @@ window.addEventListener('popstate', markCurrentSection);
 markCurrentSection();
 
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || !mobileMenu?.open || document.querySelector('dialog[open]')) return;
-  event.preventDefault();
-  mobileMenu.open = false;
-  trigger?.focus();
+  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (mobileMenu?.open) {
+    event.preventDefault();
+    mobileMenu.open = false;
+    trigger?.focus();
+  } else if (confirmationCancel) {
+    event.preventDefault();
+    confirmationCancel.click();
+  }
 });
 mobileMenu?.addEventListener('click', event => {
   const link = event.target instanceof Element ? event.target.closest('a') : undefined;

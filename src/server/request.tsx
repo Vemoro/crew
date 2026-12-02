@@ -2,12 +2,13 @@ import type { Pool } from 'pg';
 import { adminHome, type Failure } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
 import { page } from '../views/ui';
+import { publishShiftPreview } from '../views/publish-shift';
 import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
-import { formSessionContext, readForm, requireFormSession } from './forms';
-import { EvidenceInputError, InputError, QualificationEditError, requireInput } from './inputs';
+import { formSessionContext, id, readForm, requireFormSession } from './forms';
+import { EvidenceInputError, InputError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
 import { webConfig } from './web-config';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
@@ -30,7 +31,8 @@ async function reviewFile(pool: Pool, path: string, user?: Person) {
     [id, revision]);
 }
 
-async function adminFailure(pool: Pool, path: string, form: FormData, message: string): Promise<Failure | undefined> {
+async function adminFailure(pool: Pool, path: string, form: FormData, error: InputError): Promise<Failure | undefined> {
+  const { message } = error;
   const event = recordId(form.get('event'));
   const shift = recordId(form.get('shift'));
   const person = recordId(form.get('person'));
@@ -39,7 +41,9 @@ async function adminFailure(pool: Pool, path: string, form: FormData, message: s
     return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message, form };
   }
   if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen','/dispo/sichtbarkeit'].includes(path)
-    && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) return { shift, message };
+    && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
+    return { shift, message, audienceError: error instanceof VisibilityInputError };
+  }
   if (person && ['/dispo/kontozugang','/dispo/nachforderung'].includes(path)
     && await first(pool, "SELECT 1 FROM people WHERE id=$1 AND role='staff'", [person])) {
     return path === '/dispo/nachforderung' ? { type: 'request', person, message, form } : { person, message };
@@ -49,6 +53,18 @@ async function adminFailure(pool: Pool, path: string, form: FormData, message: s
     const owner = await first<{ person: number }>(pool, 'SELECT person FROM qualifications WHERE id=$1', [qualification]);
     if (owner) return { person: owner.person, message };
   }
+}
+
+async function reviewPublication(pool: Pool, session: string, form: FormData) {
+  const current = await sessionOwner(pool, session);
+  requireInput(current?.role === 'admin', 'Bitte melde dich erneut als Dispo an.');
+  const shift = id(form, 'shift');
+  const audience = publishAudience(form.get('audience'));
+  const draft = await first<{ title: string; event_title: string }>(pool,
+    `SELECT s.title,e.title AS event_title FROM shifts s JOIN events e ON e.id=s.event
+     WHERE s.id=$1 AND s.visibility='draft' AND s.starts>$2 AND s.cancelled_at IS NULL`, [shift, new Date().toISOString()]);
+  requireInput(draft, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
+  return publishShiftPreview(current, shift, draft, audience);
 }
 
 function createResponder(origin: string) {
@@ -64,13 +80,17 @@ function createResponder(origin: string) {
   };
 }
 
+function noticePage(message: string, registrationOpen: boolean, user?: Person, toProfile = false) {
+  return page({ user, registrationOpen, title: 'Hinweis', children:
+    <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={toProfile ? '/#profil' : user?.role === 'admin' ? '/dispo' : '/'}>{toProfile ? 'Zum aktuellen Profil' : 'Zur Übersicht'}</a></div> });
+}
+
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   const { origin, trustedProxy, registrationOpen } = config;
   const accounts = createAccountActions(pool, createAuth(authPool, origin), trustedProxy);
   const respond = createResponder(origin);
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
-  const notice = (message: string, user?: Person, toProfile = false) => page({ user, registrationOpen, title: 'Hinweis', children:
-    <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={toProfile ? '/#profil' : user?.role === 'admin' ? '/dispo' : '/'}>{toProfile ? 'Zum aktuellen Profil' : 'Zur Übersicht'}</a></div> });
+  const notice = (message: string, user?: Person, toProfile = false) => noticePage(message, registrationOpen, user, toProfile);
 
   async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '') {
     const { message } = error;
@@ -81,7 +101,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     if (!user && ['/anmelden', '/registrieren'].includes(path)) return authView(path, registrationOpen, { message, form });
     if (user?.role === 'admin' && form) {
-      const details = await adminFailure(pool, path, form, message);
+      const details = await adminFailure(pool, path, form, error);
       if (details) return adminHome(pool, user, timezone, details);
     }
     const shift = recordId(form?.get('shift'));
@@ -145,6 +165,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       requireInput(session, 'Bitte melde dich an.');
       if (path === '/abmelden') return redirect('/', await accounts.signOut(request, session));
       const submitted = form;
+      if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {
+        return respond(await reviewPublication(pool, session, form), 200);
+      }
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, session);
         requireInput(current, 'Bitte melde dich an.');
