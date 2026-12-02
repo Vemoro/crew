@@ -1,11 +1,13 @@
+import { createHmac } from 'node:crypto';
 import { password as bunPassword } from 'bun';
 import { APIError } from 'better-auth/api';
-import type { Pool } from 'pg';
-import { createPerson, verifyCredential, type CrewAuth, type Person } from './auth';
+import { getSessionCookie } from 'better-auth/cookies';
+import type { Pool, PoolClient } from 'pg';
+import { createAuth, createPerson, createTransactionAuth, crewCookiePrefix, verifyCredential, type Person } from './auth';
 import { first, writeTransaction, type Query } from './db';
-import { field } from './forms';
+import { field, formSessionContext, requireFormSession } from './forms';
 import { InputError, normalizeEmail, requireInput, verifyPasswordLength } from './inputs';
-import { clientAddress } from './web-config';
+import { clientAddress, type webConfig } from './web-config';
 
 function createLimit() {
   const attempts = new Map<string, { count: number; until: number }>();
@@ -37,6 +39,11 @@ export async function sessionOwner(db: Query, sessionId?: string) {
 const loginError = 'E-Mail-Adresse oder Passwort stimmt nicht.';
 const registerError = 'Registrierung nicht möglich. Wenn du bereits ein Konto hast, melde dich an.';
 
+function loginDestination(person: Person, shift?: number) {
+  if (person.role === 'admin') return '/dispo';
+  return person.status === 'active' && shift ? `/schichten/${shift}` : '/';
+}
+
 function authenticationHeaders(request: Request) {
   const headers = new Headers();
   for (const name of ['cookie', 'origin']) {
@@ -46,14 +53,26 @@ function authenticationHeaders(request: Request) {
   return headers;
 }
 
-export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: string) {
+export function createAccountActions(pool: Pool, authPool: Pool, { origin, trustedProxy }: ReturnType<typeof webConfig>) {
+  const secret = process.env.CREW_AUTH_SECRET ?? '';
+  const auth = createAuth(authPool, origin, secret);
   const limit = createLimit();
   const currentSession = async (request: Request) => {
     if (!request.headers.get('cookie')) return undefined;
     return (await auth.api.getSession({ headers: authenticationHeaders(request) }))?.session.id;
   };
 
-  async function signIn(db: Query, request: Request, email: string, password: string, prior?: string) {
+  function staleSessionProof(request: Request) {
+    const cookie = getSessionCookie(request, { cookiePrefix: crewCookiePrefix });
+    return cookie ? createHmac('sha256', secret).update('crew:stale-session:').update(cookie).digest('base64url') : undefined;
+  }
+
+  async function signIn(db: PoolClient, request: Request, email: string, password: string, prior: string | undefined, form: FormData, shift?: number) {
+    const proof = !prior && staleSessionProof(request);
+    if (prior || proof) {
+      requireInput(prior ? await sessionOwner(db, prior) : form.get('staleSession') === proof,
+        'Die bisherige Sitzung wurde inzwischen beendet. Öffne Crew erneut.');
+    }
     const person = await first<Person & { auth_email: string }>(db, `SELECT p.*,u.email AS auth_email
       FROM people p JOIN auth_users u ON u.id=p.auth_id WHERE p.email=$1`, [email]);
     try {
@@ -64,18 +83,19 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
       }
       // Crew owns the contact address. Better Auth signs in a stable internal address so its validation cannot reject existing Crew contacts.
       const authenticationEmail = person?.auth_email ?? '00000000-0000-0000-0000-000000000000@crew.invalid';
-      const result = await auth.api.signInEmail({ body: { email: authenticationEmail, password },
+      const result = await createTransactionAuth(db, origin, secret).api.signInEmail({ body: { email: authenticationEmail, password },
         headers: authenticationHeaders(request), returnHeaders: true });
       requireInput(person, loginError);
       await db.query('DELETE FROM auth_sessions WHERE "expiresAt"<=now() OR id=$1', [prior ?? null]);
-      return { destination: person.role === 'admin' ? '/dispo' : '/', cookies: result.headers.getSetCookie() };
+      return { destination: loginDestination(person, shift), cookies: result.headers.getSetCookie() };
     } catch (error) {
       if (error instanceof APIError && [400, 401, 403].includes(error.statusCode)) throw new InputError(loginError);
       throw error;
     }
   }
 
-  async function submit(request: Request, path: string, form: FormData, prior: string | undefined, peer?: string) {
+  async function submit(request: Request, path: string, form: FormData, prior: string | undefined, peer?: string, shift?: number) {
+    if (path === '/abmelden') return signOut(request, form, prior);
     const email = normalizeEmail(field(form, 'email', 254));
     const password = form.get('password');
     requireInput(typeof password === 'string' && password.length <= 128, 'Anmeldedaten prüfen.');
@@ -90,18 +110,27 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
         await createPerson(db, email, name, hash, 'staff', availability);
       });
     }
-    const result = await writeTransaction(pool, db => signIn(db, request, email, password, prior));
-    clear();
-    return result;
+    try {
+      const result = await writeTransaction(pool, db => signIn(db, request, email, password, prior, form, path === '/anmelden' ? shift : undefined));
+      clear();
+      return result;
+    } catch (error) {
+      if (path !== '/registrieren') throw error;
+      console.error('Crew-Erstanmeldung fehlgeschlagen.', error instanceof Error ? error.name : typeof error);
+      return { applicationSaved: true as const };
+    }
   }
 
-  async function signOut(request: Request, sessionId: string) {
+  async function signOut(request: Request, form: FormData, sessionId?: string) {
     return writeTransaction(pool, async db => {
+      if (!sessionId || !await sessionOwner(db, sessionId)) return { destination: '/anmelden', cookies: [] };
+      requireFormSession(form, formSessionContext(sessionId),
+        'Dieses Menü gehört zu einer früheren Sitzung. Öffne die aktuelle Übersicht, um dich abzumelden.');
       const result = await auth.api.signOut({ headers: authenticationHeaders(request), returnHeaders: true });
       await db.query('DELETE FROM auth_sessions WHERE id=$1', [sessionId]);
-      return result.headers.getSetCookie();
+      return { destination: '/', cookies: result.headers.getSetCookie() };
     });
   }
 
-  return { currentSession, submit, signOut };
+  return { currentSession, staleSessionProof, submit };
 }

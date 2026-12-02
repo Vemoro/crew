@@ -1,19 +1,26 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
-import { expiration, field, id, lines, localTime } from './forms';
-import { EvidenceInputError, InputError, ReferenceInputError, qualificationName, requireInput } from './inputs';
-import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
-import { requestQualification, reviewQualification, submitQualification } from './qualifications';
+import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
+import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
+import { assign, cancelShift, changedInterest, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
+import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
+import { shiftAttempt } from './shift-attempt';
+import { shiftTimes } from './shift-time';
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
   if (path === '/verfuegbarkeit') {
-    await db.query('UPDATE people SET availability=$1 WHERE id=$2', [field(form, 'availability', 1000, false), user.id]);
+    const value = field(form, 'availability', 1000, false);
+    const version = user.updatedAt.toISOString();
+    if (form.get('availabilityVersion') !== version) throw new AvailabilityConflictError(value);
+    const saved = await db.query(`UPDATE people SET availability=$1,
+      "updatedAt"=greatest(date_trunc('milliseconds',clock_timestamp()),date_trunc('milliseconds',"updatedAt")+interval '1 millisecond')
+      WHERE id=$2 AND date_trunc('milliseconds',"updatedAt")=$3::timestamptz`, [value, user.id, version]);
+    if (saved.rowCount !== 1) throw new AvailabilityConflictError(value);
     return '/#profil';
   }
   if (path === '/qualifikation') {
     requireInput(user.status !== 'rejected', 'Deine Bewerbung wurde abgelehnt.');
-    const name = qualificationName(field(form, 'name', 100));
-    const validUntil = expiration(field(form, 'validUntil', 10, false));
+    const validUntil = expiration(form);
     const file = form.get('evidence');
     let evidence = null;
     if (file instanceof File && file.size) {
@@ -21,15 +28,22 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
       evidence = Buffer.from(await file.arrayBuffer());
       if (evidence.subarray(0, 5).toString() !== '%PDF-') throw new EvidenceInputError('Die Datei ist keine PDF-Datei.');
     }
-    await submitQualification(db, user.id, name, validUntil, evidence);
+    if (form.has('qualification')) {
+      if (form.get('confirmReplacement') !== 'yes') throw new QualificationEditError('Bestätige die Änderungen am Nachweis.');
+      const keep = form.get('keepEvidence') === 'yes';
+      if (keep && evidence) throw new EvidenceInputError('Wähle entweder die vorhandene PDF oder eine neue Datei.');
+      await replaceQualification(db, user.id, id(form, 'qualification'), id(form, 'revision'), validUntil, evidence, keep);
+    } else await submitQualification(db, user.id, qualificationName(field(form, 'name', 100)), validUntil, evidence);
     return '/#profil';
   }
   if (path !== '/interesse' && path !== '/absagen') return null;
   requireInput(user.status === 'active', 'Die Dispo muss deine Bewerbung zuerst freigeben.');
   const shift = id(form, 'shift');
   if (path === '/interesse') {
+    const revision = replyFormRevision(form);
+    requireInput(revision !== undefined, changedInterest);
     const answers = form.getAll('answer').map(value => typeof value === 'string' ? value.trim() : '');
-    await respond(db, shift, user.id, answers, timezone);
+    await respond(db, shift, user.id, revision, answers, timezone);
   } else {
     const status = field(form, 'status', 10);
     requireInput(status === 'interested' || status === 'assigned', 'Antwortstatus prüfen.');
@@ -38,36 +52,49 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
   return '/#bewerbungen';
 }
 
-async function addShift(db: Query, form: FormData) {
+async function addShift(db: Query, form: FormData, creator: string, secret: string, formContext: string, timezone: string) {
   const event = id(form, 'event');
+  const attempt = shiftAttempt(form.get('shiftAttempt'), secret, event, creator);
+  if (!attempt) throw new ShiftAttemptError('Das Schichtformular ist nicht mehr aktuell. Nutze das geöffnete Formular für einen neuen Versuch.');
+  const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE event=$1 AND draft_request=$2', [event, attempt]);
+  if (previous) return `/dispo#shift-${previous.id}`;
+  requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Schichtentwurf erneut am aktuellen Einsatz ein.');
   requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1', [event]), 'Einsatz nicht gefunden.');
-  const starts = localTime(field(form, 'starts', 16));
-  const ends = localTime(field(form, 'ends', 16));
+  const title = field(form, 'title', 120);
+  const { starts, ends } = shiftTimes(form, timezone);
   requireInput(starts < ends && starts > new Date().toISOString(), 'Die Schicht muss in der Zukunft starten und danach enden.');
-  const slots = id(form, 'slots');
+  const slots = Number(form.get('slots'));
+  if (!Number.isInteger(slots) || slots < 1 || slots > 999) {
+    throw new FormFieldError('Gib eine Platzanzahl von 1 bis 999 ein.', 'slots');
+  }
   const pay = field(form, 'pay', 10).replace(',', '.');
-  requireInput(slots <= 999 && /^\d{1,7}(\.\d{1,2})?$/.test(pay), 'Platzanzahl oder Vergütung prüfen.');
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(pay)) {
+    throw new FormFieldError('Gib die Vergütung in Euro mit höchstens zwei Nachkommastellen ein.', 'pay');
+  }
   const [euros, fraction = ''] = pay.split('.');
   const cents = Number(euros) * 100 + Number(fraction.padEnd(2, '0'));
   const requirements = new Map<string, Requirement>();
   for (const timing of ['apply', 'assign'] as const) {
-    for (const value of lines(form, timing)) {
+    const names = lines(form, timing);
+    if (names.some(value => value.length > 100)) {
+      throw new FormFieldError('Qualifikationen dürfen höchstens 100 Zeichen lang sein.', timing);
+    }
+    for (const value of names) {
       const name = qualificationName(value);
-      requireInput(value.length <= 100, 'Qualifikationen dürfen höchstens 100 Zeichen lang sein.');
       if (!requirements.has(name)) requirements.set(name, { name, timing });
     }
   }
-  await db.query(`INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'draft')`, [event, field(form, 'title', 120), starts, ends, slots, cents,
-    JSON.stringify([...requirements.values()]), JSON.stringify(lines(form, 'questions'))]);
+  const created = await db.query<{ id: number }>(`INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9) RETURNING id`,
+  [event, title, starts, ends, slots, cents,
+    JSON.stringify([...requirements.values()]), JSON.stringify(lines(form, 'questions')), attempt]);
   await db.query('UPDATE events SET revision=revision+1 WHERE id=$1', [event]);
-  return `/dispo#event-${event}`;
+  return `/dispo#shift-${created.rows[0].id}`;
 }
 
 async function changeShift(db: Query, shift: number, path: string, form: FormData, timezone: string) {
   if (path === '/dispo/sichtbarkeit') {
-    const visibility = field(form, 'visibility', 10);
-    requireInput(visibility === 'pool' || visibility === 'invite', 'Sichtbarkeit prüfen.');
+    const visibility = publishAudience(form.get('publishAudience'));
     const published = await db.query(`UPDATE shifts SET visibility=$1,placement_revision=placement_revision+1
       WHERE id=$2 AND visibility='draft' AND starts>$3 AND cancelled_at IS NULL`, [visibility, shift, new Date().toISOString()]);
     requireInput(published.rowCount === 1, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
@@ -76,26 +103,35 @@ async function changeShift(db: Query, shift: number, path: string, form: FormDat
   return `/dispo#shift-${shift}`;
 }
 
+async function addEvent(db: Query, form: FormData, creator: string, formContext: string) {
+  const request = eventCreationRequest(form);
+  const prior = request && await first<{ id: number; creator_auth_id: string }>(db,
+    'SELECT id,creator_auth_id FROM events WHERE creation_request=$1', [request]);
+  if (prior && prior.creator_auth_id === creator) return `/dispo#event-${prior.id}`;
+  requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Einsatz im aktuellen Formular erneut ein.');
+  if (prior) throw new FormSessionError('Öffne das Formular für einen neuen Einsatz und gib die Daten erneut ein.');
+  requireInput(request, 'Bitte prüfe das Einsatzformular und sende es erneut.');
+  const result = await db.query<{ id: number }>(`INSERT INTO events
+    (title,location,reference,instructions,creation_request,creator_auth_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+  [field(form, 'title', 120), field(form, 'location', 180), field(form, 'reference', 250, false),
+    field(form, 'instructions', 2000, false), request, creator]);
+  return `/dispo#event-${result.rows[0].id}`;
+}
+
 async function updateEventReference(db: Query, form: FormData) {
   const event = id(form, 'event');
   const revision = id(form, 'revision');
-  let reference: string;
-  try {
-    reference = field(form, 'reference', 250, false);
-  } catch (error) {
-    if (error instanceof InputError) throw new ReferenceInputError(error.message);
-    throw error;
-  }
+  const reference = field(form, 'reference', 250, false);
   const result = await db.query('UPDATE events SET reference=$1,revision=revision+1 WHERE id=$2 AND revision=$3',
     [reference, event, revision]);
   requireInput(result.rowCount === 1, 'Der Einsatz hat sich geändert. Prüfe die aktuelle Referenz vor dem Speichern.');
   return `/dispo#event-${event}`;
 }
 
-export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string) {
+export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string,
+  creator: string, shiftSecret: string, formContext: string) {
   switch (path) {
-    case '/dispo/einsatz-referenz':
-      return updateEventReference(db, form);
+    case '/dispo/einsatz-referenz': return updateEventReference(db, form);
     case '/dispo/einsatz-korrigieren': {
       const event = id(form, 'event');
       await correctEvent(db, event, id(form, 'revision'), field(form, 'location', 180), field(form, 'instructions', 2000, false));
@@ -119,8 +155,11 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     case '/dispo/freigabe': {
       const status = field(form, 'status', 10);
       requireInput(['active', 'rejected', 'pending'].includes(status), 'Ungültiger Bewerbungsstatus.');
-      await db.query(`UPDATE people SET status=$1,review_note=$2 WHERE id=$3 AND role='staff' AND status<>'active'`,
-        [status, field(form, 'note', 1000, false), id(form, 'person')]);
+      const person = id(form, 'person');
+      const updated = await db.query(`UPDATE people SET status=$1,review_note=$2,application_revision=application_revision+1
+        WHERE id=$3 AND role='staff' AND status<>'active' AND application_revision=$4`,
+        [status, field(form, 'note', 1000, false), person, id(form, 'revision')]);
+      requireInput(updated.rowCount === 1, 'Die Bewerbung ist nicht mehr auf dem Stand des Formulars. Bitte prüfe die aktuellen Angaben.');
       return '/dispo#personal';
     }
     case '/dispo/nachweis':
@@ -132,12 +171,15 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       await requestQualification(db, person, qualificationName(field(form, 'name', 100)), field(form, 'note', 1000));
       return `/dispo#person-${person}`;
     }
-    case '/dispo/einsatz': {
-      const created = await first<{ id: number }>(db, 'INSERT INTO events (title,location,reference,instructions) VALUES ($1,$2,$3,$4) RETURNING id',
-        [field(form, 'title', 120), field(form, 'location', 180), field(form, 'reference', 250, false), field(form, 'instructions', 2000, false)]);
-      return `/dispo#event-${created?.id}`;
+    case '/dispo/nachforderung-zuruecknehmen': {
+      const person = id(form, 'person');
+      const name = form.get('name');
+      requireInput(typeof name === 'string' && name.length > 0, 'Nachforderung prüfen.');
+      await withdrawQualificationRequest(db, person, name, id(form, 'revision'));
+      return `/dispo?profil=${person}#person-${person}`;
     }
-    case '/dispo/schicht': return addShift(db, form);
+    case '/dispo/einsatz': return addEvent(db, form, creator, formContext);
+    case '/dispo/schicht': return addShift(db, form, creator, shiftSecret, formContext, timezone);
     case '/dispo/sichtbarkeit':
     case '/dispo/einladen':
     case '/dispo/einteilen': {
