@@ -54,7 +54,10 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
   assert.equal(invalid.status, 422);
   const invalidCard = await invalid.text();
   assert.equal(formAttempt(invalidCard), fields.shiftAttempt);
-  assert.match(invalidCard, /aria-describedby="[^"]+-error" aria-invalid="true" name="pay"/);
+  const payField = /<input\b[^>]*\bname="pay"[^>]*>/.exec(invalidCard)?.[0] ?? '';
+  assert.match(payField, /aria-describedby="[^"]+-error"/);
+  assert.match(payField, /aria-invalid="true"/);
+  assert.match(payField, /autofocus=""/);
   assert.match(invalidCard, /Gib die Vergütung in Euro mit höchstens zwei Nachkommastellen ein/);
   assert.deepEqual(await revisions(), [1, 1]);
   assert.deepEqual(await shifts(), []);
