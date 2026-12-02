@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
 import { first, rows, type Query } from '../server/db';
-import { canSee, missingQualifications, shiftQuery, type Reply, type Shift } from '../server/planning';
+import { canSee, missingQualifications, missingRequirements, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, money, page, valueOf, type StatusName } from './ui';
@@ -166,20 +166,24 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
 export async function shiftView(db: Query, user: Person, id: number, timezone: string, failure?: { message: string; form: FormData }) {
   const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts>$2', [id,new Date().toISOString()]);
   if (!shift || !await canSee(db, shift, user.id)) return null;
-  const [missing, allMissing, response] = await Promise.all([
-    missingQualifications(db,shift,user.id,'apply',timezone), missingQualifications(db,shift,user.id,'assign',timezone),
+  const [requirements, response] = await Promise.all([
+    missingRequirements(db, shift, user.id, timezone),
     first<Reply>(db,'SELECT * FROM responses WHERE shift=$1 AND person=$2',[id,user.id]),
   ]);
+  const beforeApplication = new Set(requirements.filter(item => item.timing === 'apply').map(item => item.name));
+  const beforePlacement = new Set(requirements.filter(item => item.timing !== 'apply' && !beforeApplication.has(item.name)).map(item => item.name));
   const questions = JSON.parse(shift.questions) as string[];
   const answers = failure?.form.getAll('answer') ?? [];
   const released = response?.status === 'withdrawn' && Boolean(response.released_by_dispo);
   return page({ user, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/><Alert message={failure?.message}/>
     {released && <p><Status state="released"/></p>}
-    {allMissing.length > 0 && <p>Noch zu prüfen: {allMissing.join(', ')}</p>}
-    {response && response.status !== 'withdrawn' ? <p><Status state={response.status}/></p> : missing.length
-      ? <Box title="Vor der Bewerbung erforderlich"><p>{missing.join(', ')}</p><a href="/#profil">Qualifikationen ansehen</a></Box>
-      : <Box title="Für die Schicht bewerben"><Form action="/interesse"><Hidden name="shift" value={id}/>
+    {beforeApplication.size > 0 && <Box title="Vor der Bewerbung erforderlich">
+      <p>{[...beforeApplication].join(', ')}</p><a href="/#profil">Qualifikationen ansehen</a></Box>}
+    {beforePlacement.size > 0 && <Box title="Vor der Einteilung erforderlich">
+      <p>{[...beforePlacement].join(', ')}</p>{!beforeApplication.size && <a href="/#profil">Qualifikationen ansehen</a>}</Box>}
+    {response && response.status !== 'withdrawn' ? <p><Status state={response.status}/></p>
+      : !beforeApplication.size && <Box title="Für die Schicht bewerben"><Form action="/interesse"><Hidden name="shift" value={id}/>
         {questions.map((question, index) => <Field title={question} key={index}>{control => <textarea {...control} name="answer" maxLength={2000} required
           defaultValue={typeof answers[index] === 'string' ? answers[index].slice(0,2000) : ''}/>}</Field>)}
         <Submit>Interesse melden</Submit></Form></Box>}</> });
