@@ -73,11 +73,11 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
     formContext: profileFormContext(renderedCorrection[1]) };
   const invalid = await visit("/dispo/einsatz-korrigieren", { cookie: admin,
     data: { ...correction, location: " ", instructions: "Entwurf bei Eingabefehler" }, expected: 422 });
-  assert.match(invalid.body, /<input[^>]*aria-invalid="true"[^>]*name="location"[^>]*autofocus=""/);
+  assert.match(invalid.body, /<input(?=[^>]*aria-invalid="true")(?=[^>]*name="location")(?=[^>]*autofocus="")[^>]*>/);
   assert.match(invalid.body, /name="instructions"[^>]*>Entwurf bei Eingabefehler<\/textarea>/);
   const tooLong = await visit("/dispo/einsatz-korrigieren", { cookie: admin,
     data: { ...correction, instructions: "a".repeat(2001) }, expected: 422 });
-  assert.match(tooLong.body, /<textarea[^>]*aria-invalid="true"[^>]*name="instructions"[^>]*autofocus=""/);
+  assert.match(tooLong.body, /<textarea(?=[^>]*aria-invalid="true")(?=[^>]*name="instructions")(?=[^>]*autofocus="")[^>]*>/);
   assert.match(tooLong.body, /name="location" value="Neue Halle"/);
   assert.deepEqual(await correctionSnapshot(), beforeCorrection);
   await visit("/dispo/einsatz-korrigieren", { cookie: admin, data: correction, expected: 303 });
