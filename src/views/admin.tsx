@@ -100,17 +100,18 @@ function ShiftReply({ shift, response, upcoming, needsQualification, missing, fo
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
     {response.status === 'interested' && upcoming && !response.access_suspended && !missing.length && shift.filled < shift.slots &&
-      <Form action="/dispo/einteilen"><ReplyFields shift={shift} response={response}/><Submit>Besetzung bestätigen</Submit></Form>}
+      <Form action="/dispo/einteilen"><ReplyFields shift={shift} response={response} formContext={formContext}/><Submit>Besetzung bestätigen</Submit></Form>}
     {upcoming && response.status === 'assigned' && <Confirmation id={`release-${shift.id}-${response.person}`} toggle="Platz freigeben" title="Platz freigeben?"
       action="/dispo/platz-freigeben" submit="Platzfreigabe bestätigen"
       detail={<p>Der Platz von {response.name} in „{shift.title}“ wird wieder frei. Für diese Person entfällt die erwartete Vergütung für die Schicht.</p>}>
-      <ReplyFields shift={shift} response={response}/><Hidden name="formContext" value={formContext}/></Confirmation>}
+      <ReplyFields shift={shift} response={response} formContext={formContext}/></Confirmation>}
   </li>;
 }
 
 function ResponseAnswer({ question, answer }: {question: string; answer: string}) { return <><dt>{question}</dt><dd>{answer}</dd></>; }
-function ReplyFields({ shift, response }: {shift: Shift; response: Reply}) {
-  return <><Hidden name="shift" value={shift.id}/><Hidden name="person" value={response.person}/><Hidden name="revision" value={response.revision}/></>;
+function ReplyFields({ shift, response, formContext }: {shift: Shift; response: Reply; formContext: string}) {
+  return <><Hidden name="shift" value={shift.id}/><Hidden name="person" value={response.person}/>
+    <Hidden name="revision" value={response.revision}/><Hidden name="formContext" value={formContext}/></>;
 }
 
 async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, failure?: Failure) {

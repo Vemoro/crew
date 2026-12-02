@@ -206,24 +206,25 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.doesNotMatch(await pending("/schichten/1", undefined, 404), /Bei der fiktiven Annahme warten/);
   assert.match(await admin("/dispo"), /An welchem Eingang wartest du\?[\s\S]+Tor 4/);
   assert.match(await mira("/"), /sicherheitsfreigabe prüfen lassen/);
-  assert.match(await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422), /Fehlende geprüfte Qualifikationen/);
+  const placementContext = profileFormContext(await admin("/dispo"));
+  assert.match(await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1, formContext: placementContext }, 422), /Fehlende geprüfte Qualifikationen/);
   await mira("/qualifikation", { name: "Sicherheitsfreigabe", validUntil: future(1), formContext }, 303);
   await admin("/dispo/nachweis", { qualification: 2, revision: 1 }, 303);
-  await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422);
+  await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1, formContext: placementContext }, 422);
   const replacement = await mira("/?nachweis=2");
   assert.match(replacement, /name="revision" value="2"/);
   await mira("/qualifikation", { validUntil: future(8), formContext, qualification: 2, revision: 2, confirmReplacement: "yes" }, 303);
-  await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422);
+  await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1, formContext: placementContext }, 422);
   await admin("/dispo/nachweis", { qualification: 2, revision: 1 }, 422);
   await admin("/dispo/nachweis", { qualification: 2, revision: 3 }, 303);
   await mira("/absagen", { shift: 1, status: "interested", revision: 1 }, 303);
   assert.doesNotMatch(await mira("/schichten/1"), /Meine Antworten|Bei der fiktiven Annahme warten/);
   await mira("/interesse", new URLSearchParams([["shift", "1"], ["answer", "Tor 6"], ["answer", "13:30"]]), 303);
-  assert.match(await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422), /Bewerbung hat sich geändert/);
+  assert.match(await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1, formContext: placementContext }, 422), /Bewerbung hat sich geändert/);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>0,00\s€/);
   assert.match(await admin("/dispo"), /An welchem Eingang wartest du\?[\s\S]+Tor 6/);
-  await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 2 }, 303);
-  await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 2 }, 303);
+  await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 2, formContext: placementContext }, 303);
+  await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 2, formContext: placementContext }, 303);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>80,00\s€/);
   assert.match(await mira("/"), /Treffpunkt Tor 4/);
   assert.match(await mira("/"), /Meine Rückmeldungen[\s\S]+<a href="\/schichten\/1">Schicht ansehen<\/a>/);
@@ -231,11 +232,11 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await mira("/interesse", { shift: 2 }, 303);
   assert.doesNotMatch(await mira("/schichten/2"), /Meine Antworten/);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>80,00\s€/);
-  await admin("/dispo/einteilen", { shift: 2, person: 2, revision: 1 }, 303);
+  await admin("/dispo/einteilen", { shift: 2, person: 2, revision: 1, formContext: placementContext }, 303);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>125,00\s€/);
 
   await mira("/interesse", { shift: 3 }, 303);
-  assert.match(await admin("/dispo/einteilen", { shift: 3, person: 2, revision: 1 }, 422), /zeitgleich/);
+  assert.match(await admin("/dispo/einteilen", { shift: 3, person: 2, revision: 1, formContext: placementContext }, 422), /zeitgleich/);
   assert.match(await mira("/absagen", { shift: 1, status: "interested", revision: 2 }, 422), /Rückmeldung hat sich geändert/);
   assert.match(await mira("/absagen", { shift: 1, status: "assigned", revision: 1 }, 422), /Rückmeldung hat sich geändert/);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>125,00\s€/);
@@ -244,14 +245,20 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>45,00\s€/);
   assert.match(await admin("/dispo"), /0 von 1 Plätzen besetzt/);
   await leni("/interesse", { shift: 3 }, 303);
+  const secondPlacementContext = profileFormContext(await secondDispo("/dispo"));
+  const placementRevision = async () => (await db.query("SELECT placement_revision FROM shifts WHERE id=3")).rows[0].placement_revision;
+  const beforeLastPlace = await placementRevision();
   const outcomes = await Promise.allSettled([
-    admin("/dispo/einteilen", { shift: 3, person: 2, revision: 1 }, 303),
-    admin("/dispo/einteilen", { shift: 3, person: 3, revision: 1 }, 303),
+    admin("/dispo/einteilen", { shift: 3, person: 2, revision: 1, formContext: placementContext }, 303),
+    secondDispo("/dispo/einteilen", { shift: 3, person: 3, revision: 1, formContext: secondPlacementContext }, 303),
   ]);
   assert.equal(outcomes.filter(outcome => outcome.status === "fulfilled").length, 1);
   const rejected = outcomes.find(outcome => outcome.status === "rejected");
   assert.ok(rejected);
   assert.match(rejected.reason.message, /Alle Plätze sind bereits besetzt/);
+  assert.equal(await placementRevision(), beforeLastPlace + 1);
+  const finalReplies = (await db.query("SELECT status,revision FROM responses WHERE shift=3 ORDER BY status")).rows;
+  assert.deepEqual(finalReplies, [{ status: "assigned", revision: 1 }, { status: "interested", revision: 1 }]);
   await addShift("Parallele Probe A", "60", 8, "14:00", "18:00");
   await addShift("Parallele Probe B", "60", 8, "15:00", "18:00");
   for (const shift of [4, 5]) {
@@ -259,7 +266,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
     await admin("/dispo/sichtbarkeit", { shift, publishAudience: "pool", formContext: profileFormContext(preview) }, 303);
     await mira("/interesse", { shift }, 303);
   }
-  const overlap = await Promise.allSettled([4, 5].map(shift => admin("/dispo/einteilen", { shift, person: 2, revision: 1 }, 303)));
+  const overlap = await Promise.allSettled([4, 5].map(shift => admin("/dispo/einteilen", { shift, person: 2, revision: 1, formContext: placementContext }, 303)));
   assert.equal(overlap.filter(outcome => outcome.status === "fulfilled").length, 1);
   const conflicting = overlap.find(outcome => outcome.status === "rejected");
   assert.ok(conflicting);
