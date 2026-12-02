@@ -10,11 +10,11 @@ const labels = {
   pending: 'In Prüfung', active: 'Im Pool', rejected: 'Abgelehnt', interested: 'Interesse gemeldet',
   assigned: 'Eingeteilt', withdrawn: 'Zurückgezogen', draft: 'Entwurf', pool: 'Im Pool sichtbar',
   invite: 'Nur auf Einladung', cancelled: 'Schicht zurückgenommen', released: 'Durch die Dispo freigegeben',
-  open: 'Nachweis angefordert', submitted: 'In Prüfung', done: 'Erledigt', request_withdrawn: 'Nachforderung zurückgenommen',
+  open: 'Nachweis angefordert', submitted: 'In Prüfung', done: 'Erledigt', request_withdrawn: 'Nachforderung zurückgenommen', running: 'Läuft',
 };
 const tones: Partial<Record<keyof typeof labels, string>> = {
   pending: 'warning', active: 'ok', rejected: 'danger', interested: 'info', assigned: 'ok',
-  draft: 'draft', open: 'warning', submitted: 'info', done: 'ok',
+  draft: 'draft', open: 'warning', submitted: 'info', done: 'ok', running: 'ok',
 };
 
 export type StatusName = keyof typeof labels;
