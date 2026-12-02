@@ -86,7 +86,15 @@ test('Vorhandene Nachweise werden nur nach Bestätigung ihres aktuellen Stands e
   assert.equal(reviewed.qualifications[0].valid_until, '2099-09-01');
   assert.equal(reviewed.qualifications[0].evidence.toString(), winner);
   assert.equal(reviewed.requests[0].state, 'submitted');
-  assert.equal((await visit('/dispo/nachweis', dispo, { qualification: 1, revision: 2 })).status, 303);
+  const approveFunk = async (revision: number) => {
+    const page = await (await visit('/dispo', dispo)).text();
+    const form = Array.from(page.matchAll(/<form action="\/dispo\/nachweis"[^>]*>(.*?)<\/form>/gs))
+      .find(([, fields]) => fields.includes('name="qualification" value="1"'));
+    assert.ok(form);
+    const context = profileFormContext(form[1]);
+    return visit('/dispo/nachweis', dispo, { qualification: 1, revision, formContext: context });
+  };
+  assert.equal((await approveFunk(2)).status, 303);
   const latest = await snapshot();
   assert.equal(latest.requests[0].state, 'done');
   assert.equal((await visit('/qualifikation', staff, upload({ ...replacement, revision: 2 }, '%PDF-1.7 Alt'))).status, 422);
@@ -105,7 +113,7 @@ test('Vorhandene Nachweise werden nur nach Bestätigung ihres aktuellen Stands e
   assert.equal(retained.requests[0].state, 'submitted');
   assert.equal((await visit('/qualifikation', staff, keep)).status, 422);
   assert.equal((await visit('/qualifikation', staff, upload({ ...replacement, revision: 3 }, '%PDF-1.7 Alt'))).status, 422);
-  assert.equal((await visit('/dispo/nachweis', dispo, { qualification: 1, revision: 4 })).status, 303);
+  assert.equal((await approveFunk(4)).status, 303);
   assert.equal((await visit('/qualifikation', staff, { ...keep, revision: 4 })).status, 422);
   assert.equal(await (await visit('/nachweis/1', staff)).text(), winner);
   assert.equal(await (await visit('/nachweis/1', dispo)).text(), winner);
