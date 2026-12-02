@@ -62,7 +62,8 @@ test('Vorhandene Nachweise werden nur nach Bestätigung ihres aktuellen Stands e
   assert.match(initial, /2099-01-03/);
   assert.match(initial, /Abbrechen/);
   assert.doesNotMatch(await (await visit('/?nachweis=1', other)).text(), /Nachweis ersetzen: funk/);
-  const replacement = { ...draft, qualification: 1, revision: 1 };
+  assert.equal((await visit('/qualifikation', staff, upload({ ...draft, qualification: 1, revision: 1 }, '%PDF-1.7 Keine Bestätigung'))).status, 422);
+  const replacement = { ...draft, qualification: 1, revision: 1, confirmReplacement: 'yes' };
   const otherContext = profileFormContext(await (await visit('/', other)).text());
   assert.equal((await visit('/qualifikation', other, upload({ ...replacement, formContext: otherContext }, '%PDF-1.7 Fremde Datei'))).status, 422);
   assert.equal((await visit('/qualifikation', staff, upload(replacement))).status, 422);
@@ -95,6 +96,6 @@ test('Vorhandene Nachweise werden nur nach Bestätigung ihres aktuellen Stands e
   assert.equal(legacy.name.length, 102);
   assert.match(await (await visit(`/?nachweis=${legacy.id}`, staff)).text(), /Nachweis ersetzen: ffi/);
   assert.equal((await visit('/qualifikation', staff, {
-    qualification: legacy.id, revision: 1, formContext, validUntil: '2099-12-01',
+    qualification: legacy.id, revision: 1, formContext, validUntil: '2099-12-01', confirmReplacement: 'yes',
   })).status, 303);
 });

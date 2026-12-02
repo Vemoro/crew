@@ -10,6 +10,12 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-open-di
 for (const form of document.querySelectorAll<HTMLFormElement>('[data-confirm-dialog]')) {
   const dialog = document.getElementById(form.dataset.confirmDialog ?? '');
   if (!(dialog instanceof HTMLDialogElement)) continue;
+  const fallback = form.querySelector<HTMLElement>('[data-confirm-fallback]');
+  const checkbox = fallback?.querySelector('input');
+  if (fallback && checkbox) {
+    checkbox.disabled = true;
+    fallback.hidden = true;
+  }
   let trigger: HTMLElement | null = null;
   form.addEventListener('submit', event => {
     if (dialog.open && dialog.contains(event.submitter)) return;

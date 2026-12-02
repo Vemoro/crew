@@ -24,7 +24,9 @@
 
 Bei wiederkehrenden Veranstaltungen ändern sich Ort, Uhrzeit und Besetzung. Die Dispo muss wissen, wer für eine Schicht infrage kommt, welche Nachweise fehlen und welche Zusagen bereits verbindlich sind. In Crew hängen diese Informationen am jeweiligen Poolprofil und an der Schicht. Frei gewordene Plätze können gezielt neu besetzt werden.
 
-Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Fragen zur Schicht beantwortet es direkt bei der Bewerbung. Aufgaben wie ein nachzureichender PDF-Nachweis bleiben sichtbar, bis die Dispo sie geprüft hat. Im Profil lässt sich ein vorhandener Nachweis über „Nachweis ersetzen“ öffnen. Liegt bereits eine PDF vor, wähle eine neue PDF. Sende das Formular über „Nachweis ersetzen“ ab und bestätige im Dialog mit „Nachweis ersetzen bestätigen“. Wenn sich der Nachweis inzwischen geändert hat, öffne den aktuellen Stand erneut. Nach einem Datumsfehler kannst du das Feld korrigieren und eine vorgesehene PDF erneut auswählen.
+Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Fragen zur Schicht beantwortet es direkt bei der Bewerbung. Aufgaben wie ein nachzureichender PDF-Nachweis bleiben sichtbar, bis die Dispo sie geprüft hat.
+
+Für einen neuen Eintrag wähle im Profil „Qualifikation einreichen“. Bei einem vorhandenen Eintrag verwende „Nachweis ersetzen“. Liegt bereits eine PDF vor, wähle eine neue PDF. Der Knopf „Nachweis ersetzen“ öffnet die Rückfrage. „Nachweis ersetzen bestätigen“ sendet das Formular. Ohne JavaScript bestätigst du den Ersatz über das Kontrollkästchen im Formular. Wenn sich der Nachweis inzwischen geändert hat, öffne den aktuellen Stand erneut. Nach einem Datumsfehler kannst du das Feld korrigieren und eine vorgesehene PDF erneut auswählen.
 
 ## So läuft ein Einsatz
 

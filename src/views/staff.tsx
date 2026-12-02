@@ -78,6 +78,8 @@ function QualificationForm({ formContext, evidenceFailure, replacement }: {
           </div>
         </div>}</Field>
       {dateError && <p className="muted">Wenn du eine PDF einreichen möchtest, wähle sie vor dem erneuten Absenden aus.</p>}
+      {replacement && <div data-confirm-fallback><Field title="Ich bestätige, dass der bisherige Nachweis ersetzt wird.">{control =>
+        <input {...control} type="checkbox" name="confirmReplacement" value="yes" required/>}</Field></div>}
       {replacement && <p><a href="/#profil">Zurück zum Profil</a></p>}
       <Submit>{replacement ? 'Nachweis ersetzen' : 'Qualifikation einreichen'}</Submit>
     </Form>
@@ -86,7 +88,7 @@ function QualificationForm({ formContext, evidenceFailure, replacement }: {
       <p id="nachweis-rueckfrage-folge">Der bisherige Nachweis „{replacement.name}“ wird ersetzt. Die Dispo prüft den neuen Stand.</p>
       <div className="dialog-actions">
         <form method="dialog"><button className="quiet" type="submit" autoFocus>Abbrechen</button></form>
-        <button form="nachweis-formular" type="submit">Nachweis ersetzen bestätigen</button>
+        <button form="nachweis-formular" type="submit" name="confirmReplacement" value="yes">Nachweis ersetzen bestätigen</button>
       </div>
     </dialog>}
   </section>;

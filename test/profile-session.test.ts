@@ -111,6 +111,7 @@ test("Profilformulare schreiben nur in der Sitzung, in der sie geöffnet wurden"
   assert.match(invalid.text, new RegExp('name="formContext" value="' + context + '"'));
   const correctedDate = evidence("Funk", context, true);
   correctedDate.set("qualification", "2");
+  correctedDate.set("confirmReplacement", "yes");
   correctedDate.set("revision", "4");
   correctedDate.set("validUntil", "2032-02-29");
   assert.equal((await visit("/qualifikation", mira, correctedDate)).status, 303);

@@ -1,7 +1,7 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { expiration, field, id, lines, localTime } from './forms';
-import { EvidenceInputError, qualificationName, requireInput } from './inputs';
+import { EvidenceInputError, QualificationEditError, qualificationName, requireInput } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { replaceQualification, requestQualification, reviewQualification, submitQualification } from './qualifications';
 
@@ -20,8 +20,10 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
       evidence = Buffer.from(await file.arrayBuffer());
       if (evidence.subarray(0, 5).toString() !== '%PDF-') throw new EvidenceInputError('Die Datei ist keine PDF-Datei.');
     }
-    if (form.has('qualification')) await replaceQualification(db, user.id, id(form, 'qualification'), id(form, 'revision'), validUntil, evidence);
-    else await submitQualification(db, user.id, qualificationName(field(form, 'name', 100)), validUntil, evidence);
+    if (form.has('qualification')) {
+      if (form.get('confirmReplacement') !== 'yes') throw new QualificationEditError('Bestätige, dass du den bisherigen Nachweis ersetzen möchtest.');
+      await replaceQualification(db, user.id, id(form, 'qualification'), id(form, 'revision'), validUntil, evidence);
+    } else await submitQualification(db, user.id, qualificationName(field(form, 'name', 100)), validUntil, evidence);
     return '/#profil';
   }
   if (path !== '/interesse' && path !== '/absagen') return null;

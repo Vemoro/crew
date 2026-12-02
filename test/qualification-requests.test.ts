@@ -52,7 +52,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   assert.doesNotMatch((await visit("/dispo", admin)).html, /Besetzung prüfen\. Fehlende geprüfte Nachweise/);
   await db.query("UPDATE shifts SET starts='2099-01-01T10:00:00.000Z',ends='2099-01-01T12:00:00.000Z' WHERE id=1");
   const replacement = new FormData();
-  for (const [field, value] of Object.entries({ name: "Funk", formContext, qualification: "1", revision: "2" })) {
+  for (const [field, value] of Object.entries({ formContext, qualification: "1", revision: "2", confirmReplacement: "yes" })) {
     replacement.set(field, value);
   }
   replacement.set("evidence", new Blob(["%PDF-1.7 Neuer Nachweis"], { type: "application/pdf" }), "funk.pdf");
