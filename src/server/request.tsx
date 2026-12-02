@@ -5,7 +5,7 @@ import { page } from '../views/ui';
 import { publishShiftPreview } from '../views/publish-shift';
 import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
-import { createAuth, type Person } from './auth';
+import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, id, readForm, requireFormSession } from './forms';
 import { EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
@@ -205,14 +205,14 @@ async function serveShift(db: Pool, path: string, user: Person | undefined, time
 }
 
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
-  const { origin, trustedProxy, registrationOpen } = config;
+  const { origin, registrationOpen } = config;
   const secret = process.env.CREW_AUTH_SECRET ?? '';
-  const accounts = createAccountActions(pool, createAuth(authPool, origin, secret), trustedProxy);
+  const accounts = createAccountActions(pool, authPool, config);
   const respond = createResponder(origin);
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
   const notice = (message: string, user?: Person, context?: string, link?: { href: string; label: string }) => noticePage(message, registrationOpen, user, context, link);
 
-  async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '') {
+  async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '', staleSession?: string) {
     const { message } = error;
     if (user?.role === 'staff' && form && (error instanceof EvidenceInputError || error instanceof QualificationEditError)) {
       return staffHome(pool, user, timezone, error instanceof EvidenceInputError
@@ -221,7 +221,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     if (path === '/anmelden' || (!user && path === '/registrieren')) {
       return authView(path, registrationOpen, { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined,
-        switchingAccount: Boolean(user) });
+        switchingAccount: Boolean(user), staleSession });
     }
     if (user?.role === 'admin' && form) {
       const details = await adminFailure(pool, path, form, error);
@@ -234,7 +234,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     return notice(message, user, context, user?.role === 'staff' ? staffFormReturn(path) : undefined);
   }
 
-  async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams) {
+  async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams, staleSession?: string) {
     const evidence = await serveEvidence(pool, path, user, context, respond);
     if (evidence) return evidence;
     const shift = await serveShift(pool, path, user, timezone, context, respond);
@@ -243,7 +243,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
     return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen,
-      { shift: path === '/anmelden' ? returnShift(query.get('schicht')) : undefined }), 200);
+      { shift: path === '/anmelden' ? returnShift(query.get('schicht')) : undefined, staleSession }), 200);
   }
 
   return async (request: Request, peer?: string) => {
@@ -258,7 +258,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);
       if (request.method === 'GET' || request.method === 'HEAD') {
-        const result = await get(path, user, formSessionContext(session), url.searchParams);
+        const result = await get(path, user, formSessionContext(session), url.searchParams, user ? undefined : accounts.staleSessionProof(request));
         return request.method === 'HEAD' ? new Response(null, result) : result;
       }
       if (request.method !== 'POST') return respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 405, { Allow: 'GET, HEAD, POST' });
@@ -270,7 +270,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (account) {
         const result = await accounts.submit(request, path, form, session, peer, returnShift(form.get('schicht')));
         if ('applicationSaved' in result) {
-          return respond(authView('/anmelden', registrationOpen, { savedApplication: true, switchingAccount: Boolean(user) }), 200);
+          const current = await sessionOwner(pool, session);
+          return respond(authView('/anmelden', registrationOpen, { savedApplication: true, switchingAccount: Boolean(current),
+            staleSession: current ? undefined : accounts.staleSessionProof(request) }), 200);
         }
         return redirect(result.destination, result.cookies);
       }
@@ -290,7 +292,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     } catch (error) {
       if (error instanceof InputError) {
         const current = await sessionOwner(pool, session);
-        return respond(await failure(path, error, current, form, formSessionContext(session)), 422);
+        return respond(await failure(path, error, current, form, formSessionContext(session),
+          current ? undefined : accounts.staleSessionProof(request)), 422);
       }
       console.error('Crew-Anfrage fehlgeschlagen.', error instanceof Error ? error.name : typeof error);
       return respond(notice('Die Anfrage konnte nicht abgeschlossen werden.'), 500);

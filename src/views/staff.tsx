@@ -9,7 +9,7 @@ import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, R
   Submit, money, page, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
-  message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean;
+  message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
 }) {
   const { savedApplication, switchingAccount } = details ?? {};
   const registering = path === '/registrieren' && registrationOpen;
@@ -23,6 +23,7 @@ export function authView(path: string, registrationOpen: boolean, details?: {
     {switchingAccount && <p>Dein bisheriges Konto bleibt bis zum erfolgreichen Wechsel angemeldet. <a href="/">Zum bisherigen Konto</a></p>}
     <Alert message={details?.message}/><Form action={registering ? '/registrieren' : '/anmelden'}>
       {details?.shift && <Hidden name="schicht" value={details.shift}/>}
+      {details?.staleSession && <Hidden name="staleSession" value={details.staleSession}/>}
       {registering && <Field title="Name">{control => <input {...control} name="name" autoComplete="name" defaultValue={valueOf(details?.form,'name')} required maxLength={100}/>}</Field>}
       <Field title="E-Mail-Adresse">{control => <input {...control} type="email" name="email" autoComplete="email" defaultValue={valueOf(details?.form,'email')} required/>}</Field>
       <Field title="Passwort" hint={registering ? 'Mindestens 12 Zeichen.' : undefined}>{control =>

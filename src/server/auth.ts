@@ -1,7 +1,8 @@
 import { scrypt, timingSafeEqual } from 'node:crypto';
 import { password } from 'bun';
 import { betterAuth } from 'better-auth';
-import type { Pool } from 'pg';
+import { PostgresDialect } from 'kysely';
+import type { Pool, PoolClient } from 'pg';
 import { first, type Query } from './db';
 import { requireInput, verifyPasswordLength } from './inputs';
 
@@ -33,13 +34,16 @@ export async function verifyCredential(value: string, hash: string) {
   return timingSafeEqual(actual, Buffer.from(match[2], 'hex'));
 }
 
-export function createAuth(pool: Pool, origin: string, secret = process.env.CREW_AUTH_SECRET) {
+type AuthDatabase = Pool | { dialect: PostgresDialect; type: 'postgres'; transaction: false };
+export const crewCookiePrefix = 'crew-auth';
+
+export function createAuth(database: AuthDatabase, origin: string, secret = process.env.CREW_AUTH_SECRET) {
   if (!secret || secret.length < 32) throw new Error('CREW_AUTH_SECRET braucht mindestens 32 Zeichen.');
   return betterAuth({
     baseURL: origin,
     secret,
-    database: pool,
-    advanced: { cookiePrefix: 'crew-auth', database: { generateId: 'uuid' }, ipAddress: { disableIpTracking: true } },
+    database,
+    advanced: { cookiePrefix: crewCookiePrefix, database: { generateId: 'uuid' }, ipAddress: { disableIpTracking: true } },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
@@ -54,6 +58,17 @@ export function createAuth(pool: Pool, origin: string, secret = process.env.CREW
     telemetry: { enabled: false },
     logger: { disabled: true },
   });
+}
+
+export function createTransactionAuth(connection: PoolClient, origin: string, secret: string | undefined) {
+  // The surrounding Crew transaction owns this connection and its release.
+  const borrowed = { query: connection.query.bind(connection), release() {} };
+  const dialect = new PostgresDialect({ pool: {
+    options: {},
+    async connect() { return borrowed; },
+    async end() {},
+  } });
+  return createAuth({ dialect, type: 'postgres', transaction: false }, origin, secret);
 }
 
 export type CrewAuth = ReturnType<typeof createAuth>;

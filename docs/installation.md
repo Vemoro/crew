@@ -93,6 +93,12 @@ location / {
 
 Die Anmeldebegrenzung zählt Versuche getrennt pro Client-IP und pro Konto. Ohne konfigurierten vertrauenswürdigen Proxy oder bei einem ungültigen weitergeleiteten Wert verwendet Crew die direkt verbundene IP. Direkte Verbindungen aus dem öffentlichen Netz gehören nicht an den HTTP-Upstream.
 
+## Kontowechsel und Erstanmeldung
+
+Beim Kontowechsel speichert Crew die neue Sitzung und beendet die bisherige in derselben PostgreSQL-Transaktion. Von zwei gleichzeitig gestarteten Wechseln aus derselben gültigen Sitzung kann nur einer diese Sitzung ersetzen. Zeigt Crew den Hinweis, dass die bisherige Sitzung beendet wurde, öffne Crew erneut und prüfe das angezeigte Konto. Falls Crew das Anmeldeformular zeigt, kannst du dich von dort anmelden.
+
+Falls die automatische Erstanmeldung fehlschlägt, bleibt die Bewerbung gespeichert. Melde dich mit der E-Mail-Adresse und dem Passwort deiner Bewerbung an.
+
 ## Selbstregistrierung pausieren
 
 Mit `CREW_REGISTRATION=paused` nimmt Crew keine neuen Selbstregistrierungen an. Übernimm die Änderung mit `docker compose up -d` oder starte den nativen Prozess mit dem neuen Wert. Bestehende Konten können sich weiter anmelden. Setze den Wert auf `open` und übernimm die Änderung auf demselben Weg, um den Bewerberzugang wieder zu öffnen.

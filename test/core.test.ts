@@ -94,7 +94,10 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   const suspendedConflict = await admin("/dispo/freigabe", staleReview, 422);
   assert.match(suspendedConflict, /Zugang gesperrt[\s\S]+Gespeicherte Bewerbungsentscheidung[\s\S]+Im Pool[\s\S]+Erste Rückmeldung/);
   await admin("/dispo/kontozugang", { person: 2, revision: 2, action: "resume", formContext: accessFormContext }, 303);
-  await mira("/anmelden", { email: "mira=abend@example.test", password }, 303);
+  const loginPage = await mira("/anmelden");
+  const staleSession = /name="staleSession" value="([^"]+)"/.exec(loginPage)?.[1];
+  assert.ok(staleSession);
+  await mira("/anmelden", { email: "mira=abend@example.test", password, staleSession }, 303);
   assert.match(await admin("/dispo/freigabe", approval, 422), /Erste Rückmeldung/);
   assert.match(await admin("/dispo/freigabe", staleReview, 422), /Erste Rückmeldung/);
   assert.deepEqual((await db.query("SELECT status,review_note FROM people WHERE id=2")).rows,
