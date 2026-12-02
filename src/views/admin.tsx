@@ -23,7 +23,7 @@ async function staffReview(db: Query, person: Staff, formContext: string, failur
     <Alert message={failure?.message}/><p>{person.email}</p><p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
     {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
     {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
-    <Qualifications entries={qualifications} admin/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
+    <Qualifications entries={qualifications} reviewContext={formContext}/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
       <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
         action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
         detail={<><p><strong>{request.name}</strong> · {person.name}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>

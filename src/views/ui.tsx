@@ -79,17 +79,18 @@ export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;
 }
 
-export function Qualifications({ entries, admin = false, editable = false }: { entries: Qualification[]; admin?: boolean; editable?: boolean }) {
+export function Qualifications({ entries, reviewContext, editable = false }: { entries: Qualification[]; reviewContext?: string; editable?: boolean }) {
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
   return <ul className="items">{entries.map(q => <li key={q.id}><strong>{q.name}</strong>
     <span className="muted">{q.verified ? 'Geprüft' : 'Prüfung offen'}{q.valid_until ? ' · Gültig bis ' + q.valid_until : ''}</span>
-    {q.has_evidence && <>{' '}<a href={admin ? `/nachweis/${q.id}/pruefung/${q.revision}` : `/nachweis/${q.id}`}>PDF herunterladen</a></>}
-    {admin && <QualificationReview qualification={q}/>}
+    {q.has_evidence && <>{' '}<a href={reviewContext !== undefined ? `/nachweis/${q.id}/pruefung/${q.revision}` : `/nachweis/${q.id}`}>PDF herunterladen</a></>}
+    {reviewContext !== undefined && <QualificationReview qualification={q} formContext={reviewContext}/>}
     {editable && <>{' '}<a href={`/?nachweis=${q.id}#nachweis-ersetzen`} aria-label={`Nachweis bearbeiten: ${q.name}`}>Nachweis bearbeiten</a></>}</li>)}</ul>;
 }
 
-function QualificationReview({ qualification }: { qualification: Qualification }) {
-  const fields = <><Hidden name="qualification" value={qualification.id}/><Hidden name="revision" value={qualification.revision}/></>;
+function QualificationReview({ qualification, formContext }: { qualification: Qualification; formContext: string }) {
+  const fields = <><Hidden name="qualification" value={qualification.id}/><Hidden name="revision" value={qualification.revision}/>
+    <Hidden name="formContext" value={formContext}/></>;
   return qualification.verified ? <Confirmation id={`revoke-${qualification.id}`} toggle="Prüfung zurücknehmen" title="Prüfung zurücknehmen?"
     detail={<p>„{qualification.name}“ gilt danach als ungeprüft. Neue Bewerbungen oder Einteilungen können dadurch gesperrt sein. Bestehende Zusagen bleiben erhalten.</p>}
     action="/dispo/nachweis-zuruecknehmen" submit="Rücknahme bestätigen">{fields}</Confirmation>

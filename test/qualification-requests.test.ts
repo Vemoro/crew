@@ -73,8 +73,35 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   assert.deepEqual(await snapshot(), before);
   assert.match((await visit("/", mira)).html, /Nachweis angefordert[\s\S]+Bitte den neuen Nachweis/);
   assert.doesNotMatch((await visit("/", other)).html, /Bitte den neuen Nachweis/);
-  await visit("/dispo/nachweis-zuruecknehmen", admin, { qualification: 1, revision: 1 }, 303);
-  await visit("/dispo/nachweis", admin, { qualification: 1, revision: 1 }, 422);
+  const approvalPath = "/dispo/nachweis";
+  const revokePath = "/dispo/nachweis-zuruecknehmen";
+  const proofContext = async (path: string, cookie: string | undefined) => {
+    const form = new RegExp('<form action="' + path + '"[^>]*>(.*?)</form>', 's').exec((await visit("/dispo", cookie)).html);
+    assert.ok(form);
+    return profileFormContext(form[1]);
+  };
+  const reviewSnapshot = async () => ({ ...await snapshot(),
+    responses: (await db.query("SELECT * FROM responses ORDER BY shift,person")).rows,
+    placements: (await db.query("SELECT id,placement_revision FROM shifts ORDER BY id")).rows });
+  const rejectOldReview = async (path: string, revision: number, context: string) => {
+    const input = { qualification: 1, revision };
+    const current = await reviewSnapshot();
+    for (const [cookie, data] of [[secondDispo, { ...input, formContext: context }],
+      [newSession, { ...input, formContext: context }], [admin, input]] as const) {
+      const { html } = await visit(path, cookie, data, 422);
+      assert.match(html, /href="#person-2">Zum Personalprofil mit der Fehlermeldung/);
+      assert.match(html, /id="person-2" tabindex="-1"><details open=""[\s\S]+früheren Sitzung/);
+    }
+    await visit(path, mira, { ...input, formContext: context }, 404);
+    await visit(path, undefined, { ...input, formContext: context }, 422);
+    assert.deepEqual(await reviewSnapshot(), current);
+    assert.match((await visit("/", mira)).html, /Erwartete Vergütung<\/span><strong>80,00\s€/);
+  };
+  const revokeContext = await proofContext(revokePath, admin);
+  await rejectOldReview(revokePath, 1, revokeContext);
+  await visit(revokePath, admin, { qualification: 1, revision: 1, formContext: revokeContext }, 303);
+  const staleProof = await visit(approvalPath, admin, { qualification: 1, revision: 1, formContext: revokeContext }, 422);
+  assert.match(staleProof.html, /Der Nachweis hat sich geändert/);
   await visit("/interesse", mira, { shift: 2 }, 422);
   const placementContext = profileFormContext((await visit("/dispo", admin)).html);
   assert.match((await visit("/dispo/einteilen", admin, { shift: 3, person: 2, revision: 1, formContext: placementContext }, 422)).html,
@@ -103,13 +130,16 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   await visit("/qualifikation", mira, replacement, 303);
   neutral((await visit(requestUrl, mira)).html);
   assert.match((await visit("/", mira)).html, /In Prüfung[\s\S]+Bitte den neuen Nachweis/);
-  await visit("/dispo/nachweis", admin, { qualification: 1, revision: 3 }, 303);
+  const approvalContext = await proofContext(approvalPath, admin);
+  await rejectOldReview(approvalPath, 3, approvalContext);
+  assert.equal((await snapshot()).requests.find(request => request.person === 2 && request.name === "funk")?.state, "submitted");
+  await visit(approvalPath, secondDispo, { qualification: 1, revision: 3, formContext: await proofContext(approvalPath, secondDispo) }, 303);
   assert.doesNotMatch((await visit("/", mira)).html, /Fehlende geprüfte Nachweise:/);
   await db.query("UPDATE qualifications SET valid_until='2098-12-31' WHERE id=1");
   assert.match((await visit("/", mira)).html, /Fehlende geprüfte Nachweise: funk/);
   await db.query("UPDATE qualifications SET valid_until='' WHERE id=1");
   neutral((await visit(requestUrl, mira)).html);
-  await visit("/dispo/nachweis-zuruecknehmen", admin, { qualification: 1, revision: 1 }, 422);
+  await visit(revokePath, admin, { qualification: 1, revision: 1, formContext: revokeContext }, 422);
   assert.match((await visit("/", mira)).html, /Erledigt[\s\S]+Bitte den neuen Nachweis/);
   assert.doesNotMatch((await visit("/dispo", admin)).html, /Besetzung prüfen\. Fehlende geprüfte Nachweise/);
   await visit("/dispo/nachforderung", admin, requested, 303);
