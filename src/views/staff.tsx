@@ -208,7 +208,7 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
     {beforePlacement.size > 0 && <Box title="Vor der Einteilung erforderlich">
       <p>{[...beforePlacement].join(', ')}</p>{!beforeApplication.size && <a href="/#profil">Qualifikationen ansehen</a>}</Box>}
     {hasActiveReply ? <><p><Status state={response.status}/></p>
-      {answeredQuestions.length > 0 && <Box title="Meine Antworten"><dl>
+      {answeredQuestions.length > 0 && <Box title="Meine Antworten"><dl className="shift-answers">
         {answeredQuestions.map((question, index) => <div key={index}><dt>{question}</dt>
           <dd className="preserve">{savedAnswers[index]}</dd></div>)}
       </dl></Box>}</>
