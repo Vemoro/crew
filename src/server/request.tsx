@@ -44,7 +44,7 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
     && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
     return { shift, message, audienceError: error instanceof VisibilityInputError };
   }
-  if (person && ['/dispo/kontozugang','/dispo/nachforderung','/dispo/freigabe'].includes(path)
+  if (person && ['/dispo/kontozugang','/dispo/nachforderung','/dispo/nachforderung-zuruecknehmen','/dispo/freigabe'].includes(path)
     && await first(pool, "SELECT 1 FROM people WHERE id=$1 AND role='staff'", [person])) {
     if (path === '/dispo/freigabe') return { type: 'application', person, message };
     return path === '/dispo/nachforderung' ? { type: 'request', person, message, form } : { person, message };
@@ -143,7 +143,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     let form: FormData | undefined;
     try {
       if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) {
-        await pool.query('SELECT application_revision FROM people LIMIT 1');
+        await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
+          (SELECT revision FROM qualification_requests LIMIT 1)`);
         return respond(request.method === 'HEAD' ? null : 'OK', 200, { 'Content-Type': 'text/plain' });
       }
       if (path === '/api/auth' || path.startsWith('/api/auth/')) return respond(notice('Die Seite ist nicht verfügbar.'), 404);

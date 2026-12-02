@@ -9,7 +9,7 @@ const labels = {
   pending: 'In Prüfung', active: 'Im Pool', rejected: 'Abgelehnt', interested: 'Interesse gemeldet',
   assigned: 'Eingeteilt', withdrawn: 'Zurückgezogen', draft: 'Entwurf', pool: 'Im Pool sichtbar',
   invite: 'Nur auf Einladung', cancelled: 'Schicht zurückgenommen', released: 'Durch die Dispo freigegeben',
-  open: 'Nachweis angefordert', submitted: 'In Prüfung', done: 'Erledigt',
+  open: 'Nachweis angefordert', submitted: 'In Prüfung', done: 'Erledigt', request_withdrawn: 'Nachforderung zurückgenommen',
 };
 const tones: Partial<Record<keyof typeof labels, string>> = {
   pending: 'warning', active: 'ok', rejected: 'danger', interested: 'info', assigned: 'ok',
@@ -96,9 +96,10 @@ function QualificationReview({ qualification }: { qualification: Qualification }
     : <Form action="/dispo/nachweis">{fields}<Submit>Als geprüft markieren</Submit></Form>;
 }
 
-export function Requests({ entries }: { entries: QualificationRequest[] }) {
-  return entries.length ? <ul className="items">{entries.map(request => <li key={request.name}><strong>{request.name}</strong>
-    <Status state={request.state}/><p className="preserve">{request.note}</p></li>)}</ul> : null;
+export function Requests({ entries, actions }: { entries: QualificationRequest[]; actions?: (request: QualificationRequest, index: number) => ReactNode }) {
+  return entries.length ? <ul className="items">{entries.map((request,index) => <li key={request.name}><strong>{request.name}</strong>
+    <Status state={request.state === 'withdrawn' ? 'request_withdrawn' : request.state}/>
+    <p className="preserve">{request.note}</p>{actions?.(request,index)}</li>)}</ul> : null;
 }
 
 export function page({ user, registrationOpen = true, title, children }: {
