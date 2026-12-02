@@ -36,7 +36,9 @@ export function eventCreationRequest(form?: FormData) {
 
 export function lines(form: FormData, key: string) {
   const values = field(form, key, 2000, false).split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-  requireInput(values.length <= 10 && values.every(value => value.length <= 200), "Bis zu zehn Zeilen mit je 200 Zeichen sind möglich.");
+  if (values.length > 10 || values.some(value => value.length > 200)) {
+    throw new FormFieldError("Bis zu zehn Zeilen mit je 200 Zeichen sind möglich.", key);
+  }
   return values;
 }
 
@@ -55,11 +57,13 @@ export function expiration(form: FormData) {
   return value;
 }
 
-export function localTime(value: string) {
+export function localTime(value: string, key: 'starts' | 'ends') {
   const date = new Date(value);
   const format = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short" });
-  requireInput(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) && Number.isFinite(+date) &&
-    format.format(date).replace(" ", "T") === value, "Datum und Uhrzeit prüfen.");
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) || !Number.isFinite(+date) ||
+      format.format(date).replace(" ", "T") !== value) {
+    throw new FormFieldError("Datum und Uhrzeit prüfen.", key);
+  }
   return date.toISOString();
 }
 

@@ -50,6 +50,8 @@ Schema 4 ergänzt die Kennung für neue Einsatzanlagen. Vorhandene Einsätze ble
 
 Lade eine vor dem Update geöffnete Dispo-Übersicht neu, bevor du einen Einsatz anlegst. Crew erkennt die erneute Übermittlung anhand des ursprünglichen Formularversuchs. Lade für einen bewusst identischen zweiten Einsatz die Dispo-Übersicht neu und öffne „Einsatz anlegen“.
 
+Schema 5 ergänzt die Kennung für neue Schichtentwürfe. Vorhandene Schichten bleiben erhalten. Halte den Zugriff bis zur Abnahme einschließlich `/ready` geschlossen. Für den Rückweg auf Schema 4 gilt die verlinkte Wiederherstellung mit der Sicherung von vor dem Update. Lade eine vor dem Update geöffnete Dispo-Übersicht neu. Crew erkennt eine Wiederholung desselben gespeicherten Formularversuchs. Lade für einen bewusst identischen zweiten Entwurf die Dispo-Übersicht neu und öffne „Schicht hinzufügen“.
+
 ## Zugang sperren oder wiederherstellen
 
 Die Dispo öffnet das Profil eines aktiven Poolmitglieds und kann den Zugang dort sperren oder wieder freigeben. Eine Sperre beendet bestehende Sitzungen. Bevorstehende bestätigte Schichten bleiben reserviert und zeigen der Dispo den Prüfbedarf. Nach der Wiederfreigabe meldet sich die Person neu an.

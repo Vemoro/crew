@@ -1,9 +1,10 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { eventCreationRequest, expiration, field, id, lines, localTime } from './forms';
-import { EvidenceInputError, publishAudience, QualificationEditError, qualificationName, requireInput } from './inputs';
+import { EvidenceInputError, FormFieldError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
+import { shiftAttempt } from './shift-attempt';
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
   if (path === '/verfuegbarkeit') {
@@ -42,30 +43,44 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
   return '/#bewerbungen';
 }
 
-async function addShift(db: Query, form: FormData) {
+async function addShift(db: Query, form: FormData, creator: string, secret: string) {
   const event = id(form, 'event');
+  const attempt = shiftAttempt(form.get('shiftAttempt'), secret, event, creator);
+  if (!attempt) throw new ShiftAttemptError('Das Schichtformular ist nicht mehr aktuell. Nutze das geöffnete Formular für einen neuen Versuch.');
+  const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE event=$1 AND draft_request=$2', [event, attempt]);
+  if (previous) return `/dispo#shift-${previous.id}`;
   requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1', [event]), 'Einsatz nicht gefunden.');
-  const starts = localTime(field(form, 'starts', 16));
-  const ends = localTime(field(form, 'ends', 16));
+  const title = field(form, 'title', 120);
+  const starts = localTime(field(form, 'starts', 16), 'starts');
+  const ends = localTime(field(form, 'ends', 16), 'ends');
   requireInput(starts < ends && starts > new Date().toISOString(), 'Die Schicht muss in der Zukunft starten und danach enden.');
-  const slots = id(form, 'slots');
+  const slots = Number(form.get('slots'));
+  if (!Number.isInteger(slots) || slots < 1 || slots > 999) {
+    throw new FormFieldError('Gib eine Platzanzahl von 1 bis 999 ein.', 'slots');
+  }
   const pay = field(form, 'pay', 10).replace(',', '.');
-  requireInput(slots <= 999 && /^\d{1,7}(\.\d{1,2})?$/.test(pay), 'Platzanzahl oder Vergütung prüfen.');
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(pay)) {
+    throw new FormFieldError('Gib die Vergütung in Euro mit höchstens zwei Nachkommastellen ein.', 'pay');
+  }
   const [euros, fraction = ''] = pay.split('.');
   const cents = Number(euros) * 100 + Number(fraction.padEnd(2, '0'));
   const requirements = new Map<string, Requirement>();
   for (const timing of ['apply', 'assign'] as const) {
-    for (const value of lines(form, timing)) {
+    const names = lines(form, timing);
+    if (names.some(value => value.length > 100)) {
+      throw new FormFieldError('Qualifikationen dürfen höchstens 100 Zeichen lang sein.', timing);
+    }
+    for (const value of names) {
       const name = qualificationName(value);
-      requireInput(value.length <= 100, 'Qualifikationen dürfen höchstens 100 Zeichen lang sein.');
       if (!requirements.has(name)) requirements.set(name, { name, timing });
     }
   }
-  await db.query(`INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'draft')`, [event, field(form, 'title', 120), starts, ends, slots, cents,
-    JSON.stringify([...requirements.values()]), JSON.stringify(lines(form, 'questions'))]);
+  const created = await db.query<{ id: number }>(`INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9) RETURNING id`,
+  [event, title, starts, ends, slots, cents,
+    JSON.stringify([...requirements.values()]), JSON.stringify(lines(form, 'questions')), attempt]);
   await db.query('UPDATE events SET revision=revision+1 WHERE id=$1', [event]);
-  return `/dispo#event-${event}`;
+  return `/dispo#shift-${created.rows[0].id}`;
 }
 
 async function changeShift(db: Query, shift: number, path: string, form: FormData, timezone: string) {
@@ -95,7 +110,7 @@ async function addEvent(db: Query, form: FormData, creator: string) {
   return `/dispo#event-${result.rows[0].id}`;
 }
 
-export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string, creator: string) {
+export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string, creator: string, shiftSecret: string) {
   switch (path) {
     case '/dispo/einsatz-korrigieren': {
       const event = id(form, 'event');
@@ -144,7 +159,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       return `/dispo?profil=${person}#person-${person}`;
     }
     case '/dispo/einsatz': return addEvent(db, form, creator);
-    case '/dispo/schicht': return addShift(db, form);
+    case '/dispo/schicht': return addShift(db, form, creator, shiftSecret);
     case '/dispo/sichtbarkeit':
     case '/dispo/einladen':
     case '/dispo/einteilen': {

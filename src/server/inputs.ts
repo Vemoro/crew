@@ -1,5 +1,6 @@
 export class InputError extends Error {}
 export class FormSessionError extends InputError {}
+export class ShiftAttemptError extends FormSessionError {}
 export class FormFieldError extends InputError {
   constructor(message: string, readonly field: string) { super(message); }
 }

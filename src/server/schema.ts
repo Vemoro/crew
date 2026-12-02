@@ -95,6 +95,7 @@ const migrations = [schema,
     DROP CONSTRAINT qualification_requests_state_check,
     ADD CONSTRAINT qualification_requests_state_check CHECK (state IN ('open','submitted','done','withdrawn'))`,
   eventCreationSchema,
+  'ALTER TABLE shifts ADD COLUMN draft_request uuid UNIQUE',
 ];
 
 export async function schemaReady(db: Query) {
