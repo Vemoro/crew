@@ -62,6 +62,10 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   const after = (await visit("/", { cookie: mira })).body;
   assert.match(after, /Durch die Dispo freigegeben/);
   assert.match(after, /Erwartete Vergütung<\/span><strong>45,00\s€/);
+  const releasedDetail = (await visit("/schichten/1", { cookie: mira })).body;
+  assert.equal(releasedDetail.match(/Durch die Dispo freigegeben/g)?.length, 1);
+  assert.match(releasedDetail, /Interesse melden/);
+  assert.doesNotMatch((await visit("/schichten/1", { cookie: leni })).body, /Durch die Dispo freigegeben/);
   await visit("/interesse", { cookie: leni, data: { shift: 1 }, expected: 303 });
   await visit("/dispo/einteilen", { cookie: admin, data: { shift: 1, person: 3, revision: 1 }, expected: 303 });
   await visit("/dispo/schicht-zuruecknehmen", { cookie: admin, data: { shift: 1, revision: 2 }, expected: 422 });
@@ -76,4 +80,18 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   const cancelled = (await visit("/", { cookie: leni })).body;
   assert.match(cancelled, /Schicht zurückgenommen/);
   assert.match(cancelled, /Erwartete Vergütung<\/span><strong>0,00\s€/);
+
+  await db.query(`INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
+    VALUES (5,1,'Weiterer Einsatz','2099-01-03T10:00:00.000Z','2099-01-03T11:00:00.000Z',1,4000,'[]','[]','pool');
+    INSERT INTO responses (shift,person,status,answers) VALUES (5,2,'assigned','[]')`);
+  await visit("/absagen", { cookie: mira, data: { shift: 5, revision: 1, status: "assigned" }, expected: 303 });
+  assert.doesNotMatch((await visit("/schichten/5", { cookie: mira })).body, /Durch die Dispo freigegeben/);
+  await visit("/interesse", { cookie: mira, data: { shift: 5 }, expected: 303 });
+  await visit("/dispo/einteilen", { cookie: admin, data: { shift: 5, person: 2, revision: 2 }, expected: 303 });
+  await visit("/dispo/platz-freigeben", { cookie: admin, data: { shift: 5, person: 2, revision: 2 }, expected: 303 });
+  await visit("/interesse", { cookie: mira, data: { shift: 5 }, expected: 303 });
+  await visit("/dispo/einteilen", { cookie: admin, data: { shift: 5, person: 2, revision: 4 }, expected: 303 });
+  const assignedAgain = (await visit("/schichten/5", { cookie: mira })).body;
+  assert.match(assignedAgain, /Eingeteilt/);
+  assert.doesNotMatch(assignedAgain, /Durch die Dispo freigegeben/);
 });
