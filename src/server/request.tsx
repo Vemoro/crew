@@ -101,7 +101,8 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
   const event = recordId(form.get('event'));
   const shift = recordId(form.get('shift'));
   const person = recordId(form.get('person'));
-  if (path === '/dispo/einsatz') return { type: 'event', message, form, field: error instanceof FormFieldError ? error.field : undefined };
+  if (path === '/dispo/einsatz') return { type: 'event', message,
+    form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined };
   if (event && ['/dispo/schicht', '/dispo/einsatz-korrigieren'].includes(path) && await first(pool, 'SELECT 1 FROM events WHERE id=$1', [event])) {
     return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message,
       form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined };
