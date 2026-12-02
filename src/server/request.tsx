@@ -35,6 +35,10 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Rückfrage zum Kontozugang erneut im Personalprofil.');
   }
+  if (user.role === 'admin' && path === '/dispo/freigabe') {
+    requireFormSession(form, formSessionContext(session),
+      'Die Bestätigung gehört zu einer früheren Sitzung. Prüfe die Bewerbung erneut im aktuellen Personalprofil.');
+  }
   if (user.role === 'admin' && path === '/dispo/nachforderung-zuruecknehmen') {
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Rückfrage zur Nachforderung erneut im Personalprofil.');
