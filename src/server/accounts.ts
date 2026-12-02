@@ -138,6 +138,8 @@ export function createAccountActions(pool: Pool, auth: CrewAuth, trustedProxy: s
       if (next === previous) throw new PasswordChangeInputError('next', 'Das neue Passwort muss sich vom bisherigen unterscheiden.');
       loginLimit.check(ip, current.email);
       await replacePassword(db, current.auth_id, next);
+      // Recheck before commit in case a sign-in used the remaining capacity while the password was being written.
+      loginLimit.check(ip, current.email);
       return resetLimit;
     });
     clear();
