@@ -21,8 +21,10 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
       if (evidence.subarray(0, 5).toString() !== '%PDF-') throw new EvidenceInputError('Die Datei ist keine PDF-Datei.');
     }
     if (form.has('qualification')) {
-      if (form.get('confirmReplacement') !== 'yes') throw new QualificationEditError('Bestätige, dass du den bisherigen Nachweis ersetzen möchtest.');
-      await replaceQualification(db, user.id, id(form, 'qualification'), id(form, 'revision'), validUntil, evidence);
+      if (form.get('confirmReplacement') !== 'yes') throw new QualificationEditError('Bestätige die Änderungen am Nachweis.');
+      const keep = form.get('keepEvidence') === 'yes';
+      if (keep && evidence) throw new EvidenceInputError('Wähle entweder die vorhandene PDF oder eine neue Datei.');
+      await replaceQualification(db, user.id, id(form, 'qualification'), id(form, 'revision'), validUntil, evidence, keep);
     } else await submitQualification(db, user.id, qualificationName(field(form, 'name', 100)), validUntil, evidence);
     return '/#profil';
   }

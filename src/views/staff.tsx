@@ -61,15 +61,18 @@ function QualificationForm({ formContext, evidenceFailure, replacement }: {
     <Form action={replacement ? '/qualifikation#nachweis-hinweis' : '/qualifikation'} multipart id={replacement ? 'nachweis-formular' : undefined}
       confirmation={replacement ? 'nachweis-rueckfrage' : undefined}>
       <Hidden name="formContext" value={formContext}/>
-      {replacement ? <><h3>Nachweis ersetzen: {replacement.name}</h3>
-        <p>Der bisherige Nachweis wird ersetzt. Die Dispo prüft den neuen Stand.</p>
+      {replacement ? <><h3>Nachweis bearbeiten: {replacement.name}</h3>
+        <p>Die Dispo prüft den neuen Stand.</p>
         <Hidden name="qualification" value={replacement.id}/><Hidden name="revision" value={replacement.revision}/></> : <>
         <h3>Qualifikation einreichen</h3>
         <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
           defaultValue={valueOf(evidenceFailure?.form, 'name')}/>}</Field></>}
       <Field title="Gültig bis (optional)" error={dateError}>{control => <input {...control} name="validUntil" type="date"
         autoFocus={Boolean(dateError)} defaultValue={dateError ? '' : valueOf(evidenceFailure?.form, 'validUntil', replacement?.valid_until)}/>}</Field>
-      <Field title="Nachweis als PDF" hint={replacement?.has_evidence ? 'Neue PDF bis 2 MB erforderlich.' : 'Optional, bis 2 MB.'} error={fileError}>{control =>
+      {replacement?.has_evidence && <Field title="Vorhandene PDF behalten">{control =>
+        <input {...control} type="checkbox" name="keepEvidence" value="yes"
+          defaultChecked={valueOf(evidenceFailure?.form, 'keepEvidence') === 'yes'}/>}</Field>}
+      <Field title="Nachweis als PDF" hint={replacement?.has_evidence ? 'Wähle hier eine neue PDF bis 2 MB, wenn du die Datei ersetzen möchtest.' : 'Optional, bis 2 MB.'} error={fileError}>{control =>
         <div className="file-picker">
           <input {...control} name="evidence" type="file" accept="application/pdf" autoFocus={Boolean(fileError)}/>
           <div className="file-picker-control" hidden>
@@ -78,17 +81,17 @@ function QualificationForm({ formContext, evidenceFailure, replacement }: {
           </div>
         </div>}</Field>
       {dateError && <p className="muted">Wenn du eine PDF einreichen möchtest, wähle sie vor dem erneuten Absenden aus.</p>}
-      {replacement && <div data-confirm-fallback><Field title="Ich bestätige, dass der bisherige Nachweis ersetzt wird.">{control =>
+      {replacement && <div data-confirm-fallback><Field title="Ich bestätige die Änderungen am Nachweis.">{control =>
         <input {...control} type="checkbox" name="confirmReplacement" value="yes" required/>}</Field></div>}
       {replacement && <p><a href="/#profil">Zurück zum Profil</a></p>}
-      <Submit>{replacement ? 'Nachweis ersetzen' : 'Qualifikation einreichen'}</Submit>
+      <Submit>{replacement ? 'Änderungen prüfen' : 'Qualifikation einreichen'}</Submit>
     </Form>
     {replacement && <dialog id="nachweis-rueckfrage" aria-labelledby="nachweis-rueckfrage-titel" aria-describedby="nachweis-rueckfrage-folge">
-      <h3 id="nachweis-rueckfrage-titel">Nachweis ersetzen?</h3>
-      <p id="nachweis-rueckfrage-folge">Der bisherige Nachweis „{replacement.name}“ wird ersetzt. Die Dispo prüft den neuen Stand.</p>
+      <h3 id="nachweis-rueckfrage-titel">Nachweis ändern?</h3>
+      <p id="nachweis-rueckfrage-folge">Die Änderungen an „{replacement.name}“ werden gespeichert. Eine neu ausgewählte PDF ersetzt die bisherige Datei. Die Dispo prüft den neuen Stand.</p>
       <div className="dialog-actions">
         <form method="dialog"><button className="quiet" type="submit" autoFocus>Abbrechen</button></form>
-        <button form="nachweis-formular" type="submit" name="confirmReplacement" value="yes">Nachweis ersetzen bestätigen</button>
+        <button form="nachweis-formular" type="submit" name="confirmReplacement" value="yes">Änderungen bestätigen</button>
       </div>
     </dialog>}
   </section>;

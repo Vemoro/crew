@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createCrewHandler } from '../src/server/request';
 import { webConfig } from '../src/server/web-config';
 import { createTestDatabase, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
 
 test('Vorhandene Nachweise werden nur nach Bestätigung ihres aktuellen Stands ersetzt', async t => {
-  const { pool, close } = await createTestDatabase();
+  const { pool, close, url } = await createTestDatabase();
   t.after(close);
   const origin = 'http://127.0.0.1:8080';
   const secret = process.env.CREW_AUTH_SECRET;
@@ -57,11 +60,11 @@ test('Vorhandene Nachweise werden nur nach Bestätigung ihres aktuellen Stands e
   assert.deepEqual(await snapshot(), before);
 
   const initial = await (await visit('/?nachweis=1', staff)).text();
-  assert.match(initial, /Nachweis ersetzen: funk/);
+  assert.match(initial, /Nachweis bearbeiten: funk/);
   assert.match(initial, /name="revision" value="1"/);
   assert.match(initial, /2099-01-03/);
   assert.match(initial, /Abbrechen/);
-  assert.doesNotMatch(await (await visit('/?nachweis=1', other)).text(), /Nachweis ersetzen: funk/);
+  assert.doesNotMatch(await (await visit('/?nachweis=1', other)).text(), /Nachweis bearbeiten: funk/);
   assert.equal((await visit('/qualifikation', staff, upload({ ...draft, qualification: 1, revision: 1 }, '%PDF-1.7 Keine Bestätigung'))).status, 422);
   const replacement = { ...draft, qualification: 1, revision: 1, confirmReplacement: 'yes' };
   const otherContext = profileFormContext(await (await visit('/', other)).text());
@@ -90,11 +93,35 @@ test('Vorhandene Nachweise werden nur nach Bestätigung ihres aktuellen Stands e
   assert.deepEqual(await snapshot(), latest);
   assert.equal((await visit('/qualifikation', staff, { name: 'Neue Qualifikation', formContext })).status, 303);
   assert.equal(await (await visit('/nachweis/1', staff)).text(), winner);
+  const keep = { ...replacement, revision: 3, validUntil: '2099-12-01', keepEvidence: 'yes' };
+  assert.equal((await visit('/qualifikation', staff, upload(keep, '%PDF-1.7 Andere Datei'))).status, 422);
+  assert.equal((await visit('/dispo/nachforderung', dispo, { person: mira.id, name: 'Funk', note: 'Neues Ablaufdatum' })).status, 303);
+  assert.equal((await visit('/qualifikation', staff, keep)).status, 303);
+  const retained = await snapshot();
+  assert.equal(retained.qualifications[0].valid_until, '2099-12-01');
+  assert.equal(retained.qualifications[0].revision, 4);
+  assert.equal(retained.qualifications[0].verified, 0);
+  assert.equal(retained.qualifications[0].evidence.toString(), winner);
+  assert.equal(retained.requests[0].state, 'submitted');
+  assert.equal((await visit('/qualifikation', staff, keep)).status, 422);
+  assert.equal((await visit('/qualifikation', staff, upload({ ...replacement, revision: 3 }, '%PDF-1.7 Alt'))).status, 422);
+  assert.equal((await visit('/dispo/nachweis', dispo, { qualification: 1, revision: 4 })).status, 303);
+  assert.equal((await visit('/qualifikation', staff, { ...keep, revision: 4 })).status, 422);
+  assert.equal(await (await visit('/nachweis/1', staff)).text(), winner);
+  assert.equal(await (await visit('/nachweis/1', dispo)).text(), winner);
+  assert.equal((await visit('/nachweis/1', other)).status, 404);
+  const directory = await mkdtemp(join(tmpdir(), 'crew-pdf-behalten-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const output = join(directory, 'export');
+  const exportResult = Bun.spawnSync([process.execPath, 'src/cli/people.ts', 'export', 'mira@example.test', output],
+    { env: { ...process.env, DATABASE_URL: url } });
+  assert.equal(exportResult.exitCode, 0);
+  assert.equal(await readFile(join(output, 'nachweis-1.pdf'), 'utf8'), winner);
   const ligatures = 'ﬃ'.repeat(34);
   assert.equal((await visit('/qualifikation', staff, { name: ligatures, formContext })).status, 303);
   const legacy = (await pool.query('SELECT id,name FROM qualifications WHERE name=$1', ['ffi'.repeat(34)])).rows[0];
   assert.equal(legacy.name.length, 102);
-  assert.match(await (await visit(`/?nachweis=${legacy.id}`, staff)).text(), /Nachweis ersetzen: ffi/);
+  assert.match(await (await visit(`/?nachweis=${legacy.id}`, staff)).text(), /Nachweis bearbeiten: ffi/);
   assert.equal((await visit('/qualifikation', staff, {
     qualification: legacy.id, revision: 1, formContext, validUntil: '2099-12-01', confirmReplacement: 'yes',
   })).status, 303);
