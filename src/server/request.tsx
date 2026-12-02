@@ -6,8 +6,8 @@ import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
-import { readForm } from './forms';
-import { EvidenceInputError, InputError, requireInput } from './inputs';
+import { formSessionContext, readForm, requireFormSession } from './forms';
+import { EvidenceInputError, FormSessionError, InputError, requireInput } from './inputs';
 import { webConfig } from './web-config';
 
 function recordId(value: unknown) {
@@ -50,13 +50,14 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     return new Response(body, { status, headers: responseHeaders });
   }
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
-  const notice = (message: string, user?: Person) => page({ user, registrationOpen, title: 'Hinweis', children:
-    <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={user?.role === 'admin' ? '/dispo' : '/'}>Zur Übersicht</a></div> });
+  const notice = (message: string, user?: Person, toProfile = false) => page({ user, registrationOpen, title: 'Hinweis', children:
+    <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={toProfile ? '/#profil' : user?.role === 'admin' ? '/dispo' : '/'}>{toProfile ? 'Zum aktuellen Profil' : 'Zur Übersicht'}</a></div> });
 
-  async function failure(path: string, error: InputError, user?: Person, form?: FormData) {
+  async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '') {
     const { message } = error;
+    if (error instanceof FormSessionError) return notice(message, user, user?.role === 'staff');
     if (error instanceof EvidenceInputError && form && user?.role === 'staff') {
-      return staffHome(pool, user, timezone, { message, form });
+      return staffHome(pool, user, timezone, { formContext: context, evidenceFailure: { message, form } });
     }
     if (!user && ['/anmelden', '/registrieren'].includes(path)) return authView(path, registrationOpen, { message, form });
     if (user?.role === 'admin' && form) {
@@ -70,7 +71,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     return notice(message, user);
   }
 
-  async function get(path: string, user?: Person) {
+  async function get(path: string, user: Person | undefined, context: string) {
     const evidence = recordId(/^\/nachweis\/(\d+)$/.exec(path)?.[1]);
     if (evidence && user) {
       const file = await first<{ evidence: Buffer; person: number }>(pool, 'SELECT person,evidence FROM qualifications WHERE id=$1', [evidence]);
@@ -86,7 +87,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
-    return respond(user ? await staffHome(pool, user, timezone) : authView(path, registrationOpen), 200);
+    return respond(user ? await staffHome(pool, user, timezone, { formContext: context }) : authView(path, registrationOpen), 200);
   }
 
   return async (request: Request, peer?: string) => {
@@ -103,7 +104,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);
       if (request.method === 'GET' || request.method === 'HEAD') {
-        const result = await get(path, user);
+        const result = await get(path, user, formSessionContext(session));
         return request.method === 'HEAD' ? new Response(null, result) : result;
       }
       if (request.method !== 'POST') return respond(notice('Die Seite ist nicht verfügbar.', user), 405, { Allow: 'GET, HEAD, POST' });
@@ -122,13 +123,14 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, session);
         requireInput(current, 'Bitte melde dich an.');
+        if (current.role === 'staff' && ['/verfuegbarkeit', '/qualifikation'].includes(path)) requireFormSession(submitted, formSessionContext(session));
         return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone) : submitPlanning(db, path, submitted, timezone);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user), 404);
     } catch (error) {
       if (error instanceof InputError) {
         const current = await sessionOwner(pool, session);
-        return respond(await failure(path, error, current, form), 422);
+        return respond(await failure(path, error, current, form, formSessionContext(session)), 422);
       }
       console.error('Crew-Anfrage fehlgeschlagen.', error instanceof Error ? error.name : typeof error);
       return respond(notice('Die Anfrage konnte nicht abgeschlossen werden.'), 500);

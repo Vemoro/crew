@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { submitQualification } from "../src/server/qualifications";
-import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, type FormFields } from "./runtime";
+import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, profileFormContext, type FormFields } from "./runtime";
 
 test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehende Zusagen zur Prüfung", async t => {
   const database = await createTestDatabase();
@@ -34,6 +34,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   const admin = await login("dispo@example.test");
   const mira = await login("mira@example.test");
   const other = await login("leni@example.test");
+  const formContext = profileFormContext((await visit("/", mira)).html);
   const requested = { person: 2, name: "Funk", note: "Bitte den neuen Nachweis einreichen." };
   await visit("/dispo/nachforderung", other, requested, 404);
   await visit("/dispo/nachforderung", admin, requested, 303);
@@ -50,7 +51,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   await db.query("UPDATE shifts SET ends=$1 WHERE id=1", [new Date(Date.now() - 10000).toISOString()]);
   assert.doesNotMatch((await visit("/dispo", admin)).html, /Besetzung prüfen\. Fehlende geprüfte Nachweise/);
   await db.query("UPDATE shifts SET starts='2099-01-01T10:00:00.000Z',ends='2099-01-01T12:00:00.000Z' WHERE id=1");
-  await visit("/qualifikation", mira, { name: "Funk" }, 303);
+  await visit("/qualifikation", mira, { name: "Funk", formContext }, 303);
   assert.match((await visit("/", mira)).html, /In Prüfung[\s\S]+Bitte den neuen Nachweis/);
   await visit("/dispo/nachweis", admin, { qualification: 1, revision: 3 }, 303);
   await visit("/dispo/nachweis-zuruecknehmen", admin, { qualification: 1, revision: 1 }, 422);
@@ -59,8 +60,8 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
 
   for (let index = 1; index <= 28; index++) await submitQualification(db, 2, `synthetisch ${index}`, "", null);
   await visit("/dispo/nachforderung", admin, { ...requested, name: "Reserviert" }, 303);
-  await visit("/qualifikation", mira, { name: "Anderes Thema" }, 422);
+  await visit("/qualifikation", mira, { name: "Anderes Thema", formContext }, 422);
   await visit("/dispo/nachforderung", admin, { ...requested, name: "Kein Platz" }, 422);
-  await visit("/qualifikation", mira, { name: "Reserviert" }, 303);
+  await visit("/qualifikation", mira, { name: "Reserviert", formContext }, 303);
   await visit("/dispo/nachforderung", admin, { ...requested, name: "Voll" }, 422);
 });

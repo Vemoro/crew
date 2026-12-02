@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { missingQualifications, type Shift } from "../src/server/planning";
-import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, type FormFields } from "./runtime";
+import { createTestDatabase, startTestServer, stopTestServer, seedPerson, encodeForm, profileFormContext, type FormFields } from "./runtime";
 
 function future(days: number) {
   const date = new Date();
@@ -75,6 +75,8 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(await mira("/schichten/2"), /Abbau/);
   assert.match(await mira("/interesse", { shift: 1, answer: "Tor 4" }, 422), /fehlen geprüfte Qualifikationen/);
   const proof = new FormData();
+  const formContext = profileFormContext(await mira("/"));
+  proof.set("formContext", formContext);
   proof.set("name", "Staplerschein");
   proof.set("evidence", new Blob(["%PDF-1.7 Testnachweis"], { type: "application/pdf" }), "muster.pdf");
   await mira("/qualifikation", proof, 303);
@@ -91,10 +93,10 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(await admin("/dispo"), /An welchem Eingang wartest du\?[\s\S]+Tor 4/);
   assert.match(await mira("/"), /sicherheitsfreigabe prüfen lassen/);
   assert.match(await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422), /Fehlende geprüfte Qualifikationen/);
-  await mira("/qualifikation", { name: "Sicherheitsfreigabe", validUntil: future(1) }, 303);
+  await mira("/qualifikation", { name: "Sicherheitsfreigabe", validUntil: future(1), formContext }, 303);
   await admin("/dispo/nachweis", { qualification: 2, revision: 1 }, 303);
   await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422);
-  await mira("/qualifikation", { name: "Sicherheitsfreigabe", validUntil: future(8) }, 303);
+  await mira("/qualifikation", { name: "Sicherheitsfreigabe", validUntil: future(8), formContext }, 303);
   await admin("/dispo/einteilen", { shift: 1, person: 2, revision: 1 }, 422);
   await admin("/dispo/nachweis", { qualification: 2, revision: 1 }, 422);
   await admin("/dispo/nachweis", { qualification: 2, revision: 3 }, 303);

@@ -32,13 +32,16 @@ export async function loadRequests(db: Query, person: number) {
 }
 
 type EvidenceFailure = { message: string; form: FormData };
+type ProfileOptions = { formContext: string; evidenceFailure?: EvidenceFailure };
 
-function Profile({ user, qualifications, evidenceFailure }: { user: Person; qualifications: Qualification[]; evidenceFailure?: EvidenceFailure }) {
+function Profile({ user, qualifications, formContext, evidenceFailure }: ProfileOptions & { user: Person; qualifications: Qualification[] }) {
   return <Box title="Profil und Qualifikationen" id="profil">
-    <Form action="/verfuegbarkeit"><Field title="Typische Verfügbarkeit oder Hinweis">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={user.availability}/>}</Field>
+    <Form action="/verfuegbarkeit"><Hidden name="formContext" value={formContext}/>
+      <Field title="Typische Verfügbarkeit oder Hinweis">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={user.availability}/>}</Field>
       <Submit>Verfügbarkeit speichern</Submit></Form>
     <Qualifications entries={qualifications}/>
     {user.status !== 'rejected' && <Form action="/qualifikation" multipart>
+      <Hidden name="formContext" value={formContext}/>
       <h3>Qualifikation einreichen oder erneuern</h3><p className="muted">Wenn du dieselbe Bezeichnung verwendest, ersetzt du den bisherigen Eintrag. Die Dispo prüft den neuen Stand.</p>
       <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
         defaultValue={valueOf(evidenceFailure?.form, 'name')}/>}</Field>
@@ -68,9 +71,9 @@ function Cancellation({ shift, revision }: { shift: Shift; revision: number }) {
   </Confirmation>;
 }
 
-export async function staffHome(db: Query, user: Person, timezone: string, evidenceFailure?: EvidenceFailure) {
+export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions) {
   const qualifications = await loadQualifications(db, user.id);
-  const profile = <Profile user={user} qualifications={qualifications} evidenceFailure={evidenceFailure}/>;
+  const profile = <Profile user={user} qualifications={qualifications} {...profileOptions}/>;
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
