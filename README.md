@@ -48,7 +48,7 @@ Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personal
 | Bereich | Was du in Crew erledigst |
 | --- | --- |
 | **Bewerbung und Pool** | Grunddaten und typische Verfügbarkeit erfassen, Bewerbungen prüfen und Personen in den Pool aufnehmen. Zugänge bei Bedarf sperren und wieder freigeben. |
-| **Qualifikationen und Aufgaben** | PDF-Nachweise einreichen, prüfen und frühere Prüfungen zurücknehmen. Fehlende Nachweise anfordern, offene Nachforderungen im Poolprofil zurücknehmen und Aufgaben im Personalportal verfolgen. |
+| **Qualifikationen und Aufgaben** | PDF-Nachweise einreichen, prüfen und frühere Prüfungen zurücknehmen. Abgelaufene Nachweise sind neben dem Prüfstatus gekennzeichnet. Fehlende Nachweise anfordern, offene Nachforderungen im Poolprofil zurücknehmen und Aufgaben im Personalportal verfolgen. |
 | **Einsätze und Schichten** | Mehrere Schichten pro Einsatz planen, Sichtbarkeit und Voraussetzungen festlegen, Fragen stellen und Plätze verbindlich besetzen. Künftige Details korrigieren und freigegebene Plätze neu besetzen. |
 | **Personalportal und PWA** | Angebote, Einladungen, Zusagen und Aufgaben ansehen. Interesse melden, Nachweise hochladen und eigene Einteilungen absagen. Crew aus einem unterstützten Browser als App öffnen. |
 | **Erwartete Vergütung** | Pauschalen je Schicht hinterlegen. Das Portal addiert die Beträge der bestätigten Schichten, die noch laufen oder bevorstehen. |

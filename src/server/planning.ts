@@ -1,4 +1,5 @@
 import { first, rows, type Query } from './db';
+import { localCalendarDate } from './calendar';
 import { InterestAnswerCountError, InterestAnswerError, requireInput } from './inputs';
 import type { ProfileStatus } from './auth';
 
@@ -60,7 +61,7 @@ export async function missingRequirements(db: Query, shift: Shift, person: numbe
 }
 
 export function missingRequirementsForShift(shift: Shift, verified: VerifiedQualification[], timezone: string) {
-  const lastDay = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(new Date(Date.parse(shift.ends) - 1));
+  const lastDay = localCalendarDate(new Date(Date.parse(shift.ends) - 1), timezone);
   return (JSON.parse(shift.requirements) as Requirement[])
     .filter(requirement => !verified.some(q => q.name === requirement.name && (!q.valid_until || q.valid_until >= lastDay)));
 }

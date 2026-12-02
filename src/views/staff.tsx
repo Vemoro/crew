@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
+import { localCalendarDate } from '../server/calendar';
 import { first, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
 import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, shiftQuery, type Reply, type Shift } from '../server/planning';
@@ -66,8 +67,8 @@ function requestedNameKey(context: string, request: QualificationRequest) {
   return createHash('sha256').update('crew-request-name\0').update(JSON.stringify([context, request.name, request.revision])).digest('hex');
 }
 
-function Profile({ user, qualifications, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestMissing, availabilityConflict }: ProfileOptions & {
-  user: Person; qualifications: Qualification[]; requestName?: string; requestMissing?: boolean;
+function Profile({ user, qualifications, today, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestMissing, availabilityConflict }: ProfileOptions & {
+  user: Person; qualifications: Qualification[]; today: string; requestName?: string; requestMissing?: boolean;
 }) {
   const failedReplacement = evidenceFailure?.form.get('qualification');
   const replacement = qualifications.find(entry => entry.id === replacementId && (!failedReplacement ||
@@ -75,7 +76,7 @@ function Profile({ user, qualifications, formContext, evidenceFailure, qualifica
   const stale = Boolean(failedReplacement && !replacement);
   return <Box title="Profil und Qualifikationen" id="profil" tabIndex={-1}>
     <AvailabilityForm user={user} formContext={formContext} conflict={availabilityConflict}/>
-    <Qualifications entries={qualifications} editable={user.status !== 'rejected'}/>
+    <Qualifications entries={qualifications} today={today} editable={user.status !== 'rejected'}/>
     <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
     {user.status === 'rejected' && requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar."/>}
     {user.status !== 'rejected' && <QualificationForm formContext={formContext} evidenceFailure={stale ? undefined : evidenceFailure}
@@ -150,12 +151,14 @@ function Cancellation({ shift, revision, formContext }: { shift: Shift; revision
 export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string }) {
   const { requestKey } = profileOptions;
   const qualifications = await loadQualifications(db, user.id);
+  const time = new Date();
+  const today = localCalendarDate(time, timezone);
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, formContext: profileOptions.formContext, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
       {user.review_note && <p>{user.review_note}</p>}</Box>
-      <Profile user={user} qualifications={qualifications} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
-  const now = new Date().toISOString();
+      <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
+  const now = time.toISOString();
   const [responses, relations, cancelledInvites, offers, requests] = await Promise.all([
     rows<Shift>(db, shiftQuery + ' JOIN responses r ON r.shift=s.id WHERE r.person=$1 ORDER BY s.starts', [user.id]),
     rows<Reply>(db, 'SELECT * FROM responses WHERE person=$1', [user.id]),
@@ -208,7 +211,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         aria-label={`Bezeichnung übernehmen: ${request.name}`}>Bezeichnung übernehmen</a>}/>{user.review_note && <p>{user.review_note}</p>}
       {tasks.length ? <><ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul>
         <p><a href="/#profil">Qualifikationen ansehen</a></p></> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}</Box>
-    <Profile user={user} qualifications={qualifications} {...profileOptions} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
+    <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
 }
 
 type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };

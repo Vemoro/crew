@@ -1,5 +1,6 @@
 import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
+import { localCalendarDate } from '../server/calendar';
 import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import { missingQualifications, shiftQuery, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
@@ -17,7 +18,7 @@ type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_sus
   & { application_revision: number };
 type NamedReply = Reply & { name: string; email: string; access_suspended: number };
 
-async function staffReview(db: Query, person: Staff, formContext: string, failure?: Failure, selected = false, reviewTarget?: string) {
+async function staffReview(db: Query, person: Staff, formContext: string, today: string, failure?: Failure, selected = false, reviewTarget?: string) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const nameError = failure?.type === 'request' && failure.field === 'name' ? failure.message : undefined;
@@ -32,7 +33,7 @@ async function staffReview(db: Query, person: Staff, formContext: string, failur
     <p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
     {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
     {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
-    <Qualifications entries={qualifications} reviewContext={formContext} focusId={focusQualification}/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
+    <Qualifications entries={qualifications} today={today} reviewContext={formContext} focusId={focusQualification}/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
       <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
         action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
         detail={<><p><strong>{request.name}</strong> · {person.name}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
@@ -266,11 +267,13 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
     (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
   const reviewTarget = filters?.get('nachweis') ?? undefined;
-  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,
+  const time = new Date();
+  const today = localCalendarDate(time, timezone);
+  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,
     failure?.person === person.id ? failure : undefined, person.id === openPerson,
     person.id === openPerson ? reviewTarget : undefined)));
   const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
-  const now = new Date().toISOString();
+  const now = time.toISOString();
   const ambiguous = ambiguousShifts(shifts, timezone);
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
