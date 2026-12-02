@@ -17,20 +17,22 @@ type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_sus
   & { application_revision: number };
 type NamedReply = Reply & { name: string; email: string; access_suspended: number };
 
-async function staffReview(db: Query, person: Staff, formContext: string, failure?: Failure, selected = false) {
+async function staffReview(db: Query, person: Staff, formContext: string, failure?: Failure, selected = false, reviewTarget?: string) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const nameError = failure?.type === 'request' && failure.field === 'name' ? failure.message : undefined;
   const noteError = failure?.type === 'request' && failure.field === 'note' ? failure.message : undefined;
   const suspended = Boolean(person.access_suspended);
   const accessTitle = suspended ? 'Zugang wieder freigeben?' : 'Zugang sperren?';
-  return <li id={`person-${person.id}`} tabIndex={-1} key={person.id}><details open={selected || Boolean(failure)}><summary>{person.name}{' '}
+  const focusQualification = reviewTarget ? qualifications.find(entry => String(entry.id) === reviewTarget)?.id : undefined;
+  return <li id={`person-${person.id}`} tabIndex={-1} key={person.id} data-entry-focus={Boolean(reviewTarget && !focusQualification) || undefined}>
+    <details open={selected || Boolean(failure)}><summary>{person.name}{' '}
     {suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}</summary>
     <Alert message={nameError || noteError ? undefined : failure?.message}/><p>{person.email}</p>
     <p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
     {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
     {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
-    <Qualifications entries={qualifications} reviewContext={formContext}/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
+    <Qualifications entries={qualifications} reviewContext={formContext} focusId={focusQualification}/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
       <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
         action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
         detail={<><p><strong>{request.name}</strong> · {person.name}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
@@ -243,7 +245,11 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const needle = query.toLocaleLowerCase('de-DE');
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
     (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
-  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,failure?.person === person.id ? failure : undefined,person.id === openPerson)));
+  const reviewTarget = filters?.get('nachweis') ?? undefined;
+  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,
+    failure?.person === person.id ? failure : undefined, person.id === openPerson,
+    person.id === openPerson ? reviewTarget : undefined)));
+  const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
   const now = new Date().toISOString();
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
@@ -266,6 +272,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     <div className="overview"><div><span className="muted">Bewerbungen in Prüfung</span><strong>{staff.filter(p => p.status === 'pending').length}</strong></div>
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
     <Box title="Personal" id="personal">{staff.length > 0 && <StaffFilters query={query} status={status}/>}
+      {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar.</p>}
       {people.length ? <ul className="items">{people}</ul> : <Empty>{staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
     <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext}
       failure={newEventFailure}/>{eventViews}</Box></> });

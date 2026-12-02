@@ -107,8 +107,8 @@ async function reviewFile(pool: Pool, path: string, user?: Person) {
   const id = recordId(match[1]);
   const revision = recordId(match[2]);
   if (!id || !revision) return undefined;
-  return first<{ evidence: Buffer | null; person: number; current: boolean }>(pool,
-    'SELECT person, revision=$2 AS current, CASE WHEN revision=$2 THEN evidence END AS evidence FROM qualifications WHERE id=$1 AND revision >= $2',
+  return first<{ evidence: Buffer | null; id: number; person: number; current: boolean }>(pool,
+    'SELECT id, person, revision=$2 AS current, CASE WHEN revision=$2 THEN evidence END AS evidence FROM qualifications WHERE id=$1 AND revision >= $2',
     [id, revision]);
 }
 
@@ -186,7 +186,7 @@ async function serveEvidence(db: Pool, path: string, user: Person | undefined, f
   if (review && !review.current) return respond(page({ user, formContext, title: 'Nachweisstand geändert', children:
     <div className="narrow"><h1>Nachweisstand geändert</h1>
       <p role="alert">Dieser Link gehört zu einem früheren Nachweisstand. Öffne den aktuellen Nachweis erneut.</p>
-      <a href={`/dispo#person-${review.person}`}>Zum Personalprofil in der Dispo</a></div> }), 409);
+      <a href={`/dispo?profil=${review.person}&nachweis=${review.id}#nachweis-${review.id}`}>Zum aktuellen Nachweis in der Dispo</a></div> }), 409);
   const evidence = recordId(/^\/nachweis\/(\d+)$/.exec(path)?.[1]);
   if (evidence && user) {
     const file = await first<{ evidence: Buffer; person: number }>(db, 'SELECT person,evidence FROM qualifications WHERE id=$1', [evidence]);
