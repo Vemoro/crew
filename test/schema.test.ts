@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { writeTransaction } from "../src/server/db";
 import { ensureSchema, migrate } from "../src/server/schema";
+import { createCrewHandler } from "../src/server/request";
+import { webConfig } from "../src/server/web-config";
 import { createTestDatabase } from "./runtime";
 
 test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruch erneut laufen", async t => {
@@ -53,4 +55,16 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
   assert.deepEqual((await db.query("SELECT DISTINCT revision FROM qualification_requests")).rows, [{ revision: 1 }]);
   assert.deepEqual((await db.query("SELECT application_revision FROM people ORDER BY id")).rows,
     [{ application_revision: 1 }, { application_revision: 1 }]);
+
+  const secret = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = "synthetic-schema-readiness-test-secret";
+  const handler = createCrewHandler(db, db, webConfig({}));
+  if (secret === undefined) delete process.env.CREW_AUTH_SECRET;
+  else process.env.CREW_AUTH_SECRET = secret;
+  const readiness = () => handler(new Request("http://localhost:8080/ready"));
+  assert.equal((await readiness()).status, 200);
+  await db.query("ALTER TABLE qualification_requests DROP COLUMN revision; DELETE FROM crew_schema WHERE version=3");
+  assert.equal((await readiness()).status, 500);
+  await migrate(db);
+  assert.equal((await readiness()).status, 200);
 });

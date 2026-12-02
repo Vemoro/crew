@@ -97,7 +97,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     let form: FormData | undefined;
     try {
       if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) {
-        await pool.query('SELECT application_revision FROM people LIMIT 1');
+        await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
+          (SELECT revision FROM qualification_requests LIMIT 1)`);
         return respond(request.method === 'HEAD' ? null : 'OK', 200, { 'Content-Type': 'text/plain' });
       }
       if (path === '/api/auth' || path.startsWith('/api/auth/')) return respond(notice('Die Seite ist nicht verfügbar.'), 404);
