@@ -55,7 +55,7 @@ test("Pool-Sperre und CLI-Passwortwiederherstellung widerrufen alte Sitzungen", 
   assert.match(planning.html, /1 von 1 Plätzen besetzt/);
   await request("/dispo/kontozugang", { data: { person: 2, revision: 2, action: "resume" }, cookie: admin, expected: 303 });
   const staleForm = await request("/dispo/kontozugang", { data: suspend, cookie: admin, expected: 422 });
-  assert.match(staleForm.html, /id="person-2"><details open="">[\s\S]+role="alert">Der Kontozugang hat sich geändert/);
+  assert.match(staleForm.html, /id="person-2" tabindex="-1"><details open="">[\s\S]+role="alert"[^>]*>Der Kontozugang hat sich geändert/);
   for (const cookie of [first, second]) await request("/nachweis/1", { cookie, expected: 404 });
   const renewed = await login("mira@example.test", password);
   await request("/nachweis/1", { cookie: renewed });
