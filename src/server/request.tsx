@@ -25,7 +25,7 @@ async function adminFailure(pool: Pool, path: string, form: FormData, message: s
   }
   if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen','/dispo/sichtbarkeit'].includes(path)
     && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) return { shift, message };
-  if (person && ['/dispo/kontozugang','/dispo/nachforderung','/dispo/freigabe'].includes(path)
+  if (person && ['/dispo/kontozugang','/dispo/nachforderung','/dispo/nachforderung-zuruecknehmen','/dispo/freigabe'].includes(path)
     && await first(pool, "SELECT 1 FROM people WHERE id=$1 AND role='staff'", [person])) {
     if (path === '/dispo/freigabe') return { type: 'application', person, message };
     return path === '/dispo/nachforderung' ? { type: 'request', person, message, form } : { person, message };

@@ -24,9 +24,19 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
     );
     INSERT INTO people (id,email,name,role,status,review_note,access_suspended,access_revision) VALUES
       (1,'mira@example.test','Mira Nord','staff','pending','Offene Altentscheidung',0,1),
-      (2,'leni@example.test','Leni West','staff','active','Bestehende Zusage',1,4);`);
+      (2,'leni@example.test','Leni West','staff','active','Bestehende Zusage',1,4);
+    CREATE TABLE qualification_requests (
+      person integer NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+      name text NOT NULL, note text NOT NULL,
+      state text NOT NULL CHECK (state IN ('open','submitted','done')),
+      PRIMARY KEY (person,name)
+    );
+    INSERT INTO qualification_requests VALUES (1,'alt offen','synthetisch offen','open'),
+      (1,'alt in prüfung','synthetisch eingereicht','submitted'),(2,'alt erledigt','synthetisch erledigt','done');`);
   const profiles = "SELECT id,auth_id,email,name,status,review_note,availability,access_suspended,access_revision FROM people ORDER BY id";
   const old = (await db.query(profiles)).rows;
+  const requests = "SELECT person,name,note,state FROM qualification_requests ORDER BY person,name";
+  const oldRequests = (await db.query(requests)).rows;
   const versions = async () => (await db.query("SELECT version FROM crew_schema ORDER BY version")).rows.map(row => row.version);
 
   await assert.rejects(writeTransaction(db, async tx => {
@@ -35,9 +45,12 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
   }), /Synthetischer Abbruch/);
   assert.deepEqual(await versions(), [1]);
   await assert.rejects(db.query("SELECT application_revision FROM people"), { code: "42703" });
+  await assert.rejects(db.query("SELECT revision FROM qualification_requests"), { code: "42703" });
   await Promise.all([migrate(db), migrate(db)]);
-  assert.deepEqual(await versions(), [1, 2]);
+  assert.deepEqual(await versions(), [1, 2, 3]);
   assert.deepEqual((await db.query(profiles)).rows, old);
+  assert.deepEqual((await db.query(requests)).rows, oldRequests);
+  assert.deepEqual((await db.query("SELECT DISTINCT revision FROM qualification_requests")).rows, [{ revision: 1 }]);
   assert.deepEqual((await db.query("SELECT application_revision FROM people ORDER BY id")).rows,
     [{ application_revision: 1 }, { application_revision: 1 }]);
 });

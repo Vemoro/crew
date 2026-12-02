@@ -27,8 +27,9 @@ export async function loadQualifications(db: Query, person: number) {
   return rows<Qualification>(db, 'SELECT id,person,name,valid_until,verified,revision,evidence IS NOT NULL AS has_evidence FROM qualifications WHERE person=$1 ORDER BY name', [person]);
 }
 
-export async function loadRequests(db: Query, person: number) {
-  return rows<QualificationRequest>(db, `SELECT name,note,state FROM qualification_requests WHERE person=$1 ORDER BY state='done',name`, [person]);
+export async function loadRequests(db: Query, person: number, includeWithdrawn = false) {
+  return rows<QualificationRequest>(db, `SELECT name,note,state,revision FROM qualification_requests
+    WHERE person=$1 AND ($2=1 OR state<>'withdrawn') ORDER BY state IN ('done','withdrawn'),name`, [person, includeWithdrawn ? 1 : 0]);
 }
 
 type EvidenceFailure = { message: string; form: FormData };
