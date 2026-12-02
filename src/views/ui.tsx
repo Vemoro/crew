@@ -78,7 +78,7 @@ export function Qualifications({ entries, today, admin = false }: { entries: Qua
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
   return <ul className="items">{entries.map(q => <li key={q.id}><strong>{q.name}</strong>
     <span className="muted">{q.verified ? 'Geprüft' : 'Prüfung offen'} · {q.valid_until ? 'Gültig bis ' + q.valid_until : 'Kein Ablaufdatum angegeben'}</span>
-    {q.valid_until && q.valid_until < today && <Status state="expired"/>}
+    {q.valid_until && q.valid_until < today && <>{' '}<Status state="expired"/></>}
     {q.has_evidence && <a href={`/nachweis/${q.id}`}>PDF herunterladen</a>}
     {admin && <QualificationReview qualification={q}/>}</li>)}</ul>;
 }
