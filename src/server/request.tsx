@@ -161,7 +161,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (body) return respond(body, 200);
     }
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user), 404);
-    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, undefined, recordId(query.get('profil'))), 200) : redirect('/dispo');
+    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, undefined, recordId(query.get('profil')), query), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
     return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen), 200);
   }

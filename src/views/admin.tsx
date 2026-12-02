@@ -18,8 +18,7 @@ async function staffReview(db: Query, person: Staff, formContext: string, failur
   const values = failure?.type === 'request' ? failure.form : undefined;
   const suspended = Boolean(person.access_suspended);
   const accessTitle = suspended ? 'Zugang wieder freigeben?' : 'Zugang sperren?';
-  const focusable = selected || failure?.type === 'application' || failure?.type === 'request-withdrawal' || failure?.type === 'account-access';
-  return <li id={`person-${person.id}`} tabIndex={focusable ? -1 : undefined} key={person.id}><details open={selected || Boolean(failure)}><summary>{person.name}{' '}
+  return <li id={`person-${person.id}`} tabIndex={-1} key={person.id}><details open={selected || Boolean(failure)}><summary>{person.name}{' '}
     {suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}</summary>
     <Alert message={failure?.message}/><p>{person.email}</p><p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
     {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
@@ -161,13 +160,31 @@ function NewEvent({ open, failure }: { open: boolean; failure?: Failure }) {
       <Submit>Einsatz anlegen</Submit></Form></details>;
 }
 
-export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, failure?: Failure, openPerson?: number) {
+function StaffFilters({ query, status }: { query: string; status: string }) {
+  return <form method="get" action="/dispo#personal">
+    <div className="form-grid">
+      <Field title="Name oder E-Mail-Adresse">{control => <input {...control} type="search" name="suche" maxLength={254} defaultValue={query}/>}</Field>
+      <Field title="Bewerbungsstatus">{control => <select {...control} name="status" defaultValue={status}>
+        <option value="">Alle Personen</option><option value="pending">Bewerbungen in Prüfung</option><option value="active">Aktive Poolmitglieder</option>
+      </select>}</Field>
+    </div>
+    <Submit>Personal filtern</Submit>{(query || status) && <p><a href="/dispo#personal">Filter zurücksetzen</a></p>}
+  </form>;
+}
+
+export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams) {
   const [staff,events,shifts] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
     rows<CrewEvent>(db,'SELECT * FROM events ORDER BY id DESC'), rows<Shift>(db,shiftQuery+' ORDER BY s.starts'),
   ]);
-  const people = await Promise.all(staff.map(person => staffReview(db,person,formContext,failure?.person === person.id ? failure : undefined,person.id === openPerson)));
+  const query = filters?.get('suche')?.trim().slice(0,254) ?? '';
+  const requestedStatus = filters?.get('status');
+  const status = requestedStatus === 'pending' || requestedStatus === 'active' ? requestedStatus : '';
+  const needle = query.toLocaleLowerCase('de-DE');
+  const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
+    (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
+  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,failure?.person === person.id ? failure : undefined,person.id === openPerson)));
   const now = new Date().toISOString();
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
@@ -185,6 +202,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     {newEventFailure && <p><a href="#neuer-einsatz">Zum Einsatzformular mit der Fehlermeldung</a></p>}
     <div className="overview"><div><span className="muted">Bewerbungen in Prüfung</span><strong>{staff.filter(p => p.status === 'pending').length}</strong></div>
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
-    <Box title="Personal" id="personal">{people.length ? <ul className="items">{people}</ul> : <Empty>Sobald sich jemand registriert, erscheint die Bewerbung hier.</Empty>}</Box>
+    <Box title="Personal" id="personal">{staff.length > 0 && <StaffFilters query={query} status={status}/>}
+      {people.length ? <ul className="items">{people}</ul> : <Empty>{staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
     <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} failure={newEventFailure}/>{eventViews}</Box></> });
 }
