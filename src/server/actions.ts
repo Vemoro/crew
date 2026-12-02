@@ -1,6 +1,6 @@
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
-import { eventCreationRequest, expiration, field, id, lines, localTime } from './forms';
+import { eventCreationRequest, eventField, expiration, field, id, lines, localTime } from './forms';
 import { EvidenceInputError, qualificationName, requireInput } from './inputs';
 import { assign, cancelShift, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { requestQualification, reviewQualification, submitQualification } from './qualifications';
@@ -87,8 +87,8 @@ async function addEvent(db: Query, form: FormData, creator: string) {
   }
   const result = await db.query<{ id: number }>(`INSERT INTO events
     (title,location,reference,instructions,creation_request,creator_auth_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-  [field(form, 'title', 120), field(form, 'location', 180), field(form, 'reference', 250, false),
-    field(form, 'instructions', 2000, false), request, creator]);
+  [eventField(form, 'title', 120), eventField(form, 'location', 180), eventField(form, 'reference', 250, false),
+    eventField(form, 'instructions', 2000, false), request, creator]);
   return `/dispo#event-${result.rows[0].id}`;
 }
 

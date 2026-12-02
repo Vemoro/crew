@@ -6,7 +6,7 @@ import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
-import { readForm } from './forms';
+import { EventFieldError, readForm } from './forms';
 import { EvidenceInputError, InputError, requireInput } from './inputs';
 import { schemaReady } from './schema';
 import { webConfig } from './web-config';
@@ -22,11 +22,12 @@ async function checkReadiness(pool: Pool) {
   return { status: 200, message: 'OK' };
 }
 
-async function adminFailure(pool: Pool, path: string, form: FormData, message: string): Promise<Failure | undefined> {
+async function adminFailure(pool: Pool, path: string, form: FormData, error: InputError): Promise<Failure | undefined> {
+  const { message } = error;
   const event = recordId(form.get('event'));
   const shift = recordId(form.get('shift'));
   const person = recordId(form.get('person'));
-  if (path === '/dispo/einsatz') return { type: 'event', message, form };
+  if (path === '/dispo/einsatz') return { type: 'event', message, form, eventField: error instanceof EventFieldError ? error.field : undefined };
   if (event && ['/dispo/schicht', '/dispo/einsatz-korrigieren'].includes(path) && await first(pool, 'SELECT 1 FROM events WHERE id=$1', [event])) {
     return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message, form };
   }
@@ -67,7 +68,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     if (!user && ['/anmelden', '/registrieren'].includes(path)) return authView(path, registrationOpen, { message, form });
     if (user?.role === 'admin' && form) {
-      const details = await adminFailure(pool, path, form, message);
+      const details = await adminFailure(pool, path, form, error);
       if (details) return adminHome(pool, user, timezone, details);
     }
     const shift = recordId(form?.get('shift'));

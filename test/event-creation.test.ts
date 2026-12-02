@@ -53,6 +53,7 @@ test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich
   const invalidBody = await invalid.text();
   assert.equal(token(invalidBody), form.creationRequest);
   assert.match(invalidBody, /Musterhalle/);
+  assert.match(invalidBody, /<input[^>]+aria-invalid="true"[^>]+name="title"/);
 
   const first = await Promise.all([post(form), post(form)]);
   assert.deepEqual(first.map(result => result.status), [303, 303]);

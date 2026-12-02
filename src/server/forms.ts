@@ -23,6 +23,20 @@ export function eventCreationRequest(form?: FormData) {
     ? value : undefined;
 }
 
+export type EventField = 'title' | 'location' | 'reference' | 'instructions';
+
+export class EventFieldError extends InputError {
+  constructor(readonly field: EventField, message: string) { super(message); }
+}
+
+export function eventField(form: FormData, key: EventField, max: number, required = true) {
+  try { return field(form, key, max, required); }
+  catch (error) {
+    if (error instanceof InputError) throw new EventFieldError(key, error.message);
+    throw error;
+  }
+}
+
 export function lines(form: FormData, key: string) {
   const values = field(form, key, 2000, false).split(/\r?\n/).map(value => value.trim()).filter(Boolean);
   requireInput(values.length <= 10 && values.every(value => value.length <= 200), "Bis zu zehn Zeilen mit je 200 Zeichen sind möglich.");
