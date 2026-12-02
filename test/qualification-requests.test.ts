@@ -76,7 +76,9 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   await visit("/dispo/nachweis-zuruecknehmen", admin, { qualification: 1, revision: 1 }, 303);
   await visit("/dispo/nachweis", admin, { qualification: 1, revision: 1 }, 422);
   await visit("/interesse", mira, { shift: 2 }, 422);
-  await visit("/dispo/einteilen", admin, { shift: 3, person: 2, revision: 1 }, 422);
+  const placementContext = profileFormContext((await visit("/dispo", admin)).html);
+  assert.match((await visit("/dispo/einteilen", admin, { shift: 3, person: 2, revision: 1, formContext: placementContext }, 422)).html,
+    /Fehlende geprüfte Qualifikationen: funk/);
   assert.match((await visit("/dispo", admin)).html, /Besetzung prüfen\. Fehlende geprüfte Nachweise: funk/);
   const beforePortal = { ...await snapshot(), responses: (await db.query("SELECT * FROM responses ORDER BY shift,person")).rows };
   const confirmed = (await visit("/", mira)).html;
