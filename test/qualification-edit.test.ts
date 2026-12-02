@@ -103,7 +103,12 @@ test('Vorhandene Nachweise werden nur nach Bestätigung ihres aktuellen Stands e
   assert.equal(await (await visit('/nachweis/1', staff)).text(), winner);
   const keep = { ...replacement, revision: 3, validUntil: '2099-12-01', keepEvidence: 'yes' };
   assert.equal((await visit('/qualifikation', staff, upload(keep, '%PDF-1.7 Andere Datei'))).status, 422);
-  assert.equal((await visit('/dispo/nachforderung', dispo, { person: mira.id, name: 'Funk', note: 'Neues Ablaufdatum' })).status, 303);
+  const dispoPage = await (await visit('/dispo', dispo)).text();
+  const requestForm = /<form action="\/dispo\/nachforderung"[^>]*>(.*?)<\/form>/s.exec(dispoPage);
+  assert.ok(requestForm);
+  assert.equal((await visit('/dispo/nachforderung', dispo, {
+    person: mira.id, name: 'Funk', note: 'Neues Ablaufdatum', formContext: profileFormContext(requestForm[1]),
+  })).status, 303);
   assert.equal((await visit('/qualifikation', staff, keep)).status, 303);
   const retained = await snapshot();
   assert.equal(retained.qualifications[0].valid_until, '2099-12-01');

@@ -16,11 +16,14 @@ type NamedReply = Reply & { name: string; access_suspended: number };
 async function staffReview(db: Query, person: Staff, formContext: string, failure?: Failure, selected = false) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
   const values = failure?.type === 'request' ? failure.form : undefined;
+  const nameError = failure?.type === 'request' && failure.field === 'name' ? failure.message : undefined;
+  const noteError = failure?.type === 'request' && failure.field === 'note' ? failure.message : undefined;
   const suspended = Boolean(person.access_suspended);
   const accessTitle = suspended ? 'Zugang wieder freigeben?' : 'Zugang sperren?';
   return <li id={`person-${person.id}`} tabIndex={-1} key={person.id}><details open={selected || Boolean(failure)}><summary>{person.name}{' '}
     {suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}</summary>
-    <Alert message={failure?.message}/><p>{person.email}</p><p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
+    <Alert message={nameError || noteError ? undefined : failure?.message}/><p>{person.email}</p>
+    <p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
     {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
     {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
     <Qualifications entries={qualifications} reviewContext={formContext}/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
@@ -30,10 +33,13 @@ async function staffReview(db: Query, person: Staff, formContext: string, failur
         <Hidden name="person" value={person.id}/><Hidden name="name" value={request.name}/><Hidden name="revision" value={request.revision}/>
         <Hidden name="formContext" value={formContext}/>
       </Confirmation>}/>
-    {person.status === 'active' && !suspended && <details open={Boolean(values)}><summary>Nachweis anfordern</summary>
+    {person.status === 'active' && !suspended && <details open={failure?.type === 'request'}><summary>Nachweis anfordern</summary>
       <Form action="/dispo/nachforderung"><Hidden name="person" value={person.id}/>
-        <Field title="Bezeichnung (wie im Personalnachweis)">{control => <input {...control} name="name" maxLength={100} required defaultValue={valueOf(values,'name')}/>}</Field>
-        <Field title="Anforderung für das Personalportal">{control => <textarea {...control} name="note" maxLength={1000} required defaultValue={valueOf(values,'note')}/>}</Field>
+        <Hidden name="formContext" value={formContext}/>
+        <Field title="Bezeichnung (wie im Personalnachweis)" error={nameError}>{control => <input {...control} name="name"
+          maxLength={100} required autoFocus={Boolean(nameError)} defaultValue={valueOf(values,'name')}/>}</Field>
+        <Field title="Anforderung für das Personalportal" error={noteError}>{control => <textarea {...control} name="note"
+          maxLength={1000} required autoFocus={Boolean(noteError)} defaultValue={valueOf(values,'note')}/>}</Field>
         <Submit>Nachweis anfordern</Submit></Form></details>}
     {person.status !== 'active' ? <Form action="/dispo/freigabe"><Hidden name="person" value={person.id}/>
       <Hidden name="revision" value={person.application_revision}/><Hidden name="formContext" value={formContext}/>

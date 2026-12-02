@@ -51,6 +51,10 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Rückfrage zur Nachforderung erneut im Personalprofil.');
   }
+  if (user.role === 'admin' && path === '/dispo/nachforderung') {
+    requireFormSession(form, formSessionContext(session),
+      'Das Formular gehört zu einer früheren Sitzung. Erfasse die Nachforderung erneut im aktuellen Personalprofil.');
+  }
   if (user.role === 'admin' && (path === '/dispo/nachweis' || path === '/dispo/nachweis-zuruecknehmen')) {
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Prüfe den Nachweis erneut im aktuellen Personalprofil.');
@@ -99,7 +103,9 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
     if (path === '/dispo/freigabe') return { type: 'application', person, message };
     if (path === '/dispo/kontozugang') return { type: 'account-access', person, message };
     if (path === '/dispo/nachforderung-zuruecknehmen') return { type: 'request-withdrawal', person, message };
-    return path === '/dispo/nachforderung' ? { type: 'request', person, message, form } : { person, message };
+    return path === '/dispo/nachforderung'
+      ? { type: 'request', person, message, form: error instanceof FormSessionError ? undefined : form,
+        field: error instanceof FormFieldError ? error.field : undefined } : { person, message };
   }
   const qualification = recordId(form.get('qualification'));
   if (qualification && ['/dispo/nachweis','/dispo/nachweis-zuruecknehmen'].includes(path)) {
