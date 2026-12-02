@@ -112,12 +112,15 @@ try {
   assert.equal(await admin.getByLabel("Vergütung pro Person in Euro").inputValue(), "80");
   await admin.getByLabel("Ende").fill(future + "T18:00");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
+  await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
+  await admin.getByText("Wähle aus, wer die Schicht sehen soll.").waitFor();
+  assert.equal(await admin.getByLabel("Veröffentlichen für").getAttribute("aria-invalid"), "true");
   await admin.getByLabel("Veröffentlichen für").selectOption("pool");
   await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
   await admin.getByRole("heading", { name: "Schicht veröffentlichen?" }).waitFor();
   await admin.getByText("Die Schicht ist anschließend für den aktiven Pool sichtbar.").waitFor();
   assert.equal(await admin.locator(":focus").textContent(), "Abbrechen");
-  await admin.getByRole("button", { name: "Abbrechen" }).press("Enter");
+  await admin.keyboard.press("Escape");
   await admin.locator("#shift-1").getByText("Entwurf", { exact: true }).waitFor();
   await admin.getByLabel("Veröffentlichen für").selectOption("pool");
   await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
