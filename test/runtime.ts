@@ -15,6 +15,12 @@ export function encodeForm(fields: FormFields) {
   return new URLSearchParams(Object.entries(fields).map(([key, value]) => [key, String(value)]));
 }
 
+export function profileFormContext(html: string) {
+  const context = /name="formContext" value="([a-f0-9]{64})"/.exec(html)?.[1];
+  if (!context) throw new Error('Das Profilformular hat keinen Sitzungskontext.');
+  return context;
+}
+
 export async function seedPerson(db: Query, email: string, name: string, password: string, role: Role = 'staff') {
   const person = await createPerson(db, email, name, await Bun.password.hash(password), role);
   await db.query("UPDATE people SET status='active' WHERE id=$1", [person.id]);
