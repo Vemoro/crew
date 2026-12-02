@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { InputError, requireInput } from './inputs';
+import { EvidenceInputError, InputError, requireInput } from './inputs';
 
 const maxBody = 2_200_000;
 
@@ -33,11 +33,18 @@ export function lines(form: FormData, key: string) {
   return values;
 }
 
-export function expiration(value: string) {
-  if (!value) return "";
+export function expiration(form: FormData) {
+  const raw = form.get('validUntil');
+  const value = typeof raw === 'string' ? raw.trim() : raw;
+  if (value === null || value === '') return '';
+  const error = 'Gib ein gültiges Datum mit vierstelliger Jahreszahl ein oder lass das Feld leer.';
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) {
+    throw new EvidenceInputError(error, 'validUntil');
+  }
   const date = new Date(value + "T00:00:00Z");
-  requireInput(/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(+date) && date.toISOString().slice(0, 10) === value,
-    "Datum für den Nachweis prüfen.");
+  if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== value) {
+    throw new EvidenceInputError(error, 'validUntil');
+  }
   return value;
 }
 

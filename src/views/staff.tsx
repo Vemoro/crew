@@ -31,10 +31,12 @@ export async function loadRequests(db: Query, person: number) {
   return rows<QualificationRequest>(db, `SELECT name,note,state FROM qualification_requests WHERE person=$1 ORDER BY state='done',name`, [person]);
 }
 
-type EvidenceFailure = { message: string; form: FormData };
+type EvidenceFailure = { message: string; form: FormData; field: 'evidence' | 'validUntil' };
 type ProfileOptions = { formContext: string; evidenceFailure?: EvidenceFailure };
 
 function Profile({ user, qualifications, formContext, evidenceFailure }: ProfileOptions & { user: Person; qualifications: Qualification[] }) {
+  const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
+  const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
   return <Box title="Profil und Qualifikationen" id="profil">
     <Form action="/verfuegbarkeit"><Hidden name="formContext" value={formContext}/>
       <Field title="Typische Verfügbarkeit oder Hinweis">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={user.availability}/>}</Field>
@@ -45,16 +47,17 @@ function Profile({ user, qualifications, formContext, evidenceFailure }: Profile
       <h3>Qualifikation einreichen oder erneuern</h3><p className="muted">Wenn du dieselbe Bezeichnung verwendest, ersetzt du den bisherigen Eintrag. Die Dispo prüft den neuen Stand.</p>
       <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
         defaultValue={valueOf(evidenceFailure?.form, 'name')}/>}</Field>
-      <Field title="Gültig bis (optional)">{control => <input {...control} name="validUntil" type="date"
-        defaultValue={valueOf(evidenceFailure?.form, 'validUntil')}/>}</Field>
-      <Field title="Nachweis als PDF" hint="Optional, bis 2 MB." error={evidenceFailure?.message}>{control =>
+      <Field title="Gültig bis (optional)" error={dateError}>{control => <input {...control} name="validUntil" type="date"
+        autoFocus={Boolean(dateError)} defaultValue={dateError ? '' : valueOf(evidenceFailure?.form, 'validUntil')}/>}</Field>
+      <Field title="Nachweis als PDF" hint="Optional, bis 2 MB." error={fileError}>{control =>
         <div className="file-picker">
-          <input {...control} name="evidence" type="file" accept="application/pdf" autoFocus={Boolean(evidenceFailure)}/>
+          <input {...control} name="evidence" type="file" accept="application/pdf" autoFocus={Boolean(fileError)}/>
           <div className="file-picker-control" hidden>
             <button type="button" className="quiet"><span id={`${control.id}-choose`}>Datei wählen</span></button>
             <span className="muted" role="status">Keine Datei ausgewählt</span>
           </div>
         </div>}</Field>
+      {dateError && <p className="muted">Wenn du eine PDF einreichen möchtest, wähle sie vor dem erneuten Absenden aus.</p>}
       <Submit>Qualifikation einreichen</Submit></Form>}
   </Box>;
 }

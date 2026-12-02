@@ -85,13 +85,35 @@ test("Profilformulare schreiben nur in der Sitzung, in der sie geöffnet wurden"
 
   const context = profileFormContext((await visit("/", mira)).text);
   assert.notEqual(context, staleContext);
+  for (const date of ["2031-02-29", "10000-01-01"]) {
+    const invalidDate = evidence("Funk", context, true);
+    invalidDate.set("validUntil", date);
+    const result = await visit("/qualifikation", mira, invalidDate);
+    assert.equal(result.status, 422);
+    assert.match(result.text, /Gib ein gültiges Datum mit vierstelliger Jahreszahl ein/);
+    assert.match(result.text, /aria-describedby="[^"]+-error" aria-invalid="true"[^>]*name="validUntil"/);
+    assert.match(result.text, /value="Funk"/);
+    assert.deepEqual(await snapshots(), saved);
+  }
+  const staleDate = evidence("Nicht zeigen", staleContext, true);
+  staleDate.set("validUntil", "2031-02-29");
+  const neutral = await visit("/qualifikation", mira, staleDate);
+  assert.equal(neutral.status, 422);
+  assert.match(neutral.text, /Zum aktuellen Profil/);
+  assert.doesNotMatch(neutral.text, /Nicht zeigen|Gib ein gültiges Datum/);
   const invalid = await visit("/qualifikation", mira, evidence("Funk", context, false));
   assert.equal(invalid.status, 422);
   assert.match(invalid.text, /Die Datei ist keine PDF-Datei/);
   assert.match(invalid.text, /value="Funk"/);
   assert.match(invalid.text, /value="2099-07-14"/);
   assert.match(invalid.text, new RegExp('name="formContext" value="' + context + '"'));
-  assert.equal((await visit("/qualifikation", mira, evidence("Funk", context, true))).status, 303);
+  const correctedDate = evidence("Funk", context, true);
+  correctedDate.set("validUntil", "2032-02-29");
+  assert.equal((await visit("/qualifikation", mira, correctedDate)).status, 303);
+  const storedDate = await db.query("SELECT valid_until FROM qualifications WHERE person=1 AND name='funk'");
+  assert.equal(storedDate.rows[0].valid_until, "2032-02-29");
+  correctedDate.set("validUntil", "");
+  assert.equal((await visit("/qualifikation", mira, correctedDate)).status, 303);
   assert.equal((await visit("/verfuegbarkeit", mira, { formContext: context, availability: "Aktueller Stand" })).status, 303);
   await db.query("UPDATE people SET access_suspended=1 WHERE id=1");
   assert.equal((await visit("/verfuegbarkeit", mira, { formContext: context, availability: "Gesperrt" })).status, 422);
