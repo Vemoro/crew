@@ -93,11 +93,22 @@ try {
   await admin.getByLabel("Einsatzname").fill(" ");
   await admin.getByLabel("Ort", { exact: true }).fill("Musterhalle");
   await admin.getByLabel("Treffpunkt und Hinweise").fill("Treffpunkt Tor 4");
-  await admin.getByRole("button", { name: "Einsatz anlegen", exact: true }).click();
-  await admin.getByRole("alert").waitFor();
+  const [eventFailure] = await Promise.all([
+    admin.waitForResponse(response => response.url() === origin + "/dispo/einsatz" && response.request().method() === "POST"),
+    admin.getByRole("button", { name: "Einsatz anlegen", exact: true }).click(),
+  ]);
+  assert.equal(eventFailure.status(), 422);
+  const eventTitle = admin.getByLabel("Einsatzname", { exact: true });
+  const titleError = admin.getByText("Bitte prüfe die Eingabe. Erlaubt sind bis zu 120 Zeichen.", { exact: true });
+  await titleError.waitFor();
+  const titleErrorId = await titleError.getAttribute("id");
+  assert.ok(titleErrorId);
+  assert.equal(await eventTitle.getAttribute("aria-invalid"), "true");
+  assert.equal(await eventTitle.getAttribute("aria-describedby"), titleErrorId);
+  assert.ok(await eventTitle.evaluate(node => document.activeElement === node));
   assert.equal(await admin.getByLabel("Ort", { exact: true }).inputValue(), "Musterhalle");
   assert.equal(await admin.getByLabel("Treffpunkt und Hinweise").inputValue(), "Treffpunkt Tor 4");
-  await admin.getByLabel("Einsatzname").fill("Stadtfest West");
+  await eventTitle.fill("Stadtfest West");
   await admin.getByRole("button", { name: "Einsatz anlegen", exact: true }).click();
   await admin.getByText("Schicht hinzufügen", { exact: true }).click();
   await admin.getByLabel("Schichtname").fill("Aufbau");

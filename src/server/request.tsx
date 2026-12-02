@@ -9,6 +9,7 @@ import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, id, readForm, requireFormSession } from './forms';
 import { EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
+import { schemaReady } from './schema';
 import { webConfig } from './web-config';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
@@ -66,6 +67,17 @@ function recordId(value: unknown) {
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
 }
 
+async function checkReadiness(pool: Pool, method: string, respond: ReturnType<typeof createResponder>) {
+  const headers = { 'Content-Type': 'text/plain' };
+  if (!await schemaReady(pool)) {
+    return respond(method === 'HEAD' ? null : 'Crew benötigt die aktuelle Datenbankmigration.', 503, headers);
+  }
+  await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
+    (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
+    (SELECT creator_auth_id FROM events LIMIT 1)`);
+  return respond(method === 'HEAD' ? null : 'OK', 200, headers);
+}
+
 function profileQuery(context: string, query: URLSearchParams) {
   const requestKey = query.get('nachforderung') ?? undefined;
   return { formContext: context, replacementId: requestKey === undefined ? recordId(query.get('nachweis')) : undefined, requestKey };
@@ -89,7 +101,7 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
   const event = recordId(form.get('event'));
   const shift = recordId(form.get('shift'));
   const person = recordId(form.get('person'));
-  if (path === '/dispo/einsatz') return { type: 'event', message, form };
+  if (path === '/dispo/einsatz') return { type: 'event', message, form, field: error instanceof FormFieldError ? error.field : undefined };
   if (event && ['/dispo/schicht', '/dispo/einsatz-korrigieren'].includes(path) && await first(pool, 'SELECT 1 FROM events WHERE id=$1', [event])) {
     return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message,
       form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined };
@@ -201,9 +213,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     let form: FormData | undefined;
     try {
       if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) {
-        await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
-          (SELECT revision FROM qualification_requests LIMIT 1)`);
-        return respond(request.method === 'HEAD' ? null : 'OK', 200, { 'Content-Type': 'text/plain' });
+        return await checkReadiness(pool, request.method, respond);
       }
       if (path === '/api/auth' || path.startsWith('/api/auth/')) return respond(notice('Die Seite ist nicht verfügbar.'), 404);
       session = await accounts.currentSession(request);
@@ -232,7 +242,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         const current = await sessionOwner(db, session);
         requireInput(current, 'Bitte melde dich an.');
         requireCurrentFormSession(current, path, submitted, session);
-        return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone) : submitPlanning(db, path, submitted, timezone);
+        return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone)
+          : submitPlanning(db, path, submitted, timezone, current.auth_id);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user), 404);
     } catch (error) {
