@@ -66,6 +66,13 @@ test("Profilformulare schreiben nur in der Sitzung, in der sie geöffnet wurden"
     assert.match(upload.text, /href="\/#profil">Zum aktuellen Profil/);
     assert.doesNotMatch(upload.text, /2099-07-14|Die Datei ist keine PDF-Datei/);
   }
+  const tooLarge = evidence("Miras alte Eingabe", staleContext, false);
+  tooLarge.set("evidence", new Blob([new Uint8Array(2_200_001)], { type: "application/pdf" }), "zu-gross.pdf");
+  const sizeError = await visit("/qualifikation", leni, tooLarge);
+  assert.equal(sizeError.status, 422);
+  assert.match(sizeError.text, /Die Datei ist zu groß/);
+  assert.match(sizeError.text, /href="\/#profil">Zum aktuellen Profil/);
+  assert.doesNotMatch(sizeError.text, /Miras alte Eingabe|2099-07-14/);
   assert.deepEqual(await snapshots(), saved);
 
   const mira = await login("mira@example.test", leni);

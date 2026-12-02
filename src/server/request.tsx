@@ -7,8 +7,10 @@ import { submitPlanning, submitStaff } from './actions';
 import { createAuth, type Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, readForm, requireFormSession } from './forms';
-import { EvidenceInputError, FormSessionError, InputError, requireInput } from './inputs';
+import { EvidenceInputError, InputError, requireInput } from './inputs';
 import { webConfig } from './web-config';
+
+const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
 
 function recordId(value: unknown) {
   const id = Number(value);
@@ -55,7 +57,6 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
 
   async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '') {
     const { message } = error;
-    if (error instanceof FormSessionError) return notice(message, user, user?.role === 'staff');
     if (error instanceof EvidenceInputError && form && user?.role === 'staff') {
       return staffHome(pool, user, timezone, { formContext: context, evidenceFailure: { message, form } });
     }
@@ -68,7 +69,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
       return await shiftView(pool, user, shift, timezone, { message, form }) ?? notice(message, user);
     }
-    return notice(message, user);
+    return notice(message, user, user?.role === 'staff' && profileFormPath(path));
   }
 
   async function get(path: string, user: Person | undefined, context: string) {
@@ -123,7 +124,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, session);
         requireInput(current, 'Bitte melde dich an.');
-        if (current.role === 'staff' && ['/verfuegbarkeit', '/qualifikation'].includes(path)) requireFormSession(submitted, formSessionContext(session));
+        if (current.role === 'staff' && profileFormPath(path)) requireFormSession(submitted, formSessionContext(session));
         return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone) : submitPlanning(db, path, submitted, timezone);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user), 404);
