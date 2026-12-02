@@ -21,11 +21,11 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   t.after(() => stopTestServer(server));
   function client() {
     let session: string | undefined;
-    return async (path: string, fields?: FormFields | FormData | URLSearchParams, status = 200, source = origin) => {
+    return async (path: string, fields?: FormFields | FormData | URLSearchParams, status = 200, source = origin, head = false) => {
       const body = fields instanceof FormData || fields instanceof URLSearchParams || !fields ? fields : encodeForm(fields);
       const headers: Record<string, string> = { Origin: source };
       if (session) headers.Cookie = session;
-      const response = await fetch(base + path, { method: body ? "POST" : "GET", body, headers, redirect: "manual" });
+      const response = await fetch(base + path, { method: head ? "HEAD" : body ? "POST" : "GET", body, headers, redirect: "manual" });
       const cookie = response.headers.get("set-cookie");
       if (cookie) session = cookie.split(";")[0];
       const html = await response.text();
@@ -81,7 +81,24 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(await mira("/nachweis/1"), /PDF/);
   assert.match(await admin("/nachweis/1"), /PDF/);
   await leni("/nachweis/1", undefined, 404);
-  await admin("/dispo/nachweis", { qualification: 1, revision: 1 }, 303);
+  assert.match(await admin("/dispo"), /href="\/nachweis\/1\/pruefung\/1"/);
+  assert.equal(await admin("/nachweis/1/pruefung/1"), "%PDF-1.7 Testnachweis");
+  proof.set("validUntil", future(20));
+  proof.set("evidence", new Blob(["%PDF-1.7 Neuer Testnachweis"], { type: "application/pdf" }), "neu.pdf");
+  await mira("/qualifikation", proof, 303);
+  const beforeReview = (await db.query("SELECT * FROM qualifications WHERE id=1")).rows;
+  assert.match(await admin("/nachweis/1/pruefung/1", undefined, 409), /\/dispo#person-2/);
+  assert.equal(await admin("/nachweis/1/pruefung/1", undefined, 409, origin, true), "");
+  assert.equal(await admin("/nachweis/1/pruefung/2"), "%PDF-1.7 Neuer Testnachweis");
+  assert.equal(await mira("/nachweis/1"), "%PDF-1.7 Neuer Testnachweis");
+  assert.equal(await mira("/nachweis/1/pruefung/2", undefined, 404), await mira("/nachweis/999/pruefung/2", undefined, 404));
+  await leni("/nachweis/1/pruefung/2", undefined, 404);
+  await client()("/nachweis/1/pruefung/2", undefined, 404);
+  await admin("/dispo/nachweis", { qualification: 1, revision: 1 }, 422);
+  assert.deepEqual((await db.query("SELECT * FROM qualifications WHERE id=1")).rows, beforeReview);
+  await admin("/dispo/nachweis", { qualification: 1, revision: 2 }, 303);
+  await admin("/nachweis/1/pruefung/2", undefined, 409);
+  assert.equal(await admin("/nachweis/1/pruefung/3"), "%PDF-1.7 Neuer Testnachweis");
   assert.match(await mira("/interesse", { shift: 1 }, 422), /beantworte alle Fragen/);
   const unanswered = new URLSearchParams([["shift", "1"], ["answer", "Beispiel Tor 4"], ["answer", " "]]);
   const invalidAnswers = await mira("/interesse", unanswered, 422);

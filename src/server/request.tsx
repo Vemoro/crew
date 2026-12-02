@@ -15,6 +15,19 @@ function recordId(value: unknown) {
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
 }
 
+const pdfHeaders = { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="qualifikationsnachweis.pdf"' };
+
+async function reviewFile(pool: Pool, path: string, user?: Person) {
+  const match = /^\/nachweis\/(\d+)\/pruefung\/(\d+)$/.exec(path);
+  if (!match || user?.role !== 'admin') return undefined;
+  const id = recordId(match[1]);
+  const revision = recordId(match[2]);
+  if (!id || !revision) return undefined;
+  return first<{ evidence: Buffer | null; person: number; current: boolean }>(pool,
+    'SELECT person, revision=$2 AS current, CASE WHEN revision=$2 THEN evidence END AS evidence FROM qualifications WHERE id=$1',
+    [id, revision]);
+}
+
 async function adminFailure(pool: Pool, path: string, form: FormData, message: string): Promise<Failure | undefined> {
   const event = recordId(form.get('event'));
   const shift = recordId(form.get('shift'));
@@ -36,19 +49,23 @@ async function adminFailure(pool: Pool, path: string, form: FormData, message: s
   }
 }
 
-export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
-  const { origin, trustedProxy, registrationOpen } = config;
-  const accounts = createAccountActions(pool, createAuth(authPool, origin), trustedProxy);
+function createResponder(origin: string) {
   const baseHeaders = {
     'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store',
     'Content-Security-Policy': "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     ...(origin.startsWith('https:') ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}),
   };
-  function respond(body: BodyInit | null, status: number, headers: Record<string, string> = {}, cookies: string[] = []) {
+  return (body: BodyInit | null, status: number, headers: Record<string, string> = {}, cookies: string[] = []) => {
     const responseHeaders = new Headers({ ...baseHeaders, 'Content-Type': 'text/html; charset=utf-8', ...headers });
     for (const cookie of cookies) responseHeaders.append('Set-Cookie', cookie);
     return new Response(body, { status, headers: responseHeaders });
-  }
+  };
+}
+
+export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  const { origin, trustedProxy, registrationOpen } = config;
+  const accounts = createAccountActions(pool, createAuth(authPool, origin), trustedProxy);
+  const respond = createResponder(origin);
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
   const notice = (message: string, user?: Person) => page({ user, registrationOpen, title: 'Hinweis', children:
     <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={user?.role === 'admin' ? '/dispo' : '/'}>Zur Übersicht</a></div> });
@@ -71,12 +88,16 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   }
 
   async function get(path: string, user?: Person) {
+    const review = await reviewFile(pool, path, user);
+    if (review?.evidence) return respond(new Uint8Array(review.evidence), 200, pdfHeaders);
+    if (review && !review.current) return respond(page({ user, title: 'Nachweisstand geändert', children:
+      <div className="narrow"><h1>Nachweisstand geändert</h1>
+        <p role="alert">Dieser Link gehört zu einem früheren Nachweisstand. Öffne den aktuellen Nachweis erneut.</p>
+        <a href={`/dispo#person-${review.person}`}>Zum Personalprofil in der Dispo</a></div> }), 409);
     const evidence = recordId(/^\/nachweis\/(\d+)$/.exec(path)?.[1]);
     if (evidence && user) {
       const file = await first<{ evidence: Buffer; person: number }>(pool, 'SELECT person,evidence FROM qualifications WHERE id=$1', [evidence]);
-      if (file?.evidence && (user.role === 'admin' || user.id === file.person)) return respond(new Uint8Array(file.evidence), 200, {
-        'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="qualifikationsnachweis.pdf"',
-      });
+      if (file?.evidence && (user.role === 'admin' || user.id === file.person)) return respond(new Uint8Array(file.evidence), 200, pdfHeaders);
     }
     const shift = recordId(/^\/schichten\/(\d+)$/.exec(path)?.[1]);
     if (shift && user?.role === 'staff' && user.status === 'active') {
