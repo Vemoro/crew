@@ -68,14 +68,13 @@ function Cancellation({ shift, revision }: { shift: Shift; revision: number }) {
   </Confirmation>;
 }
 
-export async function staffHome(db: Query, user: Person, timezone: string, evidenceFailure?: EvidenceFailure) {
+export async function staffHome(db: Query, user: Person, timezone: string, evidenceFailure?: EvidenceFailure, now = new Date().toISOString()) {
   const qualifications = await loadQualifications(db, user.id);
   const profile = <Profile user={user} qualifications={qualifications} evidenceFailure={evidenceFailure}/>;
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
       {user.review_note && <p>{user.review_note}</p>}</Box>{profile}</> });
-  const now = new Date().toISOString();
   const [responses, relations, cancelledInvites, offers, requests] = await Promise.all([
     rows<Shift>(db, shiftQuery + ' JOIN responses r ON r.shift=s.id WHERE r.person=$1 ORDER BY s.starts', [user.id]),
     rows<Reply>(db, 'SELECT * FROM responses WHERE person=$1', [user.id]),
@@ -93,6 +92,9 @@ export async function staffHome(db: Query, user: Person, timezone: string, evide
   const tasks = (await Promise.all(responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
     .map(async shift => (await missingQualifications(db, shift, user.id, 'assign', timezone))
       .map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` }))))).flat();
+  const responsesByStart = [...responses, ...cancelledInvites].sort((a, b) => a.starts.localeCompare(b.starts));
+  const current = responsesByStart.filter(shift => shift.ends > now);
+  const history = responsesByStart.filter(shift => shift.ends <= now).reverse();
   return page({ user, title: 'Meine Einsätze', children: <>{heading}
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(upcoming.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
@@ -100,10 +102,15 @@ export async function staffHome(db: Query, user: Person, timezone: string, evide
       render={shift => <><p className="preserve">{shift.instructions}</p>{shift.starts > now && <Cancellation shift={shift} revision={states.get(shift.id)!.revision}/>}</>}/></Box>
     <Box title="Offene Schichten" id="schichten"><ShiftList shifts={open} timezone={timezone} empty="Zurzeit gibt es keine neuen Schichtangebote für dich."
       render={shift => <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a>}/></Box>
-    <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={[...responses,...cancelledInvites]} timezone={timezone} empty="Deine Bewerbungen und Zusagen erscheinen hier."
-      render={shift => <><p><Status state={state(shift)}/></p>{state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
-        <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={states.get(shift.id)!.revision}/>
-        <Submit>Interesse zurückziehen</Submit></Form>}</>}/></Box>
+    <Box title="Meine Rückmeldungen" id="bewerbungen">
+      <ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
+        render={shift => <><p><Status state={state(shift)}/></p>{state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
+          <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={states.get(shift.id)!.revision}/>
+          <Submit>Interesse zurückziehen</Submit></Form>}</>}/>
+      {history.length > 0 && <details><summary>Vergangene Rückmeldungen</summary>
+        <ShiftList shifts={history} timezone={timezone} empty="Du hast keine vergangenen Rückmeldungen." render={shift => <p><Status state={state(shift)}/></p>}/>
+      </details>}
+    </Box>
     <Box title="Aufgaben" id="aufgaben"><Requests entries={requests}/>{user.review_note && <p>{user.review_note}</p>}
       {tasks.length ? <ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}</Box>
     {profile}</> });
