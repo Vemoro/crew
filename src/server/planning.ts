@@ -44,6 +44,7 @@ export interface Reply {
 }
 
 export interface Requirement { name: string; timing: Timing }
+type VerifiedQualification = { name: string; valid_until: string };
 
 export const shiftQuery = `
   SELECT s.*,e.title AS event_title,coalesce(s.locked_location,e.location) AS location,
@@ -53,8 +54,12 @@ export const shiftQuery = `
 `;
 
 export async function missingRequirements(db: Query, shift: Shift, person: number, timezone: string) {
-  const verified = await rows<{ name: string; valid_until: string }>(db,
+  const verified = await rows<VerifiedQualification>(db,
     'SELECT name,valid_until FROM qualifications WHERE person=$1 AND verified=1', [person]);
+  return missingRequirementsForShift(shift, verified, timezone);
+}
+
+export function missingRequirementsForShift(shift: Shift, verified: VerifiedQualification[], timezone: string) {
   const lastDay = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(new Date(Date.parse(shift.ends) - 1));
   return (JSON.parse(shift.requirements) as Requirement[])
     .filter(requirement => !verified.some(q => q.name === requirement.name && (!q.valid_until || q.valid_until >= lastDay)));
