@@ -1,4 +1,5 @@
 import { first, rows, type Query } from './db';
+import { localCalendarDate } from './calendar';
 import { requireInput } from './inputs';
 import type { ProfileStatus } from './auth';
 
@@ -55,7 +56,7 @@ export const shiftQuery = `
 export async function missingQualifications(db: Query, shift: Shift, person: number, timing: Timing, timezone: string) {
   const verified = await rows<{ name: string; valid_until: string }>(db,
     'SELECT name,valid_until FROM qualifications WHERE person=$1 AND verified=1', [person]);
-  const lastDay = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(new Date(Date.parse(shift.ends) - 1));
+  const lastDay = localCalendarDate(new Date(Date.parse(shift.ends) - 1), timezone);
   return (JSON.parse(shift.requirements) as Requirement[])
     .filter(requirement => timing === 'assign' || requirement.timing === 'apply')
     .filter(requirement => !verified.some(q => q.name === requirement.name && (!q.valid_until || q.valid_until >= lastDay)))

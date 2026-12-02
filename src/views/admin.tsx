@@ -1,4 +1,5 @@
 import type { Person } from '../server/auth';
+import { localCalendarDate } from '../server/calendar';
 import { rows, type Query } from '../server/db';
 import { missingQualifications, shiftQuery, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { loadQualifications, loadRequests } from './staff';
@@ -9,7 +10,7 @@ export interface Failure { message: string; form?: FormData; type?: 'event' | 'c
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'>;
 type NamedReply = Reply & { name: string; access_suspended: number };
 
-async function staffReview(db: Query, person: Staff, failure?: Failure) {
+async function staffReview(db: Query, person: Staff, today: string, failure?: Failure) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id)]);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const suspended = Boolean(person.access_suspended);
@@ -17,7 +18,7 @@ async function staffReview(db: Query, person: Staff, failure?: Failure) {
   return <li id={`person-${person.id}`} key={person.id}><details open={Boolean(failure)}><summary>{person.name}{' '}
     {suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}</summary>
     <Alert message={failure?.message}/><p>{person.email}</p><p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
-    <Qualifications entries={qualifications} admin/><Requests entries={requests}/>
+    <Qualifications entries={qualifications} today={today} admin/><Requests entries={requests}/>
     {person.status === 'active' && !suspended && <details open={Boolean(values)}><summary>Nachweis anfordern</summary>
       <Form action="/dispo/nachforderung"><Hidden name="person" value={person.id}/>
         <Field title="Bezeichnung (wie im Personalnachweis)">{control => <input {...control} name="name" maxLength={100} required defaultValue={valueOf(values,'name')}/>}</Field>
@@ -143,8 +144,10 @@ export async function adminHome(db: Query, user: Person, timezone: string, failu
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
     rows<CrewEvent>(db,'SELECT * FROM events ORDER BY id DESC'), rows<Shift>(db,shiftQuery+' ORDER BY s.starts'),
   ]);
-  const people = await Promise.all(staff.map(person => staffReview(db,person,failure?.person === person.id ? failure : undefined)));
-  const now = new Date().toISOString();
+  const time = new Date();
+  const today = localCalendarDate(time, timezone);
+  const people = await Promise.all(staff.map(person => staffReview(db,person,today,failure?.person === person.id ? failure : undefined)));
+  const now = time.toISOString();
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
     const eventShifts = await Promise.all(selected.map(shift => planningShift(db,shift,staff,timezone,failure?.shift === shift.id ? failure : undefined)));

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
+import { localCalendarDate } from '../server/calendar';
 import { first, rows, type Query } from '../server/db';
 import { canSee, missingQualifications, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
@@ -33,11 +34,13 @@ export async function loadRequests(db: Query, person: number) {
 
 type EvidenceFailure = { message: string; form: FormData };
 
-function Profile({ user, qualifications, evidenceFailure }: { user: Person; qualifications: Qualification[]; evidenceFailure?: EvidenceFailure }) {
+function Profile({ user, qualifications, today, evidenceFailure }: {
+  user: Person; qualifications: Qualification[]; today: string; evidenceFailure?: EvidenceFailure;
+}) {
   return <Box title="Profil und Qualifikationen" id="profil">
     <Form action="/verfuegbarkeit"><Field title="Typische Verfügbarkeit oder Hinweis">{control => <textarea {...control} name="availability" maxLength={1000} defaultValue={user.availability}/>}</Field>
       <Submit>Verfügbarkeit speichern</Submit></Form>
-    <Qualifications entries={qualifications}/>
+    <Qualifications entries={qualifications} today={today}/>
     {user.status !== 'rejected' && <Form action="/qualifikation" multipart>
       <h3>Qualifikation einreichen oder erneuern</h3><p className="muted">Wenn du dieselbe Bezeichnung verwendest, ersetzt du den bisherigen Eintrag. Die Dispo prüft den neuen Stand.</p>
       <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
@@ -70,12 +73,13 @@ function Cancellation({ shift, revision }: { shift: Shift; revision: number }) {
 
 export async function staffHome(db: Query, user: Person, timezone: string, evidenceFailure?: EvidenceFailure) {
   const qualifications = await loadQualifications(db, user.id);
-  const profile = <Profile user={user} qualifications={qualifications} evidenceFailure={evidenceFailure}/>;
+  const time = new Date();
+  const profile = <Profile user={user} qualifications={qualifications} today={localCalendarDate(time, timezone)} evidenceFailure={evidenceFailure}/>;
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
       {user.review_note && <p>{user.review_note}</p>}</Box>{profile}</> });
-  const now = new Date().toISOString();
+  const now = time.toISOString();
   const [responses, relations, cancelledInvites, offers, requests] = await Promise.all([
     rows<Shift>(db, shiftQuery + ' JOIN responses r ON r.shift=s.id WHERE r.person=$1 ORDER BY s.starts', [user.id]),
     rows<Reply>(db, 'SELECT * FROM responses WHERE person=$1', [user.id]),

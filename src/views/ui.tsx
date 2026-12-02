@@ -9,11 +9,11 @@ const labels = {
   pending: 'In Prüfung', active: 'Im Pool', rejected: 'Abgelehnt', interested: 'Interesse gemeldet',
   assigned: 'Eingeteilt', withdrawn: 'Zurückgezogen', draft: 'Entwurf', pool: 'Im Pool sichtbar',
   invite: 'Nur auf Einladung', cancelled: 'Schicht zurückgenommen', released: 'Durch die Dispo freigegeben',
-  open: 'Nachweis angefordert', submitted: 'In Prüfung', done: 'Erledigt',
+  open: 'Nachweis angefordert', submitted: 'In Prüfung', done: 'Erledigt', expired: 'Abgelaufen',
 };
 const tones: Partial<Record<keyof typeof labels, string>> = {
   pending: 'warning', active: 'ok', rejected: 'danger', interested: 'info', assigned: 'ok',
-  draft: 'draft', open: 'warning', submitted: 'info', done: 'ok',
+  draft: 'draft', open: 'warning', submitted: 'info', done: 'ok', expired: 'warning',
 };
 
 export type StatusName = keyof typeof labels;
@@ -74,10 +74,11 @@ export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;
 }
 
-export function Qualifications({ entries, admin = false }: { entries: Qualification[]; admin?: boolean }) {
+export function Qualifications({ entries, today, admin = false }: { entries: Qualification[]; today: string; admin?: boolean }) {
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
   return <ul className="items">{entries.map(q => <li key={q.id}><strong>{q.name}</strong>
-    <span className="muted">{q.verified ? 'Geprüft' : 'Prüfung offen'}{q.valid_until ? ' · Gültig bis ' + q.valid_until : ''}</span>
+    <span className="muted">{q.verified ? 'Geprüft' : 'Prüfung offen'} · {q.valid_until ? 'Gültig bis ' + q.valid_until : 'Kein Ablaufdatum angegeben'}</span>
+    {q.valid_until && q.valid_until < today && <Status state="expired"/>}
     {q.has_evidence && <a href={`/nachweis/${q.id}`}>PDF herunterladen</a>}
     {admin && <QualificationReview qualification={q}/>}</li>)}</ul>;
 }
