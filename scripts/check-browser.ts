@@ -150,6 +150,8 @@ try {
   await inviteButton.click();
   await inviteDialog.getByRole("button", { name: "Einladung im Portal bereitstellen" }).click();
   await admin.getByText("Eingeladen: Mira Nord", { exact: true }).waitFor();
+  await admin.getByText("Alle einladbaren Poolmitglieder sind bereits eingeladen.", { exact: true }).waitFor();
+  assert.equal(await inviteButton.count(), 0);
   await staff.reload();
   await staff.getByRole("heading", { name: "Stadtfest West · Abbau" }).waitFor();
   await show(staff, "personal-hell");
