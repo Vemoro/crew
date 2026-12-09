@@ -2,6 +2,7 @@ import { InputError } from './inputs';
 
 interface PlainDateTime {
   equals(other: PlainDateTime): boolean;
+  toString(options: { smallestUnit: 'minute' }): string;
   toZonedDateTime(timezone: string, options: { disambiguation: 'earlier' | 'later' }): ZonedDateTime;
 }
 
@@ -39,6 +40,10 @@ export function localTimeOptions(value: string, timezone: string) {
 export function repeatedTimeOffset(value: string, timezone: string) {
   const time = Temporal.Instant.from(new Date(value).toISOString()).toZonedDateTimeISO(timezone);
   return possibleTimes(time.toPlainDateTime(), timezone).length === 2 ? time.offset : undefined;
+}
+
+export function localTimeInput(value: string, timezone: string) {
+  return Temporal.Instant.from(value).toZonedDateTimeISO(timezone).toPlainDateTime().toString({ smallestUnit: 'minute' });
 }
 
 export type ShiftTimeErrors = Partial<Record<'starts' | 'ends', string>>;

@@ -43,6 +43,8 @@ Bei einer offenen Nachforderung führt „Bezeichnung übernehmen“ zum Formula
 
 Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personalpool aus. Zum Abbau lädt sie ausgewählte Personen ein. Mira beantwortet für den Aufbau die Frage nach dem Treffpunkt. Nach ihrer Einteilung stehen die bestätigte Schicht und 80 € erwartete Vergütung im Portal. [Durchgespielter Musterfall](scripts/check-browser.ts)
 
+Öffne in der Dispo am Einsatz „Frühere und zurückgenommene Schichten“. Nach dem vorgesehenen Ende einer weiterhin gültigen Schicht kannst du an der bestätigten Einteilung „Ist-Zeiten bearbeiten“ wählen. Crew verwendet die Zeitzone der Instanz. Planzeit und Schichtpauschale behalten dabei ihre Bedeutung.
+
 ## Funktionen
 
 | Bereich | Was du in Crew erledigst |

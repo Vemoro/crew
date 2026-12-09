@@ -96,6 +96,12 @@ const migrations = [schema,
     ADD CONSTRAINT qualification_requests_state_check CHECK (state IN ('open','submitted','done','withdrawn'))`,
   eventCreationSchema,
   'ALTER TABLE shifts ADD COLUMN draft_request uuid UNIQUE',
+  `ALTER TABLE responses ADD COLUMN actual_started text, ADD COLUMN actual_ended text,
+    ADD COLUMN actual_revision integer NOT NULL DEFAULT 1,
+    ADD CONSTRAINT actual_shift_times CHECK (
+      (actual_started IS NULL AND actual_ended IS NULL) OR
+      (actual_started IS NOT NULL AND actual_ended IS NOT NULL AND actual_started<actual_ended)
+    )`,
 ];
 
 export async function schemaReady(db: Query) {

@@ -1,4 +1,5 @@
 import { newShiftAttempt } from '../server/shift-attempt';
+import { changedActualTime, type ActualShiftTime } from '../server/actual-shift-time';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { rows, type Query } from '../server/db';
@@ -6,18 +7,20 @@ import { eventCreationRequest } from '../server/forms';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import type { ShiftTimeErrors } from '../server/shift-time';
+import { ActualShiftTimeForm, type ActualTimeFailure } from './actual-shift-time';
 import { ShiftTimeField } from './shift-time';
 import { loadQualifications, loadRequests } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
 export interface Failure {
-  message: string; form?: FormData; type?: 'event' | 'correction' | 'reference' | 'shift' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
+  message?: string; form?: FormData; type?: 'event' | 'correction' | 'reference' | 'shift' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
   event?: number; shift?: number; person?: number; audienceError?: boolean; field?: string; timeErrors?: ShiftTimeErrors;
+  actualTime?: ActualTimeFailure;
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number };
-type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
+type NamedReply = Reply & ActualShiftTime & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
 
 async function staffReview(db: Query, person: Staff, formContext: string, today: string, failure?: Failure, selected = false, reviewTarget?: string) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
@@ -129,9 +132,10 @@ function Invitation({ shift, staff, formContext }: { shift: Shift; staff: Staff[
       </Form></dialog></>;
 }
 
-function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQualification, missing, formContext }: {
+function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, editableActual, timezone, actualTime, needsQualification, missing, formContext }: {
   shift: Shift; response: NamedReply; personLabel: string; shiftLabel: string;
   upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string;
+  editableActual: boolean; timezone: string; actualTime?: ActualTimeFailure;
 }) {
   const answers = JSON.parse(response.answers) as string[];
   const questions = JSON.parse(shift.questions) as string[];
@@ -145,6 +149,9 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
         <a href={`/dispo?profil=${response.person}#person-${response.person}`}>Personalprofil öffnen</a></p>}
     {response.status === 'assigned' && needsQualification && missing.length > 0 && <p>Besetzung prüfen. Fehlende geprüfte Nachweise: {missing.join(', ')}</p>}
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
+    {editableActual && response.status === 'assigned' && !response.released_by_dispo &&
+      <ActualShiftTimeForm shift={shift.id} person={response.person} personLabel={personLabel} actual={response}
+        timezone={timezone} formContext={formContext} failure={actualTime?.person === response.person ? actualTime : undefined}/>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
     {response.status === 'interested' && upcoming && response.conflicting_shift !== null &&
       <AssignmentConflict hint={`assignment-conflict-${shift.id}-${response.person}`} target={response.conflicting_shift}
@@ -214,6 +221,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const now = new Date().toISOString();
   const upcoming = shift.starts > now && !shift.cancelled_at;
   const needsQualification = shift.ends > now && !shift.cancelled_at;
+  const editableActual = shift.ends <= now && !shift.cancelled_at && shift.visibility !== 'draft';
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const invitedIds = new Set(invited.map(person => person.id));
   const available = eligible.filter(person => !invitedIds.has(person.id));
@@ -224,11 +232,14 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     other.person !== response.person && visibleText(other.name) === visibleText(response.name))
     ? `${response.name} (${response.email})` : response.name;
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
-    personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
+    personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} editableActual={editableActual}
+    timezone={timezone} actualTime={failure?.actualTime} needsQualification={needsQualification} formContext={formContext}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
+  const actualTimeLost = failure?.actualTime && (!editableActual || !responses.some(response =>
+    response.person === failure.actualTime?.person && response.status === 'assigned' && !response.released_by_dispo));
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={-1} key={shift.id}><h3>{title}</h3>
-    <Alert message={audienceError ? undefined : failure?.message}/>
+    <Alert message={actualTimeLost ? changedActualTime : audienceError ? undefined : failure?.message}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     {shift.visibility === 'draft' && !shift.cancelled_at && <DraftQuestions stored={shift.questions}/>}

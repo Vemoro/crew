@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { actualTimePath } from './actual-shift-time';
 import { passwordView } from '../views/account';
 import { adminHome, type Failure } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
@@ -47,7 +48,7 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
       : 'Das Formular gehört zu einer früheren Sitzung. Prüfe Ort und Hinweise erneut am aktuellen Einsatz.';
     requireFormSession(form, formSessionContext(session), message);
   }
-  if (user.role === 'admin' && path === '/dispo/einteilen') {
+  if (user.role === 'admin' && (path === '/dispo/einteilen' || path === actualTimePath)) {
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Prüfe die Rückmeldungen erneut an der aktuellen Schicht.');
   }
@@ -93,7 +94,9 @@ async function checkReadiness(pool: Pool, method: string, respond: ReturnType<ty
   }
   await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
     (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
-    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1)`);
+    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
+    (SELECT actual_started FROM responses LIMIT 1), (SELECT actual_ended FROM responses LIMIT 1),
+    (SELECT actual_revision FROM responses LIMIT 1)`);
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 
@@ -120,6 +123,11 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
   const event = recordId(form.get('event'));
   const shift = recordId(form.get('shift'));
   const person = recordId(form.get('person'));
+  if (shift && person && path === actualTimePath && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
+    return error instanceof ShiftTimeInputError
+      ? { shift, actualTime: { person, form, errors: error.fields } }
+      : { shift, message };
+  }
   if (path === '/dispo/einsatz') return { type: 'event', message,
     form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined };
   if (event && path === '/dispo/einsatz-referenz' && await first(pool, 'SELECT 1 FROM events WHERE id=$1', [event])) {
