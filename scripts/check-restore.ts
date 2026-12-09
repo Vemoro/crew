@@ -12,6 +12,15 @@ const fallback = name + "-fallback";
 const origin = "http://localhost:8080";
 const password = "synthetic-restore-password";
 const evidence = "%PDF-1.4\n% Crew synthetischer Nachweis\n%%EOF\n";
+const openAdvertisement = "/anzeigen/10000000-0000-4000-8000-000000000001";
+const closedAdvertisement = "/anzeigen/10000000-0000-4000-8000-000000000002";
+const newerSourceAdvertisement = "/anzeigen/10000000-0000-4000-8000-000000000003";
+const advertisementSnapshot = {
+  title: "Synthetische Anzeige zum Stadtfest", work: "Synthetische Hilfe beim Aufbau", requirements: "Fiktiver Nachweis",
+  location: "Musterstadt", compensation: "80 EUR pro Schicht", starts: "2099-01-01T10:00:00.000Z",
+  ends: "2099-01-01T14:00:00.000Z", available: 1, timezone: "Europe/Berlin",
+};
+const closeRestoredAdvertisements = "UPDATE public_advertisements SET closed_at=clock_timestamp(), closure='withdrawn' WHERE closed_at IS NULL";
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const composeArgs = (project: string, args: string[]) => ["compose", "-f", fileURLToPath(new URL("../compose.yaml", import.meta.url)), "-p", project, ...args];
 const composeOptions = {
@@ -75,6 +84,42 @@ async function verify(base: string) {
   assert.equal((await fetch(base + "/nachweis/1", { headers: { Cookie: other } })).status, 404);
 }
 
+function insertAdvertisements(project: string) {
+  const snapshot = JSON.stringify(advertisementSnapshot);
+  sql(project, `
+    INSERT INTO advertisement_approvals (attempt,shift,channel,channel_key,snapshot,snapshot_hash) VALUES
+      ('20000000-0000-4000-8000-000000000001',1,'Fiktiver Kanal West','fiktiver kanal west','${snapshot}','synthetic-west'),
+      ('20000000-0000-4000-8000-000000000002',1,'Fiktiver Kanal Nord','fiktiver kanal nord','${snapshot}','synthetic-nord');
+    INSERT INTO public_advertisements (reference,shift,channel_key,approval,expires_at,closed_at,closure) VALUES
+      ('${openAdvertisement.slice("/anzeigen/".length)}',1,'fiktiver kanal west','20000000-0000-4000-8000-000000000001',
+        '2099-01-01T10:00:00.000Z',NULL,NULL),
+      ('${closedAdvertisement.slice("/anzeigen/".length)}',1,'fiktiver kanal nord','20000000-0000-4000-8000-000000000002',
+        '2099-01-01T10:00:00.000Z','2090-01-01T10:00:00.000Z','replaced');
+  `);
+}
+
+async function verifyAdvertisement(base: string, path: string, expected: 200 | 410) {
+  const response = await fetch(base + path, { redirect: "manual" });
+  assert.equal(response.status, expected);
+  const content = await response.text();
+  if (expected === 410) assert.match(content, /Anzeige geschlossen/);
+  const { title, work, requirements, location, compensation } = advertisementSnapshot;
+  for (const value of [title, work, requirements, location, compensation]) {
+    assert.equal(content.includes(value), expected === 200, path);
+  }
+}
+
+function closeAdvertisementsOnTarget(project: string) {
+  compose(project, ["run", "--rm", "-T", "--no-deps", "crew", "bun", "run", "migrate"]);
+  sql(project, closeRestoredAdvertisements);
+  const readClosures = () => sql(project, `SELECT reference,closure,closed_at FROM public_advertisements ORDER BY reference;`);
+  const closed = readClosures();
+  assert.match(closed, /000000000001\s*\|\s*withdrawn/);
+  assert.match(closed, /000000000002\s*\|\s*replaced\s*\|\s*2090-01-01/);
+  sql(project, closeRestoredAdvertisements);
+  assert.equal(readClosures(), closed);
+}
+
 try {
   for (const project of [source, target, broken, fallback]) compose(project, ["build"]);
   const sourceBase = await start(source);
@@ -94,6 +139,9 @@ try {
     INSERT INTO invitations VALUES (1,2);
     INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','["Tor 4"]');
   `);
+  insertAdvertisements(source);
+  await verifyAdvertisement(sourceBase, openAdvertisement, 200);
+  await verifyAdvertisement(sourceBase, closedAdvertisement, 410);
   const oldCookie = { Cookie: await login(sourceBase, "mira@example.test") };
   const untouchedCookie = { Cookie: await login(sourceBase, "mira@example.test") };
   await verify(sourceBase);
@@ -105,6 +153,13 @@ try {
   sql(fallback, backup);
 
   const liveSource = await start(source);
+  sql(source, closeRestoredAdvertisements);
+  await verifyAdvertisement(liveSource, openAdvertisement, 410);
+  sql(source, `INSERT INTO public_advertisements (reference,shift,channel_key,approval,expires_at)
+    SELECT '${newerSourceAdvertisement.slice("/anzeigen/".length)}',shift,channel_key,approval,expires_at
+    FROM public_advertisements WHERE reference='${openAdvertisement.slice("/anzeigen/".length)}'`);
+  await verifyAdvertisement(liveSource, newerSourceAdvertisement, 200);
+  const beforeSourceClosures = sql(source, "SELECT reference,closure,closed_at FROM public_advertisements ORDER BY reference;");
   const oldPortal = await fetch(liveSource, { headers: oldCookie });
   assert.equal(oldPortal.status, 200);
   const context = (await oldPortal.text()).match(/name="formContext" value="([a-f0-9]{64})"/)?.[1];
@@ -112,8 +167,12 @@ try {
   const logout = await fetch(liveSource + "/abmelden", { method: "POST", redirect: "manual",
     headers: { ...oldCookie, Origin: origin }, body: new URLSearchParams({ formContext: context }) });
   assert.equal(logout.status, 303);
+  closeAdvertisementsOnTarget(target);
   maintenance(target, "invalidate-sessions");
   const targetBase = await start(target);
+  await verifyAdvertisement(targetBase, openAdvertisement, 410);
+  await verifyAdvertisement(targetBase, closedAdvertisement, 410);
+  assert.equal((await fetch(targetBase + newerSourceAdvertisement)).status, 404);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: oldCookie })).status, 404);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: untouchedCookie })).status, 404);
   await verify(targetBase);
@@ -124,9 +183,14 @@ try {
   assert.equal((await fetch(liveSource + "/nachweis/1", { headers: untouchedCookie })).status, 200);
   await verify(liveSource);
   maintenance(fallback, "invalidate-sessions");
-  await verify(await start(fallback));
+  const untreated = await start(fallback);
+  await verifyAdvertisement(untreated, openAdvertisement, 200);
+  await verifyAdvertisement(untreated, closedAdvertisement, 410);
+  assert.equal(sql(source, "SELECT reference,closure,closed_at FROM public_advertisements ORDER BY reference;"), beforeSourceClosures);
+  await verifyAdvertisement(liveSource, newerSourceAdvertisement, 200);
+  await verify(untreated);
   const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim();
-  console.log("Compose-Restore: Sitzungen, Konten, PDF, Einladungen, Rückmeldungen und Besetzung geprüft.");
+  console.log("Compose-Restore: Anzeigenlinks, Sitzungen, Konten, PDF, Einladungen, Rückmeldungen und Besetzung geprüft.");
   console.log(`Quellstand ${commit}, Laufzeitimage ${compose(source, ["images", "-q", "crew"])}.`);
 } finally {
   for (const project of [target, broken, fallback, source]) {
