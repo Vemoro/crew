@@ -19,7 +19,7 @@ const responseReturn = { href: '/#bewerbungen', label: 'Zu meinen Rückmeldungen
 const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
 
 function staffFormReturn(path: string) {
-  if (path === '/absagen') return responseReturn;
+  if (path === '/absagen' || path === '/interesse') return responseReturn;
   if (profileFormPath(path)) return profileReturn;
 }
 
@@ -238,7 +238,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
-      return await shiftView(pool, user, shift, timezone, context, interestFailure(error, form)) ?? notice(message, user, context);
+      return await shiftView(pool, user, shift, timezone, context, interestFailure(error, form)) ?? notice(message, user, context, responseReturn);
     }
     return notice(message, user, context, user?.role === 'staff' ? staffFormReturn(path) : undefined);
   }
