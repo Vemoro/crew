@@ -136,7 +136,8 @@ function ShiftList({ shifts, render, timezone, empty }: { shifts: Shift[]; rende
 }
 
 function Offer({ shift, missing }: { shift: Shift; missing: string[] }) {
-  return <>{missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
+  return <>{shift.visibility === 'invite' && <p>Persönliche Einladung</p>}
+    {missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
     <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a></>;
 }
 
@@ -244,6 +245,7 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const full = shift.filled >= shift.slots;
   return page({ user, formContext, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/>
+    {shift.visibility === 'invite' && !hasActiveReply && <p>Persönliche Einladung</p>}
     <Alert focus={Boolean(reopen || failure?.invalidCount)} message={answerIndex === undefined ? alert : undefined}/>
     {released && <p><Status state="released"/></p>}
     {response?.status === 'assigned' && shift.instructions.trim() && <Box title="Treffpunkt und Hinweise">
