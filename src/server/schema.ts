@@ -96,6 +96,15 @@ const migrations = [schema,
     ADD CONSTRAINT qualification_requests_state_check CHECK (state IN ('open','submitted','done','withdrawn'))`,
   eventCreationSchema,
   'ALTER TABLE shifts ADD COLUMN draft_request uuid UNIQUE',
+  `CREATE TABLE placement_decisions (
+    id integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    shift integer NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
+    person integer NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    decision text NOT NULL CHECK (decision IN ('assigned','released')),
+    occurred_at timestamptz NOT NULL DEFAULT statement_timestamp()
+  );
+  CREATE INDEX placement_decisions_shift ON placement_decisions(shift,id);
+  CREATE INDEX placement_decisions_person ON placement_decisions(person,id)`,
 ];
 
 export async function schemaReady(db: Query) {

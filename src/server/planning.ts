@@ -122,7 +122,11 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
   requireInput(!missing.length, 'Fehlende geprüfte Qualifikationen: ' + missing.join(', '));
   requireInput(!await first(db, 'SELECT 1 ' + assignmentOverlapQuery + ' AND booked.person=$1',
     [person, shift.ends, shift.starts]), assignmentOverlapNotice);
-  await db.query(`UPDATE responses SET status='assigned' WHERE shift=$1 AND person=$2`, [shiftId, person]);
+  const assigned = await db.query(`WITH changed AS (
+    UPDATE responses SET status='assigned' WHERE shift=$1 AND person=$2 AND revision=$3 AND status='interested'
+      RETURNING shift,person
+  ) INSERT INTO placement_decisions (shift,person,decision) SELECT shift,person,'assigned' FROM changed`, [shiftId, person, revision]);
+  requireInput(assigned.rowCount === 1, 'Die Bewerbung hat sich geändert. Bitte prüfe die aktuelle Rückmeldung.');
   await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shiftId]);
 }
 
@@ -157,9 +161,12 @@ export async function inviteToShift(db: Query, shift: number, person: number) {
 }
 
 export async function releasePlace(db: Query, shift: number, person: number, revision: number) {
-  const result = await db.query(`UPDATE responses SET status='withdrawn',released_by_dispo=1,revision=revision+1
-    WHERE shift=$1 AND person=$2 AND revision=$3 AND status='assigned'
-    AND EXISTS (SELECT 1 FROM shifts WHERE id=$1 AND starts>$4 AND cancelled_at IS NULL)`,
+  const result = await db.query(`WITH changed AS (
+    UPDATE responses SET status='withdrawn',released_by_dispo=1,revision=revision+1
+      WHERE shift=$1 AND person=$2 AND revision=$3 AND status='assigned'
+      AND EXISTS (SELECT 1 FROM shifts WHERE id=$1 AND starts>$4 AND cancelled_at IS NULL)
+      RETURNING shift,person
+  ) INSERT INTO placement_decisions (shift,person,decision) SELECT shift,person,'released' FROM changed`,
   [shift, person, revision, new Date().toISOString()]);
   if (result.rowCount === 1) {
     await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shift]);

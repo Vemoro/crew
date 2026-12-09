@@ -271,6 +271,13 @@ try {
   await admin.keyboard.press("Enter");
   await release.getByRole("button", { name: "Platzfreigabe bestätigen" }).click();
   await secondShift.getByText("Durch die Dispo freigegeben", { exact: true }).waitFor();
+  const decisions = secondShift.locator("summary").filter({ hasText: /^Besetzungsentscheidungen$/ });
+  await decisions.press("Enter");
+  const decisionList = decisions.locator("..");
+  await decisionList.getByText("Platz freigegeben", { exact: true }).waitFor();
+  assert.deepEqual(await decisionList.locator("ol > li > strong").allTextContents(), ["Einteilung bestätigt", "Platz freigegeben"]);
+  await show(admin, "besetzungsentscheidungen-handy-dunkel", false);
+  await decisions.press("Enter");
   await staff.reload();
   assert.match(await staff.locator(".overview").innerText(), /80,00\s€/);
   await staff.getByText("Durch die Dispo freigegeben", { exact: true }).waitFor();
