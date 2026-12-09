@@ -43,7 +43,7 @@ Bei einer offenen Nachforderung führt „Bezeichnung übernehmen“ zum Formula
 
 Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personalpool aus. Zum Abbau lädt sie ausgewählte Personen ein. Mira beantwortet für den Aufbau die Frage nach dem Treffpunkt. Nach ihrer Einteilung stehen die bestätigte Schicht und 80 € erwartete Vergütung im Portal. [Durchgespielter Musterfall](scripts/check-browser.ts)
 
-In der Dispo findest du an veröffentlichten Schichten unter „Besetzungsentscheidungen“ die bestätigten Einteilungen und Freigaben seit Einführung des Verlaufs. Die Einträge zeigen die betroffene Person und den Zeitpunkt. Die Aufzeichnung beginnt mit der ersten Einteilung oder Freigabe nach dem Update.
+Die Aufzeichnung beginnt mit der ersten Einteilung oder Platzfreigabe nach dem Update. Sobald ein Eintrag vorliegt, kannst du in der Dispo an der Schicht „Besetzungsentscheidungen“ öffnen. „Einteilung bestätigt“ und „Platz freigegeben“ zeigen jeweils die betroffene Person und den Zeitpunkt.
 
 ## Funktionen
 
