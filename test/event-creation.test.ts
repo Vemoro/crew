@@ -109,7 +109,7 @@ test('Migration 4 erhält bestehende Einsatz- und Schichtdaten und ist wiederhol
   const { pool, close } = await createTestDatabase();
   t.after(close);
   await pool.query(`ALTER TABLE events DROP COLUMN creation_request, DROP COLUMN creator_auth_id;
-    ALTER TABLE shifts DROP COLUMN draft_request, DROP COLUMN calendar_uid;
+    ALTER TABLE shifts DROP COLUMN draft_request, DROP COLUMN calendar_uid, DROP COLUMN calendar_updated_at;
     DELETE FROM crew_schema WHERE version >= 4;
     INSERT INTO events (id,title,location,reference,instructions,revision)
       VALUES (1,'Altbestand','Musterhalle','Alt-21','Tor 8',4);
@@ -134,7 +134,8 @@ test('Migration 4 erhält bestehende Einsatz- und Schichtdaten und ist wiederhol
   assert.equal((await ready('GET')).status, 200);
   assert.equal((await ready('HEAD')).status, 200);
   const migrated = (await pool.query('SELECT * FROM events JOIN shifts ON shifts.event=events.id')).rows;
-  assert.deepEqual(migrated.map(({ calendar_uid, ...event }) => {
+  assert.deepEqual(migrated.map(({ calendar_uid, calendar_updated_at, ...event }) => {
+    assert.ok(calendar_updated_at instanceof Date);
     assert.match(calendar_uid, /^[0-9a-f-]{36}$/);
     return event;
   }), before.map(event => ({ ...event, creation_request: null, creator_auth_id: null, draft_request: null })));

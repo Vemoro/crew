@@ -131,7 +131,7 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
 test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar', async t => {
   const { pool, close } = await createTestDatabase();
   t.after(close);
-  await pool.query(`ALTER TABLE shifts DROP COLUMN draft_request, DROP COLUMN calendar_uid;
+  await pool.query(`ALTER TABLE shifts DROP COLUMN draft_request, DROP COLUMN calendar_uid, DROP COLUMN calendar_updated_at;
     DELETE FROM crew_schema WHERE version>=5;
     INSERT INTO events (title,location,revision) VALUES ('Synthetischer Einsatz','Musterhalle',7);
     INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility)
@@ -139,7 +139,8 @@ test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar
   const previous = (await pool.query('SELECT * FROM shifts')).rows;
   await migrate(pool);
   await migrate(pool);
-  const updated = (await pool.query('SELECT * FROM shifts')).rows.map(({ calendar_uid, ...row }) => {
+  const updated = (await pool.query('SELECT * FROM shifts')).rows.map(({ calendar_uid, calendar_updated_at, ...row }) => {
+    assert.ok(calendar_updated_at instanceof Date);
     assert.match(calendar_uid, /^[0-9a-f-]{36}$/);
     return row;
   });

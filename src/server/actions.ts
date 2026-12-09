@@ -95,7 +95,7 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
 async function changeShift(db: Query, shift: number, path: string, form: FormData, timezone: string) {
   if (path === '/dispo/sichtbarkeit') {
     const visibility = publishAudience(form.get('publishAudience'));
-    const published = await db.query(`UPDATE shifts SET visibility=$1,placement_revision=placement_revision+1
+    const published = await db.query(`UPDATE shifts SET visibility=$1,placement_revision=placement_revision+1,calendar_updated_at=statement_timestamp()
       WHERE id=$2 AND visibility='draft' AND starts>$3 AND cancelled_at IS NULL`, [visibility, shift, new Date().toISOString()]);
     requireInput(published.rowCount === 1, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
   } else if (path === '/dispo/einladen') await inviteToShift(db, shift, id(form, 'person'));

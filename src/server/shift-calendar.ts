@@ -1,10 +1,10 @@
 import { first, type Query } from './db';
 
-type CalendarShift = { calendar_uid: string; title: string; starts: string; ends: string; location: string };
+type CalendarShift = { calendar_uid: string; calendar_updated_at: Date; title: string; starts: string; ends: string; location: string };
 
 export function calendarAssignment(db: Query, shift: number, person: number, now: Date) {
   return first<CalendarShift>(db, `
-    SELECT s.calendar_uid,s.title,s.starts,s.ends,coalesce(s.locked_location,e.location) AS location
+    SELECT s.calendar_uid,s.calendar_updated_at,s.title,s.starts,s.ends,coalesce(s.locked_location,e.location) AS location
     FROM shifts s JOIN events e ON e.id=s.event JOIN responses r ON r.shift=s.id
     JOIN people p ON p.id=r.person
     WHERE s.id=$1 AND r.person=$2 AND p.role='staff' AND p.status='active' AND p.access_suspended=0
@@ -38,14 +38,14 @@ function fold(line: string) {
   return encoded;
 }
 
-export function shiftCalendar(shift: CalendarShift, now: Date) {
+export function shiftCalendar(shift: CalendarShift) {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Vemoro//Crew//DE',
     'BEGIN:VEVENT',
     `UID:${shift.calendar_uid}`,
-    `DTSTAMP:${utc(now.toISOString())}`,
+    `DTSTAMP:${utc(shift.calendar_updated_at.toISOString())}`,
     `DTSTART:${utc(shift.starts)}`,
     `DTEND:${utc(shift.ends)}`,
     `SUMMARY:${calendarText(shift.title)}`,

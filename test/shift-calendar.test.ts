@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { writeTransaction } from '../src/server/db';
+import { correctEvent } from '../src/server/planning';
 import { ensureSchema, migrate } from '../src/server/schema';
 import { calendarAssignment, shiftCalendar } from '../src/server/shift-calendar';
 import { createHttpTest, createTestDatabase, encodeForm, seedPerson } from './runtime';
@@ -55,7 +56,16 @@ test('Eigene aktive Einteilung lädt eine einzelne Kalenderdatei mit stabiler Ke
   const uid = (file: string) => /UID:([0-9a-f-]{36})\r\n/.exec(file)?.[1];
   assert.ok(uid(raw));
   assert.equal(uid(await (await get(await login(leni.email))).text()), uid(raw));
-  assert.equal(uid(await (await get(cookie)).text()), uid(raw));
+  assert.equal(await (await get(cookie)).text(), raw);
+  await writeTransaction(pool, db => correctEvent(db, 10, 1, 'Geänderter Einsatzort', 'Tor 6'));
+  assert.equal(await (await get(cookie)).text(), raw);
+  await pool.query("UPDATE shifts SET locked_location=NULL,calendar_updated_at='2029-01-03T08:00:00Z' WHERE id=11");
+  assert.match(await (await get(cookie)).text(), /DTSTAMP:20290103T080000Z/);
+  await writeTransaction(pool, db => correctEvent(db, 10, 2, 'Neue Halle', 'Tor 7'));
+  const updated = await (await get(cookie)).text();
+  assert.match(updated, /LOCATION:Neue Halle/);
+  assert.doesNotMatch(updated, /DTSTAMP:20290103T080000Z/);
+  assert.equal(uid(updated), uid(raw));
   const head = await get(cookie, 'HEAD');
   assert.equal(head.status, 200);
   assert.equal(await head.text(), '');
@@ -85,7 +95,7 @@ test('Migration 6 ergänzt den Altbestand atomar und lässt Kennungen bei Wieder
   t.after(one.close);
   const two = await createTestDatabase();
   t.after(two.close);
-  await one.pool.query('ALTER TABLE shifts DROP COLUMN calendar_uid; DELETE FROM crew_schema WHERE version=6');
+  await one.pool.query('ALTER TABLE shifts DROP COLUMN calendar_uid, DROP COLUMN calendar_updated_at; DELETE FROM crew_schema WHERE version=6');
   await seedShift(one.pool);
   const before = (await one.pool.query('SELECT * FROM shifts')).rows;
   await assert.rejects(writeTransaction(one.pool, async tx => {
@@ -95,18 +105,20 @@ test('Migration 6 ergänzt den Altbestand atomar und lässt Kennungen bei Wieder
   assert.deepEqual((await one.pool.query('SELECT * FROM shifts')).rows, before);
   await Promise.all([migrate(one.pool), migrate(one.pool)]);
   const result = () => one.pool.query('SELECT * FROM shifts').then(query => query.rows);
-  const [{ calendar_uid, ...unchanged }] = await result();
+  const [{ calendar_uid, calendar_updated_at, ...unchanged }] = await result();
+  assert.ok(calendar_updated_at instanceof Date);
   assert.match(calendar_uid, /^[0-9a-f-]{36}$/);
   assert.deepEqual([unchanged], before);
   await migrate(one.pool);
   assert.equal((await result())[0].calendar_uid, calendar_uid);
+  assert.deepEqual((await result())[0].calendar_updated_at, calendar_updated_at);
   await seedShift(two.pool);
   assert.notEqual((await two.pool.query('SELECT calendar_uid FROM shifts')).rows[0].calendar_uid, calendar_uid);
 });
 
 test('Zeilenumbrüche in einem Kalendereintrag bleiben Teil des Textfelds', () => {
-  const raw = shiftCalendar({ calendar_uid: '0d08a983-7cea-40e3-bf31-b553bf244579', starts, ends,
-    title: 'Aufbau\r\nATTENDEE:abc', location: 'Halle\rWest\nNord\u0007' }, new Date(starts));
+  const raw = shiftCalendar({ calendar_uid: '0d08a983-7cea-40e3-bf31-b553bf244579', calendar_updated_at: new Date(starts), starts, ends,
+    title: 'Aufbau\r\nATTENDEE:abc', location: 'Halle\rWest\nNord\u0007' });
   assert.match(raw, /SUMMARY:Aufbau\\nATTENDEE:abc\r\nLOCATION:Halle\\nWest\\nNord\r\n/);
   assert.doesNotMatch(raw, /\r\nATTENDEE:/);
 });

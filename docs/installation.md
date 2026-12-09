@@ -54,7 +54,7 @@ Lade eine vor dem Update geöffnete Dispo-Übersicht neu, bevor du einen Einsatz
 
 Schema 5 ergänzt die Kennung für neue Schichtentwürfe. Vorhandene Schichten bleiben erhalten. Halte den Zugriff bis zur Abnahme einschließlich `/ready` geschlossen. Für den Rückweg auf Schema 4 gilt die verlinkte Wiederherstellung mit der Sicherung von vor dem Update. Lade eine vor dem Update geöffnete Dispo-Übersicht neu. Crew erkennt eine Wiederholung desselben gespeicherten Formularversuchs. Lade für einen bewusst identischen zweiten Entwurf die Dispo-Übersicht neu und öffne „Schicht hinzufügen“.
 
-Schema 6 ergänzt eine zufällige Kalenderkennung pro Schicht. Bestehende Schichten erhalten sie bei der Migration. Crew 0.1.1.0 erwartet Schema 5. Verwende für den Rückweg die Vorupdate-Sicherung mit dem passenden Crew-Stand.
+Schema 6 ergänzt pro Schicht eine zufällige Kalenderkennung und den Änderungszeitpunkt für die Kalenderdatei. Die Migration ergänzt beide Angaben auch bei bestehenden Schichten. Die veröffentlichte Version v0.1.1.0 erwartet Schema 5. Verwende für den Rückweg die Vorupdate-Sicherung mit dem passenden Crew-Stand.
 
 ## Zugang sperren oder wiederherstellen
 

@@ -95,7 +95,7 @@ async function checkReadiness(pool: Pool, method: string, respond: ReturnType<ty
   await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
     (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
     (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
-    (SELECT calendar_uid FROM shifts LIMIT 1)`);
+    (SELECT calendar_uid FROM shifts LIMIT 1), (SELECT calendar_updated_at FROM shifts LIMIT 1)`);
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 
@@ -220,7 +220,7 @@ async function serveCalendar(db: Pool, path: string, user: Person | undefined, r
   if (!shift || user?.role !== 'staff' || user.status !== 'active') return undefined;
   const now = new Date();
   const calendar = await calendarAssignment(db, shift, user.id, now);
-  if (calendar) return respond(shiftCalendar(calendar, now), 200, {
+  if (calendar) return respond(shiftCalendar(calendar), 200, {
     'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="crew-schicht-${shift}.ics"`,
   });
 }
