@@ -140,15 +140,18 @@ function Offer({ shift, missing }: { shift: Shift; missing: string[] }) {
     <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a></>;
 }
 
+const locationFilterValue = (location: string) => location.replace(/\r\n?/g, '\n');
+
 function OpenShifts({ offers, location = '', timezone, render }: {
   offers: Shift[]; location?: string; timezone: string; render: (shift: Shift) => ReactNode;
 }) {
-  const locations = [...new Set(offers.map(shift => shift.location).filter(Boolean))]
+  const selected = locationFilterValue(location);
+  const locations = [...new Set(offers.map(shift => locationFilterValue(shift.location)).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, 'de'));
-  const displayed = location ? offers.filter(shift => shift.location === location) : offers;
+  const displayed = selected ? offers.filter(shift => locationFilterValue(shift.location) === selected) : offers;
   return <Box title="Offene Schichten" id="schichten">
     {locations.length > 0 && <form method="get" action="/#schichten">
-      <Field title="Einsatzort">{control => <select {...control} name="ort" defaultValue={locations.includes(location) ? location : ''}>
+      <Field title="Einsatzort">{control => <select {...control} name="ort" defaultValue={locations.includes(selected) ? selected : ''}>
         <option value="">Alle Einsatzorte</option>
         {locations.map(offer => <option key={offer} value={offer}>{offer}</option>)}
       </select>}</Field>

@@ -58,4 +58,8 @@ test('Ortsfilter nutzt nur offene eigene Angebote und beschränkt weder Portal n
   assert.match(await get(cookie, '/schichten/3?ort=Musterhalle'), /Ufermarkt/);
   await get(cookie, '/schichten/4?ort=Fremder+Ort', 404);
   assert.doesNotMatch(await get(await login(noa.email), '/?ort=Musterhalle'), /name="ort"|Offene Schichten/);
+  await pool.query('UPDATE events SET location=$1 WHERE id=2', ['Marktplatz\nTor 2']);
+  const multiline = open(await get(cookie, '/?ort=' + encodeURIComponent('Marktplatz\r\nTor 2')));
+  assert.match(multiline, /Ufermarkt · Abbau/);
+  assert.doesNotMatch(multiline, /Stadtfest · Aufbau/);
 });
