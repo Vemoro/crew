@@ -93,6 +93,7 @@ try {
   const admin = await planning.newPage();
   await admin.goto(origin + "/anmelden");
   if (engine === "chromium") await checkAccessibility(admin, "Anmeldung");
+  assert.fail("Absichtlicher Browserfehler für Crew-Issue #210");
   await admin.getByLabel("E-Mail-Adresse").fill("dispo@example.test");
   await admin.getByLabel("Passwort").fill(password);
   await admin.getByRole("button", { name: "Anmelden", exact: true }).click();
