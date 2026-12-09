@@ -58,6 +58,20 @@ export const assignmentOverlapQuery = `FROM responses booked JOIN shifts planned
   WHERE booked.status='assigned' AND planned.cancelled_at IS NULL AND planned.starts<$2 AND planned.ends>$3`;
 export const assignmentOverlapNotice = 'Die Person ist zeitgleich bereits eingeteilt.';
 
+export type AssignmentConflict = Pick<Shift, 'id' | 'title' | 'starts' | 'ends' | 'event_title'>;
+
+export function overlappingAssignments(shift: Shift, assignments: Shift[]) {
+  return assignments.filter(assigned => assigned.id !== shift.id && assigned.visibility !== 'draft' &&
+    assigned.starts < shift.ends && assigned.ends > shift.starts);
+}
+
+export function ownAssignmentConflicts(db: Query, shift: Shift, person: number) {
+  return rows<AssignmentConflict>(db, `SELECT planned.id,planned.title,planned.starts,planned.ends,
+    (SELECT title FROM events WHERE id=planned.event) AS event_title ` + assignmentOverlapQuery +
+    " AND booked.person=$1 AND booked.released_by_dispo=0 AND planned.id<>$4 AND planned.visibility<>'draft' ORDER BY planned.starts,planned.id",
+  [person, shift.ends, shift.starts, shift.id]);
+}
+
 export async function missingRequirements(db: Query, shift: Shift, person: number, timezone: string) {
   const verified = await rows<VerifiedQualification>(db,
     'SELECT name,valid_until FROM qualifications WHERE person=$1 AND verified=1', [person]);
