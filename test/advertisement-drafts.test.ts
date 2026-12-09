@@ -66,7 +66,8 @@ test('Nur die aktuelle Dispo-Sitzung kann öffentliche Entwurfsdaten lesen und s
   await pool.query(`INSERT INTO events (id,title,location,instructions)
     VALUES (10,'Internes Stadtfest','Interner Ort','Interner Treffpunkt');
     INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
-    VALUES (11,10,'Interne Aufgabe','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',1,8000,'[]','["Interne Frage"]','pool')`);
+    VALUES (11,10,'Interne Aufgabe','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',1,8000,'[]','["Interne Frage"]','pool'),
+      (12,10,'Interne Aufgabe','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',1,8000,'[]','["Interne Frage"]','pool')`);
   const visit = (target: string, cookie = '', data?: FormFields) => handle(new Request(origin + target, {
     method: data ? 'POST' : 'GET', headers: { Origin: origin, Cookie: cookie }, body: data && encodeForm(data),
   }));
@@ -79,7 +80,8 @@ test('Nur die aktuelle Dispo-Sitzung kann öffentliche Entwurfsdaten lesen und s
   const staff = await login('personal@example.test');
   assert.match(await (await visit('/dispo', admin)).text(), /href="\/dispo\/anzeigenentwurf\/11"/);
   const original = await (await visit(path, admin)).text();
-  assert.match(original, /Anzeigenentwurf<\/h1><p>Interne Aufgabe/);
+  assert.match(original, /Anzeigenentwurf<\/h1><p>Interne Aufgabe \(Schicht #11\)/);
+  assert.match(await (await visit('/dispo/anzeigenentwurf/12', admin)).text(), /Interne Aufgabe \(Schicht #12\)/);
   assert.doesNotMatch(original, /Interner Ort|Interner Treffpunkt|Interne Frage/);
   const data = { formContext: profileFormContext(original), revision: 0, title: 'Öffentliche Anzeige', work: 'Aufbau',
     location: 'Köln', compensation: '18 EUR je Stunde' };
@@ -89,6 +91,8 @@ test('Nur die aktuelle Dispo-Sitzung kann öffentliche Entwurfsdaten lesen und s
   const saved = await (await visit(path, admin)).text();
   assert.match(saved, /Vorschau der gespeicherten Fassung.*Öffentliche Anzeige/);
   assert.match(saved, /Freie Plätze: 1/);
+  assert.doesNotMatch(saved.match(/Vorschau der gespeicherten Fassung.*?<\/section>/)?.[0] ?? '',
+    /Schicht #11/);
   assert.doesNotMatch(saved, /Interner Ort|Interner Treffpunkt|Interne Frage/);
   for (const cookie of ['', staff]) {
     const response = await visit(path, cookie);
