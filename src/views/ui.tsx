@@ -70,11 +70,20 @@ export function valueOf(form: FormData | undefined, key: string, fallback = '') 
   return typeof value === 'string' ? value : fallback;
 }
 
-export function Confirmation({ id, title, toggle, toggleLabel, descriptionId, action, submit, detail, children, danger = true }: {
+export function Confirmation({ id, title, toggle, toggleLabel, descriptionId, action, submit, detail, children, danger = true, fallback }: {
   id: string; title: string; toggle: string; action: string; submit: string; detail: ReactNode; children: ReactNode; danger?: boolean;
-  toggleLabel?: string; descriptionId?: string;
+  toggleLabel?: string; descriptionId?: string; fallback?: { href: string; cancel?: string };
 }) {
-  return <><div className="secondary"><button type="button" data-open-dialog={id} aria-label={toggleLabel}>{toggle}</button></div>
+  if (fallback?.cancel) return <section aria-labelledby={`${id}-title`}>
+    <h3 id={`${id}-title`}>{title}</h3>{detail}
+    <Form action={action}>{children}<div className="dialog-actions">
+      <a href={fallback.cancel} autoFocus>Abbrechen</a>
+      <button className={danger ? 'danger' : undefined} type="submit">{submit}</button>
+    </div></Form>
+  </section>;
+  return <><div className="secondary">
+    {fallback && <a data-dialog-fallback href={fallback.href} aria-label={toggleLabel}>{toggle}</a>}
+    <button type="button" data-open-dialog={id} aria-label={toggleLabel} hidden={Boolean(fallback)}>{toggle}</button></div>
     <dialog id={id} aria-labelledby={`${id}-title`} aria-describedby={descriptionId}><h3 id={`${id}-title`}>{title}</h3>{detail}
       <Form action={action}>{children}<div className="dialog-actions">
         <button className="quiet" type="submit" formMethod="dialog" autoFocus>Abbrechen</button>

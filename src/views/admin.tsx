@@ -3,7 +3,7 @@ import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
-import { staffAction, staffFilters, staffProfilePath } from '../server/staff-navigation';
+import { staffAction, staffFilters, staffProfileConfirmation, staffProfilePath } from '../server/staff-navigation';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import type { ShiftTimeErrors } from '../server/shift-time';
@@ -21,13 +21,14 @@ type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_sus
 type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
 
 async function staffReview(db: Query, person: Staff, personLabel: string, formContext: string, today: string, failure?: Failure,
-  filters = new URLSearchParams(), reviewTarget?: string, outsideFilter = false) {
+  filters = new URLSearchParams(), selection?: URLSearchParams, outsideFilter = false) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const nameError = failure?.type === 'request' && failure.field === 'name' ? failure.message : undefined;
   const noteError = failure?.type === 'request' && failure.field === 'note' ? failure.message : undefined;
   const suspended = Boolean(person.access_suspended);
   const accessTitle = suspended ? 'Zugang wieder freigeben?' : 'Zugang sperren?';
+  const reviewTarget = selection?.get('nachweis');
   const focusQualification = reviewTarget ? qualifications.find(entry => String(entry.id) === reviewTarget)?.id : undefined;
   return <li id={`person-${person.id}`} tabIndex={-1} key={person.id} data-entry-focus={Boolean(reviewTarget && !focusQualification) || undefined}>
     <details open><summary>{personLabel}{' '}
@@ -40,6 +41,7 @@ async function staffReview(db: Query, person: Staff, personLabel: string, formCo
     <Qualifications entries={qualifications} today={today} reviewContext={formContext} focusId={focusQualification}/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
       <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
         action={staffAction('/dispo/nachforderung-zuruecknehmen', filters)} submit="Rücknahme bestätigen"
+        fallback={staffProfileConfirmation(person.id, filters, selection, 'nachforderungsfrage', request.name)}
         toggleLabel={personLabel === person.name ? undefined : `Nachforderung zurücknehmen: ${request.name} · ${personLabel}`}
         detail={<><p><strong>{request.name}</strong> · {personLabel}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
         <Hidden name="person" value={person.id}/><Hidden name="name" value={request.name}/><Hidden name="revision" value={request.revision}/>
@@ -61,6 +63,7 @@ async function staffReview(db: Query, person: Staff, personLabel: string, formCo
       <Submit label={personLabel === person.name ? undefined : `Entscheidung speichern: ${personLabel}`}>Entscheidung speichern</Submit></Form>
       : <Confirmation id={`access-${person.id}`} title={accessTitle} toggle={accessTitle.slice(0,-1)}
         action={staffAction('/dispo/kontozugang', filters)}
+        fallback={staffProfileConfirmation(person.id, filters, selection, 'zugangsfrage', suspended ? 'resume' : 'suspend')}
         toggleLabel={personLabel === person.name ? undefined : `${accessTitle.slice(0,-1)}: ${personLabel}`}
         submit={suspended ? 'Zugang freigeben' : 'Sperre bestätigen'} danger={!suspended}
         detail={<><p><strong>{personLabel}</strong></p><p>{suspended ? 'Die Person kann sich wieder anmelden. Frühere Sitzungen bleiben ungültig.'
@@ -326,7 +329,6 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const needle = query.toLocaleLowerCase('de-DE');
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
     (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
-  const reviewTarget = filters?.get('nachweis') ?? undefined;
   const time = new Date();
   const today = localCalendarDate(time, timezone);
   const sharedNames = ambiguousStaffNames(staff);
@@ -335,7 +337,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const outsideFilter = Boolean(profile && !matchingStaff.includes(profile));
   const visible = profile && outsideFilter ? [profile, ...matchingStaff] : matchingStaff;
   const selected = profile && await staffReview(db, profile, personLabel(profile), formContext, today,
-    failure?.person === profile.id ? failure : undefined, searchFilters, reviewTarget, outsideFilter);
+    failure?.person === profile.id ? failure : undefined, searchFilters, filters, outsideFilter);
   const people = visible.map(person => person.id === profile?.id ? selected : <li id={`person-${person.id}`} key={person.id} tabIndex={-1}>
     <a data-staff-profile href={staffProfilePath(person.id, searchFilters)}>{personLabel(person)}</a>{' '}
     {person.access_suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}

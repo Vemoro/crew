@@ -16,3 +16,12 @@ export function staffProfilePath(person?: number, filters?: URLSearchParams) {
   if (person) query.set('profil', String(person));
   return `${staffAction('/dispo', query)}#${person ? `person-${person}` : 'personal'}`;
 }
+
+export function staffProfileConfirmation(person: number, filters: URLSearchParams, selection: URLSearchParams | undefined,
+  parameter: 'zugangsfrage' | 'nachforderungsfrage', value: string) {
+  const query = staffFilters(filters);
+  query.set('profil', String(person));
+  query.set(parameter, value);
+  return { href: `${staffAction('/dispo', query)}#person-${person}`,
+    cancel: selection?.get(parameter) === value ? staffProfilePath(person, filters) : undefined };
+}
