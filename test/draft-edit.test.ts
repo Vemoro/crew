@@ -46,6 +46,10 @@ test('Entwurfsänderungen und Veröffentlichung verwenden denselben geprüften S
   }
   await visit('/dispo/schicht-bearbeiten',staff,editing,404);
   await visit('/dispo/schicht-bearbeiten',admin,{...editing,pay:'ungültig'},422);
+  const invalidTime = await visit('/dispo/schicht-bearbeiten',admin,{...editing,ends:'2030-10-27T01:00'},422);
+  assert.match(invalidTime.body,/Das Ende muss nach dem Beginn liegen/);
+  assert.match(invalidTime.body,/<input\b(?=[^>]*\bname="ends")(?=[^>]*\bautofocus)(?=[^>]*\bvalue="2030-10-27T01:00")[^>]*>/i);
+  assert.match(invalidTime.body,/name="title"[^>]*value="Aufbau West"/);
   assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows,before);
   await visit('/dispo/schicht-bearbeiten',admin,editing,303);
   await visit('/dispo/sichtbarkeit',admin,select,422);

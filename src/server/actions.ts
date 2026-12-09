@@ -5,7 +5,7 @@ import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSess
 import { assign, cancelShift, changedInterest, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
-import { shiftTimes } from './shift-time';
+import { ShiftTimeInputError, shiftTimes } from './shift-time';
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
   if (path === '/verfuegbarkeit') {
@@ -70,7 +70,8 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
 function draftValues(form: FormData, timezone: string, stored?: { starts: string; ends: string }) {
   const title = field(form, 'title', 120);
   const { starts, ends } = shiftTimes(form, timezone, stored);
-  requireInput(starts < ends && starts > new Date().toISOString(), 'Die Schicht muss in der Zukunft starten und danach enden.');
+  if (starts <= new Date().toISOString()) throw new ShiftTimeInputError({ starts: 'Der Beginn muss in der Zukunft liegen.' });
+  if (ends <= starts) throw new ShiftTimeInputError({ ends: 'Das Ende muss nach dem Beginn liegen.' });
   const slots = Number(form.get('slots'));
   if (!Number.isInteger(slots) || slots < 1 || slots > 999) {
     throw new FormFieldError('Gib eine Platzanzahl von 1 bis 999 ein.', 'slots');
