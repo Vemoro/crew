@@ -180,6 +180,16 @@ function visibleText(value: string) {
   return value.normalize().replace(/\s+/g, ' ').trim();
 }
 
+function personLabels(people: { name: string; email: string }[]) {
+  const counts = new Map<string, number>();
+  for (const person of people) {
+    const name = visibleText(person.name);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return (person: { name: string; email: string }) =>
+    (counts.get(visibleText(person.name)) ?? 0) > 1 ? `${person.name} (${person.email})` : person.name;
+}
+
 function ambiguousShifts(shifts: Shift[], timezone: string) {
   const idsByLabel = new Map<string, number[]>();
   for (const shift of shifts) {
@@ -208,21 +218,20 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
       FROM responses r JOIN people p ON p.id=r.person
       WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`,
     [shift.id, shift.ends, shift.starts]),
-    rows<{id:number;name:string}>(db,
-      'SELECT p.id,p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id', [shift.id]),
+    rows<Pick<Staff, 'id' | 'name' | 'email'>>(db,
+      'SELECT p.id,p.name,p.email FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id', [shift.id]),
   ]);
   const now = new Date().toISOString();
   const upcoming = shift.starts > now && !shift.cancelled_at;
   const needsQualification = shift.ends > now && !shift.cancelled_at;
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const invitedIds = new Set(invited.map(person => person.id));
-  const available = eligible.filter(person => !invitedIds.has(person.id));
+  const available = upcoming && shift.visibility === 'invite' ? eligible.filter(person => !invitedIds.has(person.id)) : [];
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
   const label = shiftLabel(shift, timezone, title);
-  const replyName = (response: NamedReply) => responses.some(other =>
-    other.person !== response.person && visibleText(other.name) === visibleText(response.name))
-    ? `${response.name} (${response.email})` : response.name;
+  const replyName = personLabels(responses);
+  const invitationName = personLabels([...invited, ...available]);
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
     personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
@@ -239,7 +248,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
           <option value="invite">Nur eingeladene Personen</option>
         </select>}</Field>
       <Submit>Veröffentlichung prüfen</Submit></Form>}
-    {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person => person.name).join(', ')}</p>}
+    {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(invitationName).join(', ')}</p>}
     {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"
       detail={<p>„{shift.title}“ ist anschließend für weitere Bewerbungen und Einteilungen geschlossen. Die erwartete Vergütung für diese Schicht entfällt im Portal.</p>}>
