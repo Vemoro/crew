@@ -14,9 +14,10 @@ try {
   await pool.query(`INSERT INTO events (id,title,location) VALUES (10,'Stadtfest West','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility,anonymous_assigned)
     SELECT id,10,format('Aufbau %s',id),'2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',slots,8000,
-      '[]','[]',visibility,1 FROM (VALUES (11,4,'pool'),(12,4,'invite'),(13,3,'pool'),(14,3,'invite')) AS fixture(id,slots,visibility)`);
+      '[]','["Welche Aufgabe?"]',visibility,1 FROM (VALUES (11,4,'pool'),(12,4,'invite'),(13,3,'pool'),(14,3,'invite')) AS fixture(id,slots,visibility)`);
   await pool.query(`INSERT INTO responses (shift,person,status,answers)
-    SELECT id,$1::integer,'assigned','[]' FROM shifts UNION ALL SELECT id,$2::integer,'interested','[]' FROM shifts`, [mira.id,leni.id]);
+    SELECT id,$1::integer,'assigned','["Bühne vorbereiten"]' FROM shifts
+    UNION ALL SELECT id,$2::integer,'interested','["Tische aufbauen"]' FROM shifts`, [mira.id,leni.id]);
   await pool.query(`INSERT INTO invitations (shift,person) VALUES (12,$1),(12,$2),(14,$1),(14,$2)`, [mira.id,leni.id]);
   const shift = (id: number) => first<Shift>(pool, shiftQuery + ' WHERE s.id=$1', [id]);
   const responses = (id: number) => pool.query('SELECT * FROM responses WHERE shift=$1 ORDER BY person', [id]).then(result => result.rows);
@@ -34,6 +35,13 @@ try {
     if (updated.filled === count) await closePublicAdvertisements(db, id, 'filled');
     return true;
   });
+  const assignWithPlacementRevision = (id: number, version: number) => writeTransaction(pool, async db => {
+    const current = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1', [id]);
+    const alreadyAssigned = await first(db, `SELECT 1 FROM responses WHERE shift=$1 AND person=$2 AND revision=1 AND status='assigned'`, [id,leni.id]);
+    if (!alreadyAssigned && current?.placement_revision !== version) return false;
+    await assign(db,id,leni.id,1,timezone);
+    return true;
+  });
   for (const id of [11,12]) {
     const original = (await shift(id))!;
     const replies = await responses(id);
@@ -49,24 +57,21 @@ try {
   }
   console.log('Pool und Einladung: 4 → 5 → 3 möglich, 3 → 1 abgelehnt. Eine benannte und eine anonyme Besetzung, Antworten und 8000 Cent bleiben erhalten. Alter Kapazitätsstand abgelehnt.');
 
-  await writeTransaction(pool, db => assign(db,13,leni.id,1,timezone));
-  assert.equal(await change(13,1,2),false);
+  assert.equal(await assignWithPlacementRevision(13,1),true);
+  assert.equal(await assignWithPlacementRevision(13,1),true);
+  assert.equal((await shift(13))?.placement_revision,2);
+  assert.equal(await change(13,1,4),false);
+  assert.equal(await change(13,2,4),true);
   assert.equal((await shift(13))?.filled,3);
   assert.equal(await change(14,1,2),true);
-  await assert.rejects(writeTransaction(pool, db => assign(db,14,leni.id,1,timezone)), /Alle Plätze sind bereits besetzt/);
+  assert.equal(await assignWithPlacementRevision(14,1),false);
+  await assert.rejects(assignWithPlacementRevision(14,2), /Alle Plätze sind bereits besetzt/);
   assert.equal((await responses(14))[1].status,'interested');
   await pool.query(`UPDATE shifts SET cancelled_at='2025-01-01' WHERE id=12;
     UPDATE shifts SET starts='2025-01-01',ends='2025-01-02' WHERE id=13`);
   assert.equal(await change(12,3,4),false);
-  assert.equal(await change(13,2,4),false);
-  console.log('Einteilung zuerst: alter Kapazitätsstand abgelehnt, 3 besetzt. Absenkung zuerst: Einteilung scheitert an Vollbelegung, Interesse bleibt. Rücknahme und Beginn sperren die Korrektur.');
-
-  const assignWithPlacementRevision = (id: number, version: number) => writeTransaction(pool, async db => {
-    const current = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1', [id]);
-    if (current?.placement_revision !== version) return false;
-    await assign(db,id,leni.id,1,timezone);
-    return true;
-  });
+  assert.equal(await change(13,3,5),false);
+  console.log('Einteilung zuerst: alte Erhöhung scheitert, neue ist bei 3 besetzten Plätzen zulässig. Absenkung zuerst: alter Stand scheitert am Revisionsvergleich, frischer Stand an Vollbelegung. Interesse bleibt. Rücknahme und Beginn sperren die Korrektur.');
   await pool.query(`UPDATE shifts SET starts='2099-01-04T11:00:00.000Z',ends='2099-01-04T13:00:00.000Z' WHERE id=14`);
   assert.equal(await change(14,2,4),true);
   assert.equal(await assignWithPlacementRevision(14,2),false);
@@ -85,8 +90,13 @@ try {
   server = await startDynamicTestServer(url);
   const read = () => fetch(`${server!.origin}/anzeigen/${link.reference}`, { proxy:false });
   assert.equal((await read()).status,200);
-  assert.equal(await change(11,3,2),true);
-  assert.equal(await change(11,4,4),true);
+  assert.equal(await change(11,3,5),true);
+  const active = await read();
+  assert.equal(active.status,200);
+  assert.match(await active.text(),/Freie Plätze bei der Freigabe: 1/);
+  assert.equal(await change(11,4,3),true);
+  assert.equal(await change(11,5,2),true);
+  assert.equal(await change(11,6,4),true);
   await stopTestServer(server.app);
   server = await startDynamicTestServer(url);
   assert.equal((await read()).status,410);
