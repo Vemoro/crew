@@ -164,8 +164,11 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
   requireInput(!missing.length, 'Fehlende geprüfte Qualifikationen: ' + missing.join(', '));
   requireInput(!await first(db, 'SELECT 1 ' + assignmentOverlapQuery('$2', '$3') + ' AND booked.person=$1',
     [person, shift.ends, shift.starts]), assignmentOverlapNotice);
-  const assigned = await db.query(`UPDATE responses SET status='assigned' WHERE shift=$1 AND person=$2
-    AND EXISTS (SELECT 1 FROM shifts WHERE id=$1 AND starts::timestamptz>clock_timestamp())`, [shiftId, person]);
+  const assigned = await db.query(`WITH changed AS (
+    UPDATE responses SET status='assigned' WHERE shift=$1 AND person=$2
+    AND EXISTS (SELECT 1 FROM shifts WHERE id=$1 AND starts::timestamptz>clock_timestamp())
+    RETURNING shift,person
+  ) INSERT INTO placement_decisions (shift,person,decision) SELECT shift,person,'assigned' FROM changed`, [shiftId, person]);
   if (!assigned.rowCount) throw new ShiftStartedError();
   await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shiftId]);
 }
@@ -254,9 +257,12 @@ export async function declineInvitation(db: Query, shift: number, person: number
 export async function releasePlace(db: Query, shift: number, person: number, revision: number) {
   await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
   await db.query('SELECT shift FROM responses WHERE shift=$1 AND person=$2 FOR UPDATE', [shift, person]);
-  const result = await db.query(`UPDATE responses SET status='withdrawn',released_by_dispo=1,revision=revision+1
-    WHERE shift=$1 AND person=$2 AND revision=$3 AND status='assigned'
-    AND EXISTS (SELECT 1 FROM shifts WHERE id=$1 AND starts::timestamptz>clock_timestamp() AND cancelled_at IS NULL)`,
+  const result = await db.query(`WITH changed AS (
+    UPDATE responses SET status='withdrawn',released_by_dispo=1,revision=revision+1
+      WHERE shift=$1 AND person=$2 AND revision=$3 AND status='assigned'
+      AND EXISTS (SELECT 1 FROM shifts WHERE id=$1 AND starts::timestamptz>clock_timestamp() AND cancelled_at IS NULL)
+      RETURNING shift,person
+  ) INSERT INTO placement_decisions (shift,person,decision) SELECT shift,person,'released' FROM changed`,
   [shift, person, revision]);
   if (result.rowCount === 1) {
     await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shift]);

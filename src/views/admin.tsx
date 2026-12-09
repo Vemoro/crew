@@ -9,6 +9,7 @@ import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
 import { InvitationWithdrawals } from './invitation-withdrawals';
+import { PlacementDecisions, type PlacementDecision } from './placement-decisions';
 import { loadQualifications, loadRequests, proofSnapshotColumns, type ProofSnapshot } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
@@ -170,7 +171,7 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
-type PlanningShift = Shift & { replies: NamedReply[]; starts_in_future: boolean };
+type PlanningShift = Shift & { replies: NamedReply[]; decisions: PlacementDecision[]; starts_in_future: boolean };
 
 function planningShifts(db: Query) {
   return rows<PlanningShift>(db, `SELECT slot.*,slot.starts::timestamptz>statement_timestamp() AS starts_in_future,coalesce((
@@ -180,7 +181,11 @@ function planningShifts(db: Query) {
         (SELECT planned.id ${assignmentOverlapQuery('slot.ends', 'slot.starts')} AND booked.person=r.person ORDER BY planned.starts,planned.id LIMIT 1)
       END AS conflicting_shift
       FROM responses r JOIN people p ON p.id=r.person WHERE r.shift=slot.id) reply
-    ),'[]'::json) AS replies FROM (${shiftQuery}) slot ORDER BY slot.starts`);
+    ),'[]'::json) AS replies, coalesce((
+      SELECT json_agg(entry ORDER BY entry.id)
+      FROM (SELECT d.id,d.person,d.decision,d.occurred_at,p.name FROM placement_decisions d
+        JOIN people p ON p.id=d.person WHERE d.shift=slot.id) entry
+    ),'[]'::json) AS decisions FROM (${shiftQuery}) slot ORDER BY slot.starts`);
 }
 
 async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
@@ -206,8 +211,9 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
   const replyName = (response: NamedReply) => responses.some(other =>
     other.person !== response.person && visibleText(other.name) === visibleText(response.name))
     ? `${response.name} (${response.email})` : response.name;
+  const personLabels = new Map(responses.map(response => [response.person, replyName(response)]));
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
-    personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
+    personLabel={personLabels.get(response.person) ?? response.name} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const editableDraft = shift.visibility === 'draft' && shift.starts_in_future && !shift.cancelled_at && !failure?.shiftStarted;
   const audienceError = editableDraft && failure?.audienceError ? failure.message : undefined;
@@ -244,7 +250,8 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
     {upcoming && shift.visibility === 'invite' && (available.length > 0 ? <Invitation shift={shift} staff={available} formContext={formContext}/>
       : <Empty>{eligible.length ? 'Alle einladbaren Poolmitglieder sind bereits eingeladen.'
         : 'Zurzeit kann kein Poolmitglied eingeladen werden.'}</Empty>)}
-    {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Bewerbungen.</Empty>}</div>;
+    {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Bewerbungen.</Empty>}
+    {shift.visibility !== 'draft' && <PlacementDecisions entries={shift.decisions} labels={personLabels} timezone={timezone}/>}</div>;
 }
 
 function EventReference({ event, formContext, failure }: { event: CrewEvent; formContext: string; failure?: Failure }) {

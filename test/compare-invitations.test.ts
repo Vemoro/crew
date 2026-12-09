@@ -83,6 +83,9 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   assert.deepEqual(await Promise.all([stored(source.pool),stored(target.pool)]),original);
   assert.doesNotMatch(output(success),/mira@example.test|Mira Nord|Noa West|attempt|declined_at/);
 
+  for (const pool of [source.pool,target.pool]) {
+    await pool.query('DROP TABLE placement_decisions; DELETE FROM crew_schema WHERE version=11');
+  }
   await source.pool.query('DELETE FROM crew_schema WHERE version=10');
   const targetTen=command(sourceUrl,targetUrl);
   assert.equal(targetTen.exitCode,1);
@@ -91,7 +94,7 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   await target.pool.query('DELETE FROM crew_schema WHERE version=10');
   assert.equal(output(command(sourceUrl,targetUrl)),output(success));
 
-  const schemaEight = 'DROP TABLE event_desk_projects; DELETE FROM crew_schema WHERE version>=9';
+  const schemaEight = 'DROP TABLE IF EXISTS placement_decisions; DROP TABLE event_desk_projects; DELETE FROM crew_schema WHERE version>=9';
   const schemaSeven = 'ALTER TABLE responses DROP COLUMN withdrawn_from; DELETE FROM crew_schema WHERE version=8';
   await source.pool.query(schemaEight);
   const targetNine=command(sourceUrl,targetUrl);
@@ -121,12 +124,12 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   await source.pool.query(schemaEight);
   await source.pool.query(schemaSeven);
   assert.equal(output(command(sourceUrl,targetUrl)),output(success));
-  await source.pool.query('INSERT INTO crew_schema VALUES(11)');
+  await source.pool.query('INSERT INTO crew_schema VALUES(12)');
   const unknownSource=command(sourceUrl,targetUrl);
   assert.equal(unknownSource.exitCode,1);
   assert.equal(output(unknownSource),'');
-  assert.match(unknownSource.stderr.toString(),/Crew-Schema 7 bis 10/);
-  await source.pool.query('DELETE FROM crew_schema WHERE version=11');
+  assert.match(unknownSource.stderr.toString(),/Crew-Schema 7 bis 11/);
+  await source.pool.query('DELETE FROM crew_schema WHERE version=12');
 
   const duplicate=new URL(source.url);
   duplicate.searchParams.set('application_name','comparison');
