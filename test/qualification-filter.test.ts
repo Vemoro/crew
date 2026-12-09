@@ -85,6 +85,9 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
     assert.match(await (await visit('/dispo?' + new URLSearchParams({qualifikation: label}))).text(),
       new RegExp(`id="person-${derivative.id}"`));
   }
+  const invalid = await visit('/dispo?qualifikation=Stapler%00schein');
+  assert.equal(invalid.status, 200);
+  assert.match(await invalid.text(), /Keine Personen passen zu den Filtern/);
   assert.equal((await visit('/nachweis/11/pruefung/1')).headers.get('Content-Type'), 'application/pdf');
   for (const cookie of [staff, '']) {
     const response = await visit('/dispo?qualifikation=Staplerschein', cookie);
