@@ -23,7 +23,7 @@ const password = "synthetic-browser-password";
 const screenshotDirectory = process.env.CREW_SCREENSHOTS || (engine === "chromium" ? "build/screenshots" : "build/webkit");
 const auditedViews = new Set(["personal-hell", "personal-dunkel", "personal-handy-dunkel", "personal-handy-hell",
   "dispo-hell", "dispo-dunkel", "einladung-390-dark", "einladung-390-light", "pdf-formatfehler",
-  "navigation-handy-hell-offen", "navigation-handy-dunkel-offen"]);
+  "navigation-handy-hell-offen", "navigation-handy-dunkel-offen", "laufende-schicht"]);
 const desktopOverviews = new Set(["personal-hell", "personal-dunkel", "dispo-hell", "dispo-dunkel", "readme-personal-hell", "readme-personal-dunkel"]);
 const show: ShowScreenshot = async (page, name, fullPage = true) => {
   if (desktopOverviews.has(name)) await page.evaluate(() => window.scrollTo(0, 0));
@@ -235,6 +235,22 @@ try {
   await show(admin, "dispo-hell");
   await admin.emulateMedia({ colorScheme: "dark" });
   await show(admin, "dispo-dunkel");
+
+  const { rows: [assignment] } = await database.pool.query<{ starts: string }>("SELECT starts FROM shifts WHERE id=1");
+  await database.pool.query("UPDATE shifts SET starts=$1 WHERE id=1", [new Date().toISOString()]);
+  try {
+    await staffMobile.goto(origin);
+    const runningLink = staffMobile.locator("#naechste-schichten").getByRole("link", { name: "Schicht ansehen", exact: true });
+    await runningLink.tap();
+    await staffMobile.waitForURL(origin + "/schichten/1");
+    await staffMobile.getByText("Eingeteilt", { exact: true }).waitFor();
+    await staffMobile.getByText("Läuft", { exact: true }).waitFor();
+    assert.equal(await staffMobile.getByRole("button", { name: "Einsatz absagen", exact: true }).count(), 0);
+    await show(staffMobile, "laufende-schicht", false);
+  } finally {
+    await database.pool.query("UPDATE shifts SET starts=$1 WHERE id=1", [assignment.starts]);
+    await staffMobile.goto(origin);
+  }
 
   await staff.locator("#schichten").getByRole("link", { name: "Schicht ansehen", exact: true }).click();
   await staff.getByRole("button", { name: "Interesse melden" }).click();

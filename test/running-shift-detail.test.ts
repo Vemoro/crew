@@ -33,7 +33,7 @@ test('Eigene laufende Schichten behalten einen lesenden Detailzugriff bis zum En
   const snapshot = (await db.query('SELECT * FROM responses ORDER BY shift,person')).rows;
   for (const id of [11,12]) {
     const running = await view(owner,id,new Date(starts));
-    assert.match(running ?? '', /Musterhalle[\s\S]+Läuft[\s\S]+Treffpunkt Tor 4/);
+    assert.match(running ?? '', /Musterhalle[\s\S]+Eingeteilt[\s\S]+Läuft[\s\S]+Treffpunkt Tor 4/);
     assert.doesNotMatch(running ?? '', /Anderer Ort|Meine Antworten|Vor der Bewerbung|Vor der Einteilung|action="\/(interesse|absagen)"/);
     assert.equal(await view(owner,id,new Date(ends)),null);
     assert.equal(await view(other,id,new Date(starts)),null);

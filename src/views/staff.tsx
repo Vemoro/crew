@@ -233,7 +233,7 @@ async function runningShiftView(db: Query, user: Person, id: number, timezone: s
   return page({ user, formContext, title: shift.title, children: <><a href="/#naechste-schichten">Zu meinen Einteilungen</a>
     <p className="eyebrow">{shift.event_title}</p><h1>{shift.title}</h1>
     <p className="muted">{shift.location} · {date(shift.starts, timezone)} bis {date(shift.ends, timezone)}</p>
-    <p><Status state="running"/></p>
+    <p><Status state="assigned"/> <Status state="running"/></p>
     {shift.instructions.trim() && <Box title="Treffpunkt und Hinweise"><p className="preserve">{shift.instructions}</p></Box>}</> });
 }
 
