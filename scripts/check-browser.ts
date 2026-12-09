@@ -141,6 +141,15 @@ try {
   const draftQuestions = admin.locator("#shift-1").getByText("Pflichtfragen", { exact: true });
   await draftQuestions.press("Enter");
   await admin.locator("#shift-1 ol").getByText("An welchem Eingang wartest du?", { exact: true }).waitFor();
+  const draftEditor = admin.locator('#shift-1 form[action="/dispo/schicht-bearbeiten"]');
+  for (const [slots, previous] of [['2','1'],['1','2']]) {
+    await admin.locator('#shift-1').getByText('Schichtentwurf bearbeiten', { exact: true }).press('Enter');
+    const capacity = draftEditor.getByLabel('Plätze', { exact: true });
+    assert.equal(await capacity.inputValue(), previous);
+    await capacity.fill(slots);
+    await draftEditor.getByRole('button', { name: 'Änderungen speichern', exact: true }).click();
+    await admin.locator('#shift-1').getByText(`0 von ${slots} Plätzen besetzt`, { exact: false }).waitFor();
+  }
   await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
   await admin.getByText("Wähle aus, wer die Schicht sehen soll.").waitFor();
   assert.equal(await admin.getByLabel("Veröffentlichen für").getAttribute("aria-invalid"), "true");

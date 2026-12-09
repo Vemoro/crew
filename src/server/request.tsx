@@ -33,6 +33,9 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Prüfe den Empfängerkreis erneut an der aktuellen Schicht.');
   }
+  if (user.role === 'admin' && path === '/dispo/schicht-bearbeiten') {
+    requireFormSession(form, formSessionContext(session), 'Das Formular gehört zu einer früheren Sitzung. Öffne den aktuellen Schichtentwurf.');
+  }
   if (user.role === 'admin' && path === '/dispo/schicht-zuruecknehmen') {
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Öffne die Rückfrage erneut an der aktuellen Schicht.');
@@ -131,6 +134,12 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
       form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined,
       timeErrors: error instanceof ShiftTimeInputError ? error.fields : undefined };
   }
+  if (shift && path === '/dispo/schicht-bearbeiten' && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
+    const formError = error instanceof FormFieldError || error instanceof ShiftTimeInputError;
+    return { type: 'draft-edit', shift, message, form: formError ? form : undefined,
+      field: error instanceof FormFieldError ? error.field : undefined,
+      timeErrors: error instanceof ShiftTimeInputError ? error.fields : undefined };
+  }
   if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen','/dispo/sichtbarkeit'].includes(path)
     && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
     return { shift, message, audienceError: error instanceof VisibilityInputError };
@@ -154,13 +163,16 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
 async function reviewPublication(pool: Pool, session: string, form: FormData) {
   const current = await sessionOwner(pool, session);
   requireInput(current?.role === 'admin', 'Bitte melde dich erneut als Dispo an.');
+  requireCurrentFormSession(current, '/dispo/sichtbarkeit', form, session);
   const shift = id(form, 'shift');
   const audience = publishAudience(form.get('audience'));
+  const revision = id(form, 'revision');
   const draft = await first<{ title: string; event_title: string }>(pool,
     `SELECT s.title,e.title AS event_title FROM shifts s JOIN events e ON e.id=s.event
-     WHERE s.id=$1 AND s.visibility='draft' AND s.starts>$2 AND s.cancelled_at IS NULL`, [shift, new Date().toISOString()]);
-  requireInput(draft, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
-  return publishShiftPreview(current, shift, draft, audience, formSessionContext(session));
+     WHERE s.id=$1 AND s.placement_revision=$2 AND s.visibility='draft' AND s.starts>$3 AND s.cancelled_at IS NULL`,
+    [shift, revision, new Date().toISOString()]);
+  requireInput(draft, 'Der Schichtentwurf hat sich geändert. Prüfe den aktuellen Stand.');
+  return publishShiftPreview(current, shift, revision, draft, audience, formSessionContext(session));
 }
 
 function createResponder(origin: string) {

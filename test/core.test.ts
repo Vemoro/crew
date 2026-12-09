@@ -150,20 +150,23 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.deepEqual((await db.query("SELECT visibility,placement_revision FROM shifts WHERE id=1")).rows, draftBefore);
   assert.deepEqual((await db.query("SELECT questions FROM shifts ORDER BY id")).rows, questionsBefore);
   assert.equal((await db.query("SELECT * FROM responses")).rowCount, 0);
-  const missingAudience = await admin("/dispo/sichtbarkeit", { shift: 1, audience: "" }, 422);
+  const missingAudience = await admin("/dispo/sichtbarkeit", { shift: 1, audience: "", revision: 1, formContext: profileFormContext(draftPage) }, 422);
   assert.match(missingAudience, /aria-invalid="true"[^>]*name="audience"/);
   assert.match(missingAudience, /Wähle aus, wer die Schicht sehen soll/);
   await admin("/dispo/sichtbarkeit", { shift: 1, visibility: "pool" }, 422);
   await mira("/dispo/sichtbarkeit", { shift: 1, audience: "pool" }, 404);
   await mira("/dispo/sichtbarkeit", { shift: 1, publishAudience: "pool" }, 404);
-  const preview = await admin("/dispo/sichtbarkeit", { shift: 1, audience: "pool" }, 200);
+  const previewDraft = async (shift: number, audience: string) => admin("/dispo/sichtbarkeit", {
+    shift, audience, revision: 1, formContext: profileFormContext(await admin("/dispo")),
+  }, 200);
+  const preview = await previewDraft(1, "pool");
   assert.match(preview, /„Aufbau“ im Einsatz „Stadtfest West“/);
   assert.match(preview, /für den aktiven Pool sichtbar/);
   assert.match(preview, /name="publishAudience" value="pool"/);
-  const oldPool = { shift: 1, publishAudience: "pool", formContext: profileFormContext(preview) };
-  const invitationPreview = await admin("/dispo/sichtbarkeit", { shift: 2, audience: "invite" }, 200);
+  const oldPool = { shift: 1, publishAudience: "pool", revision: 1, formContext: profileFormContext(preview) };
+  const invitationPreview = await previewDraft(2, "invite");
   assert.match(invitationPreview, /erst für einzeln eingeladene Personen sichtbar/);
-  const oldInvite = { shift: 2, publishAudience: "invite", formContext: profileFormContext(invitationPreview) };
+  const oldInvite = { shift: 2, publishAudience: "invite", revision: 1, formContext: profileFormContext(invitationPreview) };
   const inviteBefore = (await db.query("SELECT visibility,placement_revision FROM shifts WHERE id=2")).rows;
   const staleConfirmation = await secondDispo("/dispo/sichtbarkeit", oldPool, 422);
   assert.match(staleConfirmation, /href="#shift-1"[^>]*>Zur Schicht mit der Fehlermeldung/);
@@ -176,15 +179,15 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.doesNotMatch(await mira("/"), /Aufbau/);
   assert.deepEqual((await db.query("SELECT visibility,placement_revision FROM shifts WHERE id=1")).rows, draftBefore);
   assert.deepEqual((await db.query("SELECT visibility,placement_revision FROM shifts WHERE id=2")).rows, inviteBefore);
-  const currentPreview = await admin("/dispo/sichtbarkeit", { shift: 1, audience: "pool" }, 200);
+  const currentPreview = await previewDraft(1, "pool");
   const currentPool = { ...oldPool, formContext: profileFormContext(currentPreview) };
   await admin("/dispo/sichtbarkeit", currentPool, 303);
   await admin("/dispo/sichtbarkeit", currentPool, 422);
-  const currentInvite = await admin("/dispo/sichtbarkeit", { shift: 2, audience: "invite" }, 200);
+  const currentInvite = await previewDraft(2, "invite");
   await admin("/dispo/sichtbarkeit", { ...oldInvite, formContext: profileFormContext(currentInvite) }, 303);
   assert.match(await admin("/dispo?suche=nicht-vorhanden"), /<option value="2">Mira &lt;Nord&gt; · mira=abend@example\.test<\/option>/);
-  const currentThird = await admin("/dispo/sichtbarkeit", { shift: 3, audience: "pool" }, 200);
-  await admin("/dispo/sichtbarkeit", { shift: 3, publishAudience: "pool", formContext: profileFormContext(currentThird) }, 303);
+  const currentThird = await previewDraft(3, "pool");
+  await admin("/dispo/sichtbarkeit", { shift: 3, publishAudience: "pool", revision: 1, formContext: profileFormContext(currentThird) }, 303);
   assert.doesNotMatch(await pending("/"), /Stadtfest West/);
   await pending("/schichten/1", undefined, 404);
   await leni("/schichten/2", undefined, 404);
@@ -313,8 +316,8 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   await addShift("Parallele Probe A", "60", 8, "14:00", "18:00");
   await addShift("Parallele Probe B", "60", 8, "15:00", "18:00");
   for (const shift of [4, 5]) {
-    const preview = await admin("/dispo/sichtbarkeit", { shift, audience: "pool" }, 200);
-    await admin("/dispo/sichtbarkeit", { shift, publishAudience: "pool", formContext: profileFormContext(preview) }, 303);
+    const preview = await previewDraft(shift, "pool");
+    await admin("/dispo/sichtbarkeit", { shift, publishAudience: "pool", revision: 1, formContext: profileFormContext(preview) }, 303);
     await interest(mira, shift, 303);
   }
   const overlap = await Promise.allSettled([4, 5].map(shift => admin("/dispo/einteilen", { shift, person: 2, revision: 1, formContext: placementContext }, 303)));
