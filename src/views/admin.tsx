@@ -7,6 +7,7 @@ import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import type { ShiftTimeErrors } from '../server/shift-time';
 import { ShiftTimeField } from './shift-time';
+import { InvitationWithdrawals } from './invitation-withdrawals';
 import { loadQualifications, loadRequests } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
@@ -208,8 +209,9 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
       FROM responses r JOIN people p ON p.id=r.person
       WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`,
     [shift.id, shift.ends, shift.starts]),
-    rows<{id:number;name:string}>(db,
-      'SELECT p.id,p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id', [shift.id]),
+    rows<{ id: number; name: string; email: string; invitation: string }>(db,
+      'SELECT p.id,p.name,p.email,i.attempt AS invitation FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id',
+      [shift.id]),
   ]);
   const now = new Date().toISOString();
   const upcoming = shift.starts > now && !shift.cancelled_at;
@@ -220,6 +222,11 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
   const label = shiftLabel(shift, timezone, title);
+  const replied = new Set(responses.map(response => response.person));
+  const unanswered = invited.filter(person => !replied.has(person.id)).map(person => ({
+    ...person, label: invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
+      ? `${person.name} (${person.email})` : person.name,
+  }));
   const replyName = (response: NamedReply) => responses.some(other =>
     other.person !== response.person && visibleText(other.name) === visibleText(response.name))
     ? `${response.name} (${response.email})` : response.name;
@@ -240,6 +247,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
         </select>}</Field>
       <Submit>Veröffentlichung prüfen</Submit></Form>}
     {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person => person.name).join(', ')}</p>}
+    {upcoming && shift.visibility === 'invite' && <InvitationWithdrawals people={unanswered} shift={shift.id} shiftLabel={label} formContext={formContext}/>}
     {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"
       detail={<p>„{shift.title}“ ist anschließend für weitere Bewerbungen und Einteilungen geschlossen. Die erwartete Vergütung für diese Schicht entfällt im Portal.</p>}>

@@ -76,17 +76,23 @@ export async function missingQualifications(db: Query, shift: Shift, person: num
     .map(requirement => requirement.name);
 }
 
-export async function canSee(db: Query, shift: Shift, person: number) {
-  if (shift.cancelled_at) return false;
-  return shift.visibility === 'pool' || (shift.visibility === 'invite' && Boolean(await first(db,
-    'SELECT 1 FROM invitations WHERE shift=$1 AND person=$2', [shift.id, person])));
+export async function shiftAccess(db: Query, shift: Shift, person: number): Promise<{ invitation?: string } | undefined> {
+  if (shift.cancelled_at) return;
+  if (shift.visibility === 'pool') return {};
+  if (shift.visibility === 'invite') {
+    return first(db, 'SELECT attempt AS invitation FROM invitations WHERE shift=$1 AND person=$2', [shift.id, person]);
+  }
 }
 
 export const changedInterest = 'Die Rückmeldung hat sich geändert. Bitte öffne die Schichtdetails erneut.';
+export const changedInvitation = 'Die Einladung hat sich geändert. Bitte öffne die Schichtdetails erneut.';
 
-export async function respond(db: Query, shiftId: number, person: number, revision: number, answers: string[], timezone: string) {
+export async function respond(db: Query, shiftId: number, person: number, revision: number, answers: string[], timezone: string,
+  invitation: FormDataEntryValue | null) {
   const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1', [shiftId]);
-  requireInput(shift && await canSee(db, shift, person), 'Der Einsatz ist nicht verfügbar.');
+  const access = shift && await shiftAccess(db, shift, person);
+  requireInput(shift && access, 'Der Einsatz ist nicht verfügbar.');
+  requireInput(!access.invitation || access.invitation === invitation, changedInvitation);
   requireInput(shift.starts > new Date().toISOString(), 'Die Schicht hat bereits begonnen.');
   const current = await first<Reply>(db, 'SELECT * FROM responses WHERE shift=$1 AND person=$2', [shiftId, person]);
   const submittedAnswers = JSON.stringify(answers);
@@ -115,7 +121,7 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
   requireInput(shift && !shift.cancelled_at, 'Die Schicht steht nicht mehr zur Besetzung bereit.');
   if (response.status === 'assigned') return;
   requireInput(response.status === 'interested' && response.person_status === 'active' && !response.access_suspended
-    && await canSee(db, shift, person), 'Es liegt keine gültige Einsatzbewerbung vor.');
+    && await shiftAccess(db, shift, person), 'Es liegt keine gültige Einsatzbewerbung vor.');
   requireInput(shift.starts > new Date().toISOString(), 'Die Schicht hat bereits begonnen.');
   requireInput(shift.filled < shift.slots, 'Alle Plätze sind bereits besetzt.');
   const missing = await missingQualifications(db, shift, person, 'assign', timezone);
@@ -152,8 +158,24 @@ export async function inviteToShift(db: Query, shift: number, person: number) {
     AND EXISTS (SELECT 1 FROM people WHERE id=$3 AND role='staff' AND status='active' AND access_suspended=0)`,
   [shift, new Date().toISOString(), person]);
   requireInput(open, 'Eine Einladung benötigt eine offene Einladungsschicht und ein aktives Poolmitglied.');
-  const result = await db.query('INSERT INTO invitations VALUES ($1,$2) ON CONFLICT DO NOTHING', [shift, person]);
+  const result = await db.query('INSERT INTO invitations (shift,person) VALUES ($1,$2) ON CONFLICT (shift,person) DO NOTHING', [shift, person]);
   if (result.rowCount === 1) await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shift]);
+}
+
+export async function withdrawInvitation(db: Query, shift: number, person: number, attempt: FormDataEntryValue | null) {
+  const open = await first(db, `SELECT 1 FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL AND starts>$2`,
+    [shift, new Date().toISOString()]);
+  requireInput(open, 'Die Einladungsschicht ist nicht mehr offen.');
+  const current = await first<{ attempt: string }>(db, 'SELECT attempt FROM invitations WHERE shift=$1 AND person=$2', [shift, person]);
+  const conflict = 'Die Einladung hat sich geändert oder wurde bereits beantwortet. Prüfe den aktuellen Stand an der Schicht.';
+  requireInput(typeof attempt === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(attempt), conflict);
+  if (!current) return;
+  requireInput(current.attempt === attempt, conflict);
+  const deleted = await db.query(`DELETE FROM invitations WHERE shift=$1 AND person=$2 AND attempt=$3
+    AND EXISTS (SELECT 1 FROM shifts WHERE id=$1 AND cancelled_at IS NULL AND starts::timestamptz>clock_timestamp())
+    AND NOT EXISTS (SELECT 1 FROM responses WHERE shift=$1 AND person=$2)`, [shift, person, attempt]);
+  requireInput(deleted.rowCount === 1, conflict);
+  await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shift]);
 }
 
 export async function releasePlace(db: Query, shift: number, person: number, revision: number) {
