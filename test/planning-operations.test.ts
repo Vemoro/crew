@@ -23,6 +23,10 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   await slot(3, "Vorbereitung", at(-3), at(-2), 0);
   await slot(4, "Einlass", at(-1), at(1), 0);
   await slot(6, "Zurückgenommene Schicht", at(27), at(28), 0);
+  await slot(7, "Aufbau", at(48), at(49), 0);
+  await slot(8, "Gemischte Belegung", at(50), at(51), 0);
+  await db.query("UPDATE shifts SET slots=3,anonymous_assigned=1 WHERE id=8");
+  await db.query("INSERT INTO responses (shift,person,status,answers) VALUES (8,2,'assigned','[]'),(8,3,'interested','[]')");
   await db.query("UPDATE shifts SET cancelled_at=now() WHERE id=6");
   await db.query(`INSERT INTO invitations VALUES (1,2),(2,2),(1,3),(4,2);
     INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','[]'),(2,2,'assigned','[]'),(3,2,'assigned','[]'),(4,2,'assigned','[]');`);
@@ -46,6 +50,18 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   const newSession = await login("dispo@example.test");
   const home = (await visit("/dispo", { cookie: admin })).body;
   const formContext = profileFormContext(home);
+  function cancellationDialog(html: string, id: number) {
+    const dialog = new RegExp(`<dialog id="cancel-dispo-${id}"[^>]*>.*?</dialog>`, "s").exec(html);
+    assert.ok(dialog);
+    return dialog[0];
+  }
+  assert.match(cancellationDialog(home, 1), /Stadtfest · Aufbau · [^<]+<\/strong> bis [^<]+<\/p><p>1 von 1 Plätzen besetzt/);
+  assert.match(cancellationDialog(home, 7), /Stadtfest · Aufbau · [^<]+<\/strong> bis [^<]+<\/p><p>0 von 1 Plätzen besetzt/);
+  assert.notEqual(cancellationDialog(home, 1).match(/<strong>([^<]+)/)?.[1], cancellationDialog(home, 7).match(/<strong>([^<]+)/)?.[1]);
+  assert.match(cancellationDialog(home, 8), /2 von 3 Plätzen besetzt/);
+  assert.doesNotMatch(cancellationDialog(home, 8), /Mira|Leni/);
+  await db.query("DELETE FROM shifts WHERE id=7");
+  await db.query("DELETE FROM responses WHERE shift=8; DELETE FROM shifts WHERE id=8");
   const byId = async (id: number) => (await db.query(shiftQuery + " WHERE s.id=$1", [id])).rows[0];
   const correctionSnapshot = async () => ({ events: (await db.query("SELECT location,instructions,revision FROM events")).rows,
     shifts: (await db.query("SELECT id,locked_location,locked_instructions,placement_revision FROM shifts ORDER BY id")).rows });
@@ -162,7 +178,9 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   }
   await visit("/dispo/schicht-zuruecknehmen", { cookie: admin, data: { shift: 1, revision: 3 }, expected: 422 });
   await visit("/dispo/schicht-zuruecknehmen", { cookie: leni, data: cancel, expected: 404 });
-  await visit("/dispo/schicht-zuruecknehmen", { cookie: admin, data: { ...cancel, revision: 2 }, expected: 422 });
+  const changedCancellation = await visit("/dispo/schicht-zuruecknehmen", { cookie: admin, data: { ...cancel, revision: 2 }, expected: 422 });
+  assert.match(changedCancellation.body, /href="#shift-1">Zur Schicht mit der Fehlermeldung/);
+  assert.match(cancellationDialog(changedCancellation.body, 1), /1 von 1 Plätzen besetzt/);
   await visit("/dispo/schicht-zuruecknehmen", { cookie: admin, data: { ...cancel, shift: 4, revision: 1 }, expected: 422 });
   assert.deepEqual(await byId(1), beforeCancel);
   assert.match((await visit("/", { cookie: leni })).body, /Erwartete Vergütung<\/span><strong>80,00\s€/);
