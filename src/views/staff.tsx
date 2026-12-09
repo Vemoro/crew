@@ -5,10 +5,11 @@ import { localCalendarDate } from '../server/calendar';
 import { first, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
 import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, overlappingAssignments,
-  ownAssignmentConflicts, shiftQuery, type AssignmentConflict, type Reply, type Shift } from '../server/planning';
+  ownAssignmentConflicts, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
+import { AssignmentConflicts } from './assignment-conflicts';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, date, money, page, valueOf, type StatusName } from './ui';
+  Submit, money, page, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -136,21 +137,8 @@ function ShiftList({ shifts, render, timezone, empty }: { shifts: Shift[]; rende
     <ShiftFacts shift={shift} timezone={timezone}/>{render(shift)}</li>)}</ul> : <Empty>{empty}</Empty>;
 }
 
-function AssignmentConflicts({ shifts, timezone }: { shifts: AssignmentConflict[]; timezone: string }) {
-  if (!shifts.length) return null;
-  return <div>
-    <p><strong>Du bist zeitgleich bereits eingeteilt.</strong></p>
-    <ul>{shifts.map(shift => <li key={shift.id}>{shift.event_title} · {shift.title}
-      <br/>{date(shift.starts, timezone)} bis {date(shift.ends, timezone)}</li>)}</ul>
-    <p><a href="/#einteilungen">Meine Einteilungen ansehen</a></p>
-  </div>;
-}
-
-function Offer({ shift, missing, assignments, timezone }: {
-  shift: Shift; missing: string[]; assignments: Shift[]; timezone: string;
-}) {
+function Offer({ shift, missing }: { shift: Shift; missing: string[] }) {
   return <>{missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
-    <AssignmentConflicts shifts={overlappingAssignments(shift, assignments)} timezone={timezone}/>
     <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a></>;
 }
 
@@ -212,8 +200,11 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
             <Cancellation shift={shift} revision={states.get(shift.id)!.revision} formContext={profileOptions.formContext}/></>}</>;
       }}/></Box>
     <Box title="Offene Schichten" id="schichten"><ShiftList shifts={open} timezone={timezone} empty="Zurzeit gibt es keine neuen Schichtangebote für dich."
-      render={shift => <Offer shift={shift} assignments={currentAssignments} timezone={timezone} missing={missingRequirementsForShift(shift, verified, timezone)
-        .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>}/></Box>
+      render={shift => <>
+        <AssignmentConflicts shifts={overlappingAssignments(shift, currentAssignments)} timezone={timezone}/>
+        <Offer shift={shift} missing={missingRequirementsForShift(shift, verified, timezone)
+          .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>
+      </>}/></Box>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
       render={shift => <><p><Status state={state(shift)}/></p>
         {visibleOffers.has(shift.id) && ['interested', 'assigned'].includes(state(shift)) &&
