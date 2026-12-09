@@ -28,6 +28,8 @@ Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und be
 
 Wenn die Verfügbarkeit seit dem Öffnen des Personalprofils erneut gespeichert wurde, zeigt Crew beim Speichern den aktuellen Stand und den eigenen Entwurf. Das Personal kann den Entwurf übernehmen oder verwerfen.
 
+Im Personalprofil kannst du unter „Nicht verfügbare Tage“ einzelne Daten ab heute ergänzen und wieder entfernen. Crew verwendet die Zeitzone der Instanz. Bei einer betroffenen Schicht sieht die Dispo den Tag an deiner Rückmeldung. Eine Einteilung bleibt möglich.
+
 Öffne unter „Als Nächstes“ bei deiner bestätigten, noch nicht begonnenen Schicht „Schicht ansehen“. Wenn die Dispo einen Treffpunkt oder Hinweise hinterlegt hat, findest du den Text im Abschnitt „Treffpunkt und Hinweise“.
 
 Für einen neuen Eintrag wähle im Profil „Qualifikation einreichen“. Öffne einen vorhandenen Eintrag über „Nachweis bearbeiten“. Markiere „Vorhandene PDF behalten“, wenn du die Datei weiterverwenden möchtest. Wähle eine neue PDF aus, wenn du die Datei ersetzen möchtest. „Änderungen prüfen“ öffnet die Rückfrage. Nach der Bestätigung prüft die Dispo den neuen Stand. Ohne JavaScript bestätigst du die Änderungen über das Kontrollkästchen im Formular. Wenn sich der Nachweis inzwischen geändert hat, öffne den aktuellen Stand erneut.

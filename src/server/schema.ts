@@ -96,6 +96,12 @@ const migrations = [schema,
     ADD CONSTRAINT qualification_requests_state_check CHECK (state IN ('open','submitted','done','withdrawn'))`,
   eventCreationSchema,
   'ALTER TABLE shifts ADD COLUMN draft_request uuid UNIQUE',
+  `CREATE TABLE unavailable_days (
+    id integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    person integer NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    day date NOT NULL,
+    UNIQUE (person,day)
+  )`,
 ];
 
 export async function schemaReady(db: Query) {
