@@ -132,7 +132,8 @@ test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar
   const { pool, close } = await createTestDatabase();
   t.after(close);
   await pool.query(`ALTER TABLE shifts DROP COLUMN draft_request;
-    DELETE FROM crew_schema WHERE version=5;
+    DROP TABLE placement_decisions;
+    DELETE FROM crew_schema WHERE version>=5;
     INSERT INTO events (title,location,revision) VALUES ('Synthetischer Einsatz','Musterhalle',7);
     INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility)
       VALUES (1,'Alter Entwurf','2099-05-09T10:00:00.000Z','2099-05-09T12:00:00.000Z',2,1800,'[]','[]','draft');`);

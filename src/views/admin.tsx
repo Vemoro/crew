@@ -8,6 +8,7 @@ import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications,
 import type { ShiftTimeErrors } from '../server/shift-time';
 import { ShiftTimeField } from './shift-time';
 import { loadQualifications, loadRequests } from './staff';
+import { PlacementDecisions, type PlacementDecision } from './placement-decisions';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
@@ -200,7 +201,7 @@ function DraftQuestions({ stored }: { stored: string }) {
 }
 
 async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
-  const [responses, invited] = await Promise.all([
+  const [responses, invited, decisions] = await Promise.all([
     rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended,
       CASE WHEN r.status='interested' THEN
         (SELECT planned.id ${assignmentOverlapQuery} AND booked.person=r.person ORDER BY planned.starts,planned.id LIMIT 1)
@@ -210,6 +211,9 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     [shift.id, shift.ends, shift.starts]),
     rows<{id:number;name:string}>(db,
       'SELECT p.id,p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id', [shift.id]),
+    shift.visibility === 'draft' ? [] : rows<PlacementDecision>(db,
+      'SELECT d.id,d.person,d.decision,d.occurred_at,p.name FROM placement_decisions d JOIN people p ON p.id=d.person WHERE d.shift=$1 ORDER BY d.id',
+      [shift.id]),
   ]);
   const now = new Date().toISOString();
   const upcoming = shift.starts > now && !shift.cancelled_at;
@@ -223,8 +227,10 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const replyName = (response: NamedReply) => responses.some(other =>
     other.person !== response.person && visibleText(other.name) === visibleText(response.name))
     ? `${response.name} (${response.email})` : response.name;
-  const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
-    personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
+  const labelledReplies = responses.map(response => ({ response, personLabel: replyName(response) }));
+  const personLabels = new Map(labelledReplies.map(({ response, personLabel }) => [response.person, personLabel]));
+  const replies = await Promise.all(labelledReplies.map(async ({ response, personLabel }) => <ShiftReply key={response.person} shift={shift} response={response}
+    personLabel={personLabel} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={-1} key={shift.id}><h3>{title}</h3>
@@ -248,7 +254,8 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     {upcoming && shift.visibility === 'invite' && (available.length > 0 ? <Invitation shift={shift} staff={available} formContext={formContext}/>
       : <Empty>{eligible.length ? 'Alle einladbaren Poolmitglieder sind bereits eingeladen.'
         : 'Zurzeit kann kein Poolmitglied eingeladen werden.'}</Empty>)}
-    {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Rückmeldungen.</Empty>}</div>;
+    {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Rückmeldungen.</Empty>}
+    {shift.visibility !== 'draft' && <PlacementDecisions entries={decisions} labels={personLabels} timezone={timezone}/>}</div>;
 }
 
 function EventReference({ event, formContext, failure }: { event: CrewEvent; formContext: string; failure?: Failure }) {
