@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
@@ -18,6 +19,7 @@ export interface Failure {
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number };
 type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
+type InvitedPerson = { id: number; name: string; email: string; access_suspended: number };
 
 async function staffReview(db: Query, person: Staff, formContext: string, today: string, failure?: Failure, selected = false, reviewTarget?: string) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
@@ -199,6 +201,18 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
+function SavedInvitations({ invited, upcoming }: { invited: InvitedPerson[]; upcoming: boolean }) {
+  return <p>Eingeladen: {invited.map((person, index) => {
+    const restricted = upcoming && Boolean(person.access_suspended);
+    const sameName = restricted && invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name));
+    const label = sameName ? `${person.name} (${person.email})` : person.name;
+    return <Fragment key={person.id}>{index > 0 && ', '}{label}
+      {restricted && <> · <a href={`/dispo?profil=${person.id}#person-${person.id}`}
+        aria-label={`Zugang gesperrt: ${label}`}>Zugang gesperrt</a></>}
+    </Fragment>;
+  })}</p>;
+}
+
 async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
   const [responses, invited] = await Promise.all([
     rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended,
@@ -208,8 +222,8 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
       FROM responses r JOIN people p ON p.id=r.person
       WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`,
     [shift.id, shift.ends, shift.starts]),
-    rows<{id:number;name:string}>(db,
-      'SELECT p.id,p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id', [shift.id]),
+    rows<InvitedPerson>(db, `SELECT p.id,p.name,p.email,p.access_suspended FROM invitations i
+      JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id`, [shift.id]),
   ]);
   const now = new Date().toISOString();
   const upcoming = shift.starts > now && !shift.cancelled_at;
@@ -239,7 +253,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
           <option value="invite">Nur eingeladene Personen</option>
         </select>}</Field>
       <Submit>Veröffentlichung prüfen</Submit></Form>}
-    {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person => person.name).join(', ')}</p>}
+    {shift.visibility === 'invite' && invited.length > 0 && <SavedInvitations invited={invited} upcoming={upcoming}/>}
     {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"
       detail={<p>„{shift.title}“ ist anschließend für weitere Bewerbungen und Einteilungen geschlossen. Die erwartete Vergütung für diese Schicht entfällt im Portal.</p>}>
