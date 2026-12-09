@@ -58,6 +58,8 @@ Schema 6 legt eine eigene Tabelle für interne Anzeigenentwürfe an. Vorhandene 
 
 Schema 7 legt die Tabelle für freigegebene Anzeigenfassungen an und erhält vorhandene Entwürfe. Prüfe nach der Migration `/ready`. Bestätige für einen gespeicherten synthetischen Entwurf an einer bevorstehenden Schicht mit freien Plätzen eine Freigabe für einen fiktiven Kanal. Für den Rückweg verwende den Crew-Stand für Schema 6 und die passende Vorupdate-Sicherung. Diese Sicherung enthält keine nach dem Update erzeugten Freigaben. Sichere benötigte Fassungen vor der Wiederherstellung separat. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 8 ergänzt Portalvorgänge für manuell übertragene Anzeigen. Vorhandene Freigaben bleiben erhalten und erzeugen keine Portalvorgänge. Prüfe nach `/ready`, ob sich eine synthetische Referenz zu einem fiktiven Kanal erfassen und abschließen lässt. Für den Rückweg benötigst du den Crew-Stand für Schema 7 und die Vorupdate-Sicherung. Sichere benötigte neue Portalvorgänge vor der Wiederherstellung separat. [Sicherung und Wiederherstellung](sicherung.md)
+
 ## Zugang sperren oder wiederherstellen
 
 Personal und Dispo wählen unten in der Navigation bei ihrem Kontonamen **Passwort ändern**. Öffne auf dem Smartphone zuerst **Menü**. Gib das bisherige Passwort ein und bestätige das neue Passwort. Es muss sich vom bisherigen unterscheiden und 12 bis 128 Zeichen ohne Zeilenumbruch enthalten. Anschließend meldet Crew alle bisherigen Sitzungen dieses Kontos ab. Melde dich mit dem neuen Passwort wieder an.

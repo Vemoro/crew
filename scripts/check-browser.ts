@@ -167,6 +167,12 @@ try {
   assert.equal(await admin.locator(":focus").textContent(), "Abbrechen");
   await admin.getByRole("button", { name: "Fassung freigeben" }).click();
   await admin.getByText(/Fiktiver Kanal West.*Letzte Freigabe/).waitFor();
+  await admin.getByText(/Fiktiver Kanal West.*Letzte Freigabe/).click();
+  await admin.getByLabel("Externe Anzeigenreferenz").fill("Synthetische Anzeige 1");
+  await admin.getByRole("button", { name: "Übermittlung vermerken" }).click();
+  await admin.getByText(/Synthetische Anzeige 1.*Sichtprüfung offen/).click();
+  await admin.getByRole("button", { name: /^Sichtbarkeit bestätigen:/ }).click();
+  await admin.getByText(/Synthetische Anzeige 1.*Sichtbarkeit bestätigt/).waitFor();
   await admin.getByRole("link", { name: "Zur Schicht", exact: true }).click();
   await staffMobile.goto(origin);
   const mobileMenu = staffMobile.getByText("Menü", { exact: true });

@@ -11,8 +11,8 @@ test('Anzeigenfreigabe hält bestätigte Fassungen je Kanal fest und weist alte 
   await seedPerson(db, 'dispo@example.test', 'Dispo Beispiel', password, 'admin');
   await seedPerson(db, 'nord@example.test', 'Dispo Nord', password, 'admin');
   const staff = await seedPerson(db, 'mira@example.test', 'Mira Beispiel', password);
-  await db.query(`DROP TABLE advertisement_approvals;
-    DELETE FROM crew_schema WHERE version=7;
+  await db.query(`DROP TABLE advertisement_portals,advertisement_approvals;
+    DELETE FROM crew_schema WHERE version>=7;
     INSERT INTO events (id,title,location,instructions,reference)
       VALUES (10,'Internes Stadtfest','Interner Ort','Interner Treffpunkt','Interne Kennung');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
@@ -22,7 +22,7 @@ test('Anzeigenfreigabe hält bestätigte Fassungen je Kanal fest und weist alte 
   const oldDraft = (await db.query('SELECT * FROM advertisement_drafts')).rows;
   await Promise.all([migrate(db), migrate(db)]);
   assert.deepEqual((await db.query('SELECT * FROM advertisement_drafts')).rows, oldDraft);
-  assert.deepEqual((await db.query('SELECT version FROM crew_schema ORDER BY version')).rows.map(row => row.version), [1,2,3,4,5,6,7]);
+  assert.deepEqual((await db.query('SELECT version FROM crew_schema ORDER BY version')).rows.map(row => row.version), [1,2,3,4,5,6,7,8]);
   const origin = await database.start();
   async function visit(target: string, cookie = '', data?: FormFields, expected = 200) {
     const response = await fetch(origin + target, {
