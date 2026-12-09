@@ -1,6 +1,6 @@
 # Tage im Personalprofil erfassen und in der Dispo sehen
 
-Basis adc13183ea964224fcccb6022c39d03f16325c8f. Head 6b0f77ee24251cdc7b92ac997ee695a0c5edbb7a.
+Basis adc13183ea964224fcccb6022c39d03f16325c8f. Head 89d2a2961f66e4585cfd8af23903ed71967eb79d.
 Gleicher synthetischer Profil- und Schichtbestand. Der Profilbereich zeigt die Angabe eines Tages, die Dispo den zugehörigen Planungshinweis.
 
 | Ansicht und Engine | Vorher | Nachher |
