@@ -42,7 +42,7 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   const admin = await logIn('dispo@example.test');
   const staff = await logIn('mira.1@example.test');
   const formContext = profileFormContext(await (await visit('/dispo', admin)).text());
-  const invite = (person: number, cookie = admin) => visit('/dispo/einladen', cookie, { shift: 11, person, formContext });
+  const invite = (person: number, cookie = admin, revision = 1) => visit('/dispo/einladen', cookie, { shift: 11, person, formContext, revision });
   const panel = (body: string, shift: number) => body.split(`id="shift-${shift}"`)[1].split('class="shift"')[0];
   assert.equal((await invite(first.id, staff)).status, 404);
   assert.deepEqual((await Promise.all([invite(first.id), invite(first.id)])).map(reply => reply.status), [303, 303]);
@@ -56,7 +56,7 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   assert.deepEqual((await pool.query(`SELECT placement_revision, (SELECT count(*)::integer FROM invitations WHERE shift=11) AS invites,
     (SELECT count(*)::integer FROM responses WHERE shift=11 AND status='assigned') AS places FROM shifts WHERE id=11`)).rows,
   [{ placement_revision: 2, invites: 1, places: 1 }]);
-  assert.equal((await invite(second.id)).status, 303);
+  assert.equal((await invite(second.id, admin, 2)).status, 303);
   const full = panel(await (await visit('/dispo', admin)).text(), 11);
   assert.match(full, /Eingeladen: Mira Nord, Mira Nord/);
   assert.match(full, /Alle einladbaren Poolmitglieder sind bereits eingeladen/);

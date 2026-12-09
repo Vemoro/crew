@@ -2,7 +2,7 @@ import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
-import { assign, cancelShift, changedInterest, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
+import { assign, cancelShift, changedInterest, correctEvent, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement } from './planning';
 import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
 import { shiftTimes } from './shift-time';
@@ -43,7 +43,7 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
     const revision = replyFormRevision(form);
     requireInput(revision !== undefined, changedInterest);
     const answers = form.getAll('answer').map(value => typeof value === 'string' ? value.trim() : '');
-    await respond(db, shift, user.id, revision, answers, timezone);
+    await respond(db, shift, user.id, revision, answers, timezone, form.get('invitation'));
   } else {
     const status = field(form, 'status', 10);
     requireInput(status === 'interested' || status === 'assigned', 'Antwortstatus prüfen.');
@@ -98,7 +98,7 @@ async function changeShift(db: Query, shift: number, path: string, form: FormDat
     const published = await db.query(`UPDATE shifts SET visibility=$1,placement_revision=placement_revision+1
       WHERE id=$2 AND visibility='draft' AND starts>$3 AND cancelled_at IS NULL`, [visibility, shift, new Date().toISOString()]);
     requireInput(published.rowCount === 1, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
-  } else if (path === '/dispo/einladen') await inviteToShift(db, shift, id(form, 'person'));
+  } else if (path === '/dispo/einladen') await inviteToShift(db, shift, id(form, 'person'), id(form, 'revision'));
   else await assign(db, shift, id(form, 'person'), id(form, 'revision'), timezone);
   return `/dispo#shift-${shift}`;
 }
@@ -180,6 +180,11 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     }
     case '/dispo/einsatz': return addEvent(db, form, creator, formContext);
     case '/dispo/schicht': return addShift(db, form, creator, shiftSecret, formContext, timezone);
+    case '/dispo/einladung-zuruecknehmen': {
+      const shift = id(form, 'shift');
+      await withdrawInvitation(db, shift, id(form, 'person'), form.get('invitation'));
+      return `/dispo#shift-${shift}`;
+    }
     case '/dispo/sichtbarkeit':
     case '/dispo/einladen':
     case '/dispo/einteilen': {

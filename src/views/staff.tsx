@@ -4,7 +4,7 @@ import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { first, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
-import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, shiftQuery, type Reply, type Shift } from '../server/planning';
+import { changedInterest, missingRequirements, missingRequirementsForShift, shiftAccess, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, money, page, valueOf, type StatusName } from './ui';
@@ -224,7 +224,8 @@ type InterestFailure = { message: string; form: FormData; answerIndex?: number; 
 
 export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, failure?: InterestFailure) {
   const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts>$2', [id,new Date().toISOString()]);
-  if (!shift || !await canSee(db, shift, user.id)) return null;
+  const access = shift && await shiftAccess(db, shift, user.id);
+  if (!shift || !access) return null;
   const [requirements, response] = await Promise.all([
     missingRequirements(db, shift, user.id, timezone),
     first<Reply>(db,'SELECT * FROM responses WHERE shift=$1 AND person=$2',[id,user.id]),
@@ -234,7 +235,8 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const questions = JSON.parse(shift.questions) as string[];
   const hasActiveReply = response?.status === 'interested' || response?.status === 'assigned';
   const revision = response?.revision ?? 0;
-  const reopen = failure && (hasActiveReply || replyFormRevision(failure.form) !== revision || failure.form.get('formContext') !== formContext);
+  const reopen = failure && (hasActiveReply || replyFormRevision(failure.form) !== revision || failure.form.get('formContext') !== formContext
+    || Boolean(access.invitation && failure.form.get('invitation') !== access.invitation));
   const answers = reopen || failure?.invalidCount ? [] : failure?.form.getAll('answer') ?? [];
   const answerIndex = !reopen && !beforeApplication.size ? failure?.answerIndex : undefined;
   const alert = reopen && failure.answerIndex !== undefined ? changedInterest : failure?.message;
@@ -262,6 +264,7 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
         {full && <p>Alle Plätze sind belegt. Mit deiner Rückmeldung meldest du Interesse. Die Dispo bestätigt eine mögliche Einteilung später.</p>}
         <Form action="/interesse"><Hidden name="shift" value={id}/>
         <Hidden name="formContext" value={formContext}/><Hidden name="replyRevision" value={revision}/>
+        {access.invitation && <Hidden name="invitation" value={access.invitation}/>}
         {questions.map((question, index) => <Field title={question} key={index} error={answerIndex === index ? failure?.message : undefined}>{control => <textarea {...control} name="answer" maxLength={2000} required autoFocus={answerIndex === index}
           defaultValue={typeof answers[index] === 'string' ? answers[index].slice(0,2000) : ''}/>}</Field>)}
         <Submit>{full ? 'Interesse für die Nachbesetzung melden' : 'Interesse melden'}</Submit></Form></Box>}</> });
