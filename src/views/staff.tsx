@@ -7,7 +7,7 @@ import { replyFormRevision } from '../server/forms';
 import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, money, page, valueOf, type StatusName } from './ui';
+  Submit, date, money, page, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -181,7 +181,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const upcomingProofs = new Map(upcoming
     .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
   const tasks = responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
-    .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
+    .map(shift => ({ shift, missing: [...new Set(missingNames(shift))] })).filter(task => task.missing.length > 0);
   const responsesByStart = [...responses, ...cancelledInvites].sort((a, b) => a.starts.localeCompare(b.starts));
   const current = responsesByStart.filter(shift => shift.ends > now);
   const history = responsesByStart.filter(shift => shift.ends <= now).reverse();
@@ -215,7 +215,11 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     <Box title="Aufgaben" id="aufgaben"><Requests entries={requests} actions={request => request.state === 'open' &&
       <a href={`/?nachforderung=${requestedNameKey(profileOptions.formContext, request)}#qualifikation-einreichen`}
         aria-label={`Bezeichnung übernehmen: ${request.name}`}>Bezeichnung übernehmen</a>}/>{user.review_note && <p>{user.review_note}</p>}
-      {tasks.length ? <><ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul>
+      {tasks.length ? <><ul className="items">{tasks.map(({ shift, missing }) => {
+        const label = `${shift.event_title} · ${shift.title} · ${date(shift.starts, timezone)}`;
+        return <li key={shift.id}><strong>{visibleOffers.has(shift.id) ? <a href={`/schichten/${shift.id}`}>{label}</a> : label}</strong>
+          <ul>{missing.map(name => <li key={name}>{name} prüfen lassen</li>)}</ul></li>;
+      })}</ul>
         <p><a href="/#profil">Qualifikationen ansehen</a></p></> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}</Box>
     <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
 }

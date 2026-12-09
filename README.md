@@ -32,6 +32,8 @@ Wenn die Verfügbarkeit seit dem Öffnen des Personalprofils erneut gespeichert 
 
 Für einen neuen Eintrag wähle im Profil „Qualifikation einreichen“. Öffne einen vorhandenen Eintrag über „Nachweis bearbeiten“. Markiere „Vorhandene PDF behalten“, wenn du die Datei weiterverwenden möchtest. Wähle eine neue PDF aus, wenn du die Datei ersetzen möchtest. „Änderungen prüfen“ öffnet die Rückfrage. Nach der Bestätigung prüft die Dispo den neuen Stand. Ohne JavaScript bestätigst du die Änderungen über das Kontrollkästchen im Formular. Wenn sich der Nachweis inzwischen geändert hat, öffne den aktuellen Stand erneut.
 
+Unter „Aufgaben“ stehen fehlende Nachweise zu offenen Bewerbungen beim jeweiligen Einsatz und Termin. Solange du das Schichtdetail öffnen kannst, führt der Schichtname direkt dorthin. „Qualifikationen ansehen“ öffnet dein Profil.
+
 Bei einer offenen Nachforderung führt „Bezeichnung übernehmen“ zum Formular „Qualifikation einreichen“. Crew füllt die Bezeichnung aus. Für einen neuen Eintrag kannst du Datum und PDF ergänzen und den Nachweis einreichen. Öffne einen vorhandenen gleichnamigen Nachweis im Profil über „Nachweis bearbeiten“.
 
 ## So läuft ein Einsatz
