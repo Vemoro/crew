@@ -12,15 +12,23 @@ import { formSessionContext, id, readForm, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
 import { schemaReady } from './schema';
 import { ShiftTimeInputError } from './shift-time';
+import { UnavailableDayError, unavailableDayPath } from './unavailable-days';
 import { webConfig } from './web-config';
 
-const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
+const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation' || path === unavailableDayPath;
 const responseReturn = { href: '/#bewerbungen', label: 'Zu meinen Rückmeldungen' };
 const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
 
 function staffFormReturn(path: string) {
   if (path === '/absagen') return responseReturn;
+  if (path === unavailableDayPath) return { href: '/#nicht-verfuegbar', label: 'Zu meinen nicht verfügbaren Tagen' };
   if (profileFormPath(path)) return profileReturn;
+}
+
+function availabilityFailure(error: AvailabilityConflictError | UnavailableDayError, formContext: string) {
+  return error instanceof AvailabilityConflictError
+    ? { formContext, availabilityConflict: { message: error.message, value: error.value } }
+    : { formContext, unavailableError: error.message };
 }
 
 function requireCurrentFormSession(user: Person, path: string, form: FormData, session?: string) {
@@ -93,7 +101,8 @@ async function checkReadiness(pool: Pool, method: string, respond: ReturnType<ty
   }
   await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
     (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
-    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1)`);
+    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
+    (SELECT unavailable_revision FROM people LIMIT 1), (SELECT day FROM unavailable_days LIMIT 1)`);
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 
@@ -222,9 +231,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '', staleSession?: string) {
     const { message } = error;
     if (path === '/konto/passwort' && user) return passwordView(user, context, error);
-    if (error instanceof AvailabilityConflictError && user?.role === 'staff') {
-      return staffHome(pool, user, timezone, { formContext: context, availabilityConflict: { message, value: error.value } });
-    }
+    if (user?.role === 'staff' && (error instanceof AvailabilityConflictError || error instanceof UnavailableDayError))
+      return staffHome(pool, user, timezone, availabilityFailure(error, context));
     if (user?.role === 'staff' && form && (error instanceof EvidenceInputError || error instanceof QualificationEditError)) {
       return staffHome(pool, user, timezone, error instanceof EvidenceInputError
         ? { formContext: context, evidenceFailure: { message, form, field: error.field }, replacementId: recordId(form.get('qualification')) }

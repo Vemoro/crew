@@ -6,6 +6,8 @@ import { first, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
 import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
+import { unavailableDays, type UnavailableDay } from '../server/unavailable-days';
+import { UnavailableDays } from './unavailable-days';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, money, page, valueOf, type StatusName } from './ui';
 
@@ -47,7 +49,8 @@ export async function loadRequests(db: Query, person: number, includeWithdrawn =
 type EvidenceFailure = { message: string; form: FormData; field: 'evidence' | 'validUntil' };
 type AvailabilityConflict = { message: string; value: string };
 type ProfileOptions = {
-  formContext: string; evidenceFailure?: EvidenceFailure; qualificationError?: string; replacementId?: number; availabilityConflict?: AvailabilityConflict;
+  formContext: string; evidenceFailure?: EvidenceFailure; qualificationError?: string; replacementId?: number;
+  availabilityConflict?: AvailabilityConflict; unavailableError?: string;
 };
 
 function AvailabilityForm({ user, formContext, conflict }: { user: Person; formContext: string; conflict?: AvailabilityConflict }) {
@@ -67,8 +70,9 @@ function requestedNameKey(context: string, request: QualificationRequest) {
   return createHash('sha256').update('crew-request-name\0').update(JSON.stringify([context, request.name, request.revision])).digest('hex');
 }
 
-function Profile({ user, qualifications, today, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestMissing, availabilityConflict }: ProfileOptions & {
-  user: Person; qualifications: Qualification[]; today: string; requestName?: string; requestMissing?: boolean;
+function Profile({ user, qualifications, unavailable, today, formContext, evidenceFailure, qualificationError,
+  replacementId, requestName, requestMissing, availabilityConflict, unavailableError }: ProfileOptions & {
+  user: Person; qualifications: Qualification[]; unavailable: UnavailableDay[]; today: string; requestName?: string; requestMissing?: boolean;
 }) {
   const failedReplacement = evidenceFailure?.form.get('qualification');
   const replacement = qualifications.find(entry => entry.id === replacementId && (!failedReplacement ||
@@ -76,6 +80,7 @@ function Profile({ user, qualifications, today, formContext, evidenceFailure, qu
   const stale = Boolean(failedReplacement && !replacement);
   return <Box title="Profil und Qualifikationen" id="profil" tabIndex={-1}>
     <AvailabilityForm user={user} formContext={formContext} conflict={availabilityConflict}/>
+    <UnavailableDays entries={unavailable} today={today} revision={user.unavailable_revision} formContext={formContext} error={unavailableError}/>
     <Qualifications entries={qualifications} today={today} editable={user.status !== 'rejected'}/>
     <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
     {user.status === 'rejected' && requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar."/>}
@@ -150,13 +155,16 @@ function Cancellation({ shift, revision, formContext }: { shift: Shift; revision
 
 export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string }, time = new Date()) {
   const { requestKey } = profileOptions;
-  const qualifications = await loadQualifications(db, user.id);
   const today = localCalendarDate(time, timezone);
+  const [qualifications, unavailable] = await Promise.all([
+    loadQualifications(db, user.id), unavailableDays(db, user.id, today),
+  ]);
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, formContext: profileOptions.formContext, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
       {user.review_note && <p>{user.review_note}</p>}</Box>
-      <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
+      <Profile user={user} qualifications={qualifications} unavailable={unavailable} today={today}
+        {...profileOptions} requestMissing={requestKey !== undefined}/></> });
   const now = time.toISOString();
   const [responses, relations, cancelledInvites, offers, requests] = await Promise.all([
     rows<Shift>(db, shiftQuery + ' JOIN responses r ON r.shift=s.id WHERE r.person=$1 ORDER BY s.starts', [user.id]),
@@ -217,7 +225,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         aria-label={`Bezeichnung übernehmen: ${request.name}`}>Bezeichnung übernehmen</a>}/>{user.review_note && <p>{user.review_note}</p>}
       {tasks.length ? <><ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul>
         <p><a href="/#profil">Qualifikationen ansehen</a></p></> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}</Box>
-    <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
+    <Profile user={user} qualifications={qualifications} unavailable={unavailable} today={today}
+      {...profileOptions} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
 }
 
 type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };

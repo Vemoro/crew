@@ -51,7 +51,7 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
   await assert.rejects(db.query("SELECT application_revision FROM people"), { code: "42703" });
   await assert.rejects(db.query("SELECT revision FROM qualification_requests"), { code: "42703" });
   await Promise.all([migrate(db), migrate(db)]);
-  assert.deepEqual(await versions(), [1, 2, 3, 4, 5]);
+  assert.deepEqual(await versions(), [1, 2, 3, 4, 5, 6]);
   assert.deepEqual((await db.query(profiles)).rows, old);
   assert.deepEqual((await db.query(requests)).rows, oldRequests);
   assert.deepEqual((await db.query("SELECT DISTINCT revision FROM qualification_requests")).rows, [{ revision: 1 }]);
@@ -65,10 +65,25 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
   else process.env.CREW_AUTH_SECRET = secret;
   const readiness = () => handler(new Request("http://localhost:8080/ready"));
   assert.equal((await readiness()).status, 200);
+  await db.query("ALTER TABLE people DROP COLUMN unavailable_revision; DROP TABLE unavailable_days");
+  assert.equal((await readiness()).status, 500);
+  await db.query("DELETE FROM crew_schema WHERE version=6");
+  assert.equal((await readiness()).status, 503);
+  await assert.rejects(writeTransaction(db, async tx => {
+    await ensureSchema(tx);
+    throw new Error("Synthetischer Abbruch vor dem Commit");
+  }), /Synthetischer Abbruch/);
+  assert.equal((await readiness()).status, 503);
+  await Promise.all([migrate(db), migrate(db)]);
+  assert.equal((await readiness()).status, 200);
+  assert.deepEqual((await db.query(profiles)).rows, old);
+
   await db.query("ALTER TABLE qualification_requests DROP COLUMN revision");
   assert.equal((await readiness()).status, 500);
   await db.query(`ALTER TABLE events DROP COLUMN creation_request, DROP COLUMN creator_auth_id;
     ALTER TABLE shifts DROP COLUMN draft_request;
+    ALTER TABLE people DROP COLUMN unavailable_revision;
+    DROP TABLE unavailable_days;
     DELETE FROM crew_schema WHERE version >= 3`);
   assert.equal((await readiness()).status, 503);
   await migrate(db);

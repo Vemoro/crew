@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Person } from '../server/auth';
 import { createPool, first, rows, writeTransaction, type Query } from '../server/db';
 import { normalizeEmail, requireInput } from '../server/inputs';
+import { unavailableDays } from '../server/unavailable-days';
 
 const context = 's.id AS shift_id,s.title AS shift_title,s.starts,s.ends,s.cancelled_at,e.title AS event_title';
 async function profile(db: Query, email: string) {
@@ -22,6 +23,7 @@ async function exportPerson(db: Query, email: string, destination: string) {
   const responses = await rows<{ questions: string; answers: string }>(db, `SELECT ${context},s.questions,r.status,r.answers,r.released_by_dispo,s.cents AS shift_cents
     FROM responses r JOIN shifts s ON s.id=r.shift JOIN events e ON e.id=s.event WHERE r.person=$1 ORDER BY s.starts,s.id`, [person.id]);
   const requests = await rows(db, 'SELECT name,note,state FROM qualification_requests WHERE person=$1 ORDER BY name', [person.id]);
+  const unavailable = await unavailableDays(db, person.id);
   mkdirSync(destination, { mode: 0o700 });
   const files: string[] = [];
   const write = (name: string, content: string | Buffer) => {
@@ -38,7 +40,7 @@ async function exportPerson(db: Query, email: string, destination: string) {
     });
     const payload = { format: 1, person, invitations,
       responses: responses.map(row => ({ ...row, questions: JSON.parse(row.questions), answers: JSON.parse(row.answers) })),
-      qualifications: exported, qualification_requests: requests };
+      qualifications: exported, qualification_requests: requests, unavailable_days: unavailable.map(entry => entry.day) };
     write('profil.json', JSON.stringify(payload, null, 2) + '\n');
   } catch (error) {
     for (const path of files) unlinkSync(path);

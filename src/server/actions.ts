@@ -1,4 +1,5 @@
 import { updatePoolAccess, type Person } from './auth';
+import { localCalendarDate } from './calendar';
 import { first, type Query } from './db';
 import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
@@ -6,8 +7,18 @@ import { assign, cancelShift, changedInterest, correctEvent, inviteToShift, rele
 import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
 import { shiftTimes } from './shift-time';
+import { addUnavailableDay, removeUnavailableDay, UnavailableDayError, unavailableDayPath } from './unavailable-days';
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
+  if (path === unavailableDayPath) {
+    if (form.has('unavailableId')) await removeUnavailableDay(db, user.id, id(form, 'unavailableId'));
+    else {
+      if (form.get('unavailableRevision') !== String(user.unavailable_revision))
+        throw new UnavailableDayError('Deine Liste hat sich geändert. Prüfe die aktuellen Tage und gib das Datum erneut ein.');
+      await addUnavailableDay(db, user.id, form.get('day'), localCalendarDate(new Date(), timezone));
+    }
+    return '/#nicht-verfuegbar';
+  }
   if (path === '/verfuegbarkeit') {
     const value = field(form, 'availability', 1000, false);
     const version = user.updatedAt.toISOString();

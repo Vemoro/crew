@@ -1,6 +1,6 @@
 import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
-import { localCalendarDate } from '../server/calendar';
+import { localCalendarDate, shiftCalendarDays } from '../server/calendar';
 import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
@@ -8,6 +8,7 @@ import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications,
 import type { ShiftTimeErrors } from '../server/shift-time';
 import { ShiftTimeField } from './shift-time';
 import { loadQualifications, loadRequests } from './staff';
+import { unavailableDayLabel } from './unavailable-days';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
@@ -17,7 +18,7 @@ export interface Failure {
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number };
-type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
+type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null; unavailable_days: string[] };
 
 async function staffReview(db: Query, person: Staff, formContext: string, today: string, failure?: Failure, selected = false, reviewTarget?: string) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
@@ -146,6 +147,8 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
     {response.status === 'assigned' && needsQualification && missing.length > 0 && <p>Besetzung prüfen. Fehlende geprüfte Nachweise: {missing.join(', ')}</p>}
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
+    {response.unavailable_days.length > 0 &&
+      <p>Nicht verfügbar am {response.unavailable_days.map(unavailableDayLabel).join(', ')}</p>}
     {response.status === 'interested' && upcoming && response.conflicting_shift !== null &&
       <AssignmentConflict hint={`assignment-conflict-${shift.id}-${response.person}`} target={response.conflicting_shift}
         showAction={canConfirm} label={`Besetzung bestätigen: ${target}`}/>}
@@ -200,19 +203,24 @@ function DraftQuestions({ stored }: { stored: string }) {
 }
 
 async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
+  const now = new Date().toISOString();
+  const upcoming = shift.starts > now && !shift.cancelled_at;
+  const [firstDay, lastDay] = shiftCalendarDays(shift.starts, shift.ends, timezone);
   const [responses, invited] = await Promise.all([
     rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended,
       CASE WHEN r.status='interested' THEN
         (SELECT planned.id ${assignmentOverlapQuery} AND booked.person=r.person ORDER BY planned.starts,planned.id LIMIT 1)
-      END AS conflicting_shift
+      END AS conflicting_shift,
+      CASE WHEN $6 AND r.status IN ('interested','assigned') THEN ARRAY(
+        SELECT to_char(u.day,'YYYY-MM-DD') FROM unavailable_days u
+        WHERE u.person=r.person AND u.day BETWEEN $4::date AND $5::date ORDER BY u.day
+      ) ELSE ARRAY[]::text[] END AS unavailable_days
       FROM responses r JOIN people p ON p.id=r.person
       WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`,
-    [shift.id, shift.ends, shift.starts]),
+    [shift.id, shift.ends, shift.starts, firstDay, lastDay, upcoming]),
     rows<{id:number;name:string}>(db,
       'SELECT p.id,p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id', [shift.id]),
   ]);
-  const now = new Date().toISOString();
-  const upcoming = shift.starts > now && !shift.cancelled_at;
   const needsQualification = shift.ends > now && !shift.cancelled_at;
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const invitedIds = new Set(invited.map(person => person.id));
