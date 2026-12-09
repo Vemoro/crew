@@ -4,6 +4,8 @@ Crew unterstützt Teams mit wechselnden Einsatzorten und einem Personalpool für
 
 Schichten können im freigegebenen Pool sichtbar sein oder einen Einladungskreis haben. Anforderungen können vor der Bewerbung oder vor der Einteilung fällig sein. Individuelle Fragebögen werden manuell ausgewertet. Crew ist eigenständig lauffähig. Desk und andere Tools sind mögliche Quellen für Einsätze. Haben oder andere Abrechnungssysteme können später Abrechnungsdaten liefern, soweit die jeweilige Schnittstelle das fachlich unterstützt.
 
+Die [Vertragsprobe für Desk-Zeitvorschläge](desk-zeitvorschlaege.md) beschreibt den Datenumfang der Planungsroute und die Voraussetzungen für einen lesenden Crew-Adapter.
+
 Spätere Ausbaustufen sind Benachrichtigungen, Vorlagen, Zeitfreigaben, Abrechnungsbelege, Abwesenheiten für festes Personal und produktive Integrationen.
 
 ## Board-Zustände
