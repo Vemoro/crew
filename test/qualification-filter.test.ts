@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { localCalendarDate } from '../src/server/calendar';
+import { first, writeTransaction } from '../src/server/db';
+import { assign, shiftQuery, type Shift } from '../src/server/planning';
+import { peopleWithQualification } from '../src/server/qualifications';
+import { createCrewHandler } from '../src/server/request';
+import { webConfig } from '../src/server/web-config';
+import { createTestDatabase, encodeForm, seedPerson } from './runtime';
+
+test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtprüfung bei', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const secret = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = 'synthetic-qualification-filter-signing-secret';
+  t.after(() => {
+    if (secret === undefined) delete process.env.CREW_AUTH_SECRET;
+    else process.env.CREW_AUTH_SECRET = secret;
+  });
+  const password = 'synthetic-qualification-filter';
+  await seedPerson(pool, 'dispo@example.test', 'Dispo Beispiel', password, 'admin');
+  const today = await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
+  const permanent = await seedPerson(pool, 'kim@example.test', 'Kim Nord', password);
+  const derivative = await seedPerson(pool, 'toni@example.test', 'Toni Nord', password);
+  const expired = await seedPerson(pool, 'niki@example.test', 'Niki Nord', password);
+  const pending = await seedPerson(pool, 'sami@example.test', 'Sami Nord', password);
+  const suspended = await seedPerson(pool, 'leni@example.test', 'Leni Nord', password);
+  await pool.query(`INSERT INTO qualifications (id,person,name,valid_until,verified,evidence) VALUES
+    (11,$1,'staplerschein','2099-01-03',1,decode('255044462D','hex')),
+    (12,$2,'staplerschein','',1,NULL),(13,$3,'staplerschein auffrischung','',1,NULL),
+    (14,$4,'staplerschein','2000-01-01',1,NULL),(15,$5,'staplerschein','',0,NULL),
+    (16,$6,'staplerschein','2099-03-03',1,NULL)`, [today.id,permanent.id,derivative.id,expired.id,pending.id,suspended.id]);
+  await pool.query("UPDATE people SET status='pending' WHERE id=$1", [pending.id]);
+  await pool.query('UPDATE people SET access_suspended=1 WHERE id=$1', [suspended.id]);
+  await pool.query(`INSERT INTO events(id,title,location) VALUES (10,'Stadtfest West','Musterhalle');
+    INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
+    VALUES (11,10,'Aufbau','2099-01-04T11:00:00.000Z','2099-01-04T13:00:00.000Z',2,8000,
+      '[{"name":"staplerschein","timing":"assign"}]','[]','pool'),
+      (12,10,'Einlass','2099-01-05T11:00:00.000Z','2099-01-05T13:00:00.000Z',1,8000,'[]','[]','invite')`);
+  await pool.query("INSERT INTO responses (shift,person,status,answers) VALUES (11,$1,'interested','[]')", [today.id]);
+
+  const timezone = 'Europe/Berlin';
+  const localDay = (iso: string) => localCalendarDate(new Date(iso), timezone);
+  const before = localDay('2099-01-03T22:59:59.999Z');
+  const after = localDay('2099-01-03T23:00:00.000Z');
+  assert.equal(before, '2099-01-03');
+  assert.equal(after, '2099-01-04');
+  assert.deepEqual(await peopleWithQualification(pool, 'ＳＴＡＰＬＥＲＳＣＨＥＩＮ', before),
+    new Set([today.id, permanent.id, suspended.id]));
+  assert.deepEqual(await peopleWithQualification(pool, 'Staplerschein', after), new Set([permanent.id, suspended.id]));
+  assert.deepEqual(await peopleWithQualification(pool, 'Stapler', before), new Set());
+  await assert.rejects(() => writeTransaction(pool, db => assign(db, 11, today.id, 1, timezone)), /Fehlende geprüfte Qualifikationen/);
+  assert.equal((await first<Shift>(pool, shiftQuery + ' WHERE s.id=11'))?.filled, 0);
+
+  const origin = 'http://127.0.0.1:8080';
+  const handle = createCrewHandler(pool, pool, webConfig({ CREW_ORIGIN: origin }), timezone);
+  async function login(email: string) {
+    const response = await handle(new Request(origin + '/anmelden', {
+      method: 'POST', headers: { Origin: origin }, body: encodeForm({email, password}),
+    }));
+    assert.equal(response.status, 303);
+    return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  }
+  const admin = await login('dispo@example.test');
+  const staff = await login('mira@example.test');
+  const visit = (path: string, cookie = admin) => handle(new Request(origin + path, { headers: { Cookie: cookie } }));
+  const filtered = await (await visit('/dispo?qualifikation=Staplerschein&suche=nord&status=active')).text();
+  assert.match(filtered, new RegExp(`id="person-${today.id}"`));
+  assert.match(filtered, new RegExp(`id="person-${permanent.id}"`));
+  for (const person of [derivative,expired,pending,suspended]) assert.doesNotMatch(filtered, new RegExp(`id="person-${person.id}"`));
+  assert.match(filtered, /Aktive Poolmitglieder<\/span><strong>4<\/strong>/);
+  assert.match(filtered, /Toni Nord · toni@example.test/);
+  assert.match(filtered, /Filter zurücksetzen/);
+  assert.match(await (await visit('/dispo?suche=toni%40example.test&qualifikation=Staplerschein')).text(), /Keine Personen passen/);
+  assert.match(await (await visit(`/dispo?profil=${today.id}&nachweis=11&qualifikation=Staplerschein+Auffrischung`)).text(),
+    /id="nachweis-11" tabindex="-1" data-entry-focus="true"/);
+  assert.equal((await visit('/nachweis/11/pruefung/1')).headers.get('Content-Type'), 'application/pdf');
+  for (const cookie of [staff, '']) {
+    const response = await visit('/dispo?qualifikation=Staplerschein', cookie);
+    assert.equal(response.status, 303);
+    assert.doesNotMatch(await response.text(), /person-|Staplerschein/);
+  }
+});
