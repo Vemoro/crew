@@ -99,7 +99,8 @@ async function checkReadiness(pool: Pool, method: string, respond: ReturnType<ty
 
 function profileQuery(context: string, query: URLSearchParams) {
   const requestKey = query.get('nachforderung') ?? undefined;
-  return { formContext: context, replacementId: requestKey === undefined ? recordId(query.get('nachweis')) : undefined, requestKey };
+  return { formContext: context, replacementId: requestKey === undefined ? recordId(query.get('nachweis')) : undefined,
+    requestKey, offerLocation: query.get('ort') ?? '' };
 }
 
 const pdfHeaders = { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="qualifikationsnachweis.pdf"' };
