@@ -5,7 +5,7 @@ import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSess
 import { assign, cancelShift, changedInterest, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
 import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
-import { shiftTimes } from './shift-time';
+import { ShiftTimeInputError, shiftTimes } from './shift-time';
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
   if (path === '/verfuegbarkeit') {
@@ -60,9 +60,18 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   if (previous) return `/dispo#shift-${previous.id}`;
   requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Schichtentwurf erneut am aktuellen Einsatz ein.');
   requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1', [event]), 'Einsatz nicht gefunden.');
+  const values = draftValues(form, timezone);
+  const created = await db.query<{ id: number }>(`INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9) RETURNING id`, [event, ...values, attempt]);
+  await db.query('UPDATE events SET revision=revision+1 WHERE id=$1', [event]);
+  return `/dispo#shift-${created.rows[0].id}`;
+}
+
+function draftValues(form: FormData, timezone: string, stored?: { starts: string; ends: string }) {
   const title = field(form, 'title', 120);
-  const { starts, ends } = shiftTimes(form, timezone);
-  requireInput(starts < ends && starts > new Date().toISOString(), 'Die Schicht muss in der Zukunft starten und danach enden.');
+  const { starts, ends } = shiftTimes(form, timezone, stored);
+  if (starts <= new Date().toISOString()) throw new ShiftTimeInputError({ starts: 'Der Beginn muss in der Zukunft liegen.' });
+  if (ends <= starts) throw new ShiftTimeInputError({ ends: 'Das Ende muss nach dem Beginn liegen.' });
   const slots = Number(form.get('slots'));
   if (!Number.isInteger(slots) || slots < 1 || slots > 999) {
     throw new FormFieldError('Gib eine Platzanzahl von 1 bis 999 ein.', 'slots');
@@ -84,20 +93,35 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
       if (!requirements.has(name)) requirements.set(name, { name, timing });
     }
   }
-  const created = await db.query<{ id: number }>(`INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9) RETURNING id`,
-  [event, title, starts, ends, slots, cents,
-    JSON.stringify([...requirements.values()]), JSON.stringify(lines(form, 'questions')), attempt]);
-  await db.query('UPDATE events SET revision=revision+1 WHERE id=$1', [event]);
-  return `/dispo#shift-${created.rows[0].id}`;
+  return [title, starts, ends, slots, cents, JSON.stringify([...requirements.values()]), JSON.stringify(lines(form, 'questions'))] as const;
+}
+
+const changedDraft = 'Der Schichtentwurf hat sich geändert. Prüfe den aktuellen Stand.';
+
+async function editDraft(db: Query, form: FormData, timezone: string) {
+  const shift = id(form, 'shift');
+  const revision = id(form, 'revision');
+  const original = await first<{ event: number; starts: string; ends: string }>(db, `
+    SELECT event,starts,ends FROM shifts WHERE id=$1 AND placement_revision=$2
+    AND visibility='draft' AND starts>$3 AND cancelled_at IS NULL`, [shift, revision, new Date().toISOString()]);
+  requireInput(original, changedDraft);
+  const values = draftValues(form, timezone, original);
+  const updated = await db.query(`UPDATE shifts
+    SET title=$1,starts=$2,ends=$3,slots=$4,cents=$5,requirements=$6,questions=$7,placement_revision=placement_revision+1
+    WHERE id=$8 AND placement_revision=$9 AND visibility='draft' AND starts>$10 AND $2>$10 AND cancelled_at IS NULL`,
+  [...values, shift, revision, new Date().toISOString()]);
+  requireInput(updated.rowCount === 1, changedDraft);
+  await db.query('UPDATE events SET revision=revision+1 WHERE id=$1', [original.event]);
+  return `/dispo#shift-${shift}`;
 }
 
 async function changeShift(db: Query, shift: number, path: string, form: FormData, timezone: string) {
   if (path === '/dispo/sichtbarkeit') {
     const visibility = publishAudience(form.get('publishAudience'));
     const published = await db.query(`UPDATE shifts SET visibility=$1,placement_revision=placement_revision+1
-      WHERE id=$2 AND visibility='draft' AND starts>$3 AND cancelled_at IS NULL`, [visibility, shift, new Date().toISOString()]);
-    requireInput(published.rowCount === 1, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
+      WHERE id=$2 AND visibility='draft' AND starts>$3 AND cancelled_at IS NULL AND placement_revision=$4`,
+    [visibility, shift, new Date().toISOString(), id(form, 'revision')]);
+    requireInput(published.rowCount === 1, changedDraft);
   } else if (path === '/dispo/einladen') await inviteToShift(db, shift, id(form, 'person'));
   else await assign(db, shift, id(form, 'person'), id(form, 'revision'), timezone);
   return `/dispo#shift-${shift}`;
@@ -180,6 +204,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     }
     case '/dispo/einsatz': return addEvent(db, form, creator, formContext);
     case '/dispo/schicht': return addShift(db, form, creator, shiftSecret, formContext, timezone);
+    case '/dispo/schicht-bearbeiten': return editDraft(db, form, timezone);
     case '/dispo/sichtbarkeit':
     case '/dispo/einladen':
     case '/dispo/einteilen': {
