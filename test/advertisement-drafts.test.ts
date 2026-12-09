@@ -91,8 +91,9 @@ test('Nur die aktuelle Dispo-Sitzung kann öffentliche Entwurfsdaten lesen und s
   const saved = await (await visit(path, admin)).text();
   assert.match(saved, /Vorschau der gespeicherten Fassung.*Öffentliche Anzeige/);
   assert.match(saved, /Freie Plätze: 1/);
-  assert.doesNotMatch(saved.match(/Vorschau der gespeicherten Fassung.*?<\/section>/)?.[0] ?? '',
-    /Schicht #11/);
+  const preview = saved.match(/Vorschau der gespeicherten Fassung.*?<\/section>/)?.[0];
+  assert.ok(preview);
+  assert.doesNotMatch(preview, /Schicht #11/);
   assert.doesNotMatch(saved, /Interner Ort|Interner Treffpunkt|Interne Frage/);
   for (const cookie of ['', staff]) {
     const response = await visit(path, cookie);
