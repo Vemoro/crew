@@ -225,9 +225,10 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
   const label = shiftLabel(shift, timezone, title);
   const replied = new Set(responses.map(response => response.person));
+  const invitedLabel = (person: typeof invited[number]) => invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
+    ? `${person.name} (${person.email})` : person.name;
   const unanswered = invited.filter(person => !person.declined && !replied.has(person.id)).map(person => ({
-    ...person, label: invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
-      ? `${person.name} (${person.email})` : person.name,
+    ...person, label: invitedLabel(person),
   }));
   const replyName = (response: NamedReply) => responses.some(other =>
     other.person !== response.person && visibleText(other.name) === visibleText(response.name))
@@ -249,7 +250,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
         </select>}</Field>
       <Submit>Veröffentlichung prüfen</Submit></Form>}
     {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person =>
-      person.declined ? `${person.name} (Einladung abgelehnt)` : person.name).join(', ')}</p>}
+      person.declined ? `${invitedLabel(person)} (Einladung abgelehnt)` : invitedLabel(person)).join(', ')}</p>}
     {upcoming && shift.visibility === 'invite' && <InvitationWithdrawals people={unanswered} shift={shift.id} shiftLabel={label} formContext={formContext}/>}
     {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"
@@ -259,7 +260,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     {upcoming && shift.visibility === 'invite' && (available.length > 0 ? <Invitation shift={shift} staff={available} formContext={formContext}/>
       : <Empty>{eligible.length ? 'Alle einladbaren Poolmitglieder sind bereits eingeladen.'
         : 'Zurzeit kann kein Poolmitglied eingeladen werden.'}</Empty>)}
-    {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Rückmeldungen.</Empty>}</div>;
+    {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Bewerbungen.</Empty>}</div>;
 }
 
 function EventReference({ event, formContext, failure }: { event: CrewEvent; formContext: string; failure?: Failure }) {

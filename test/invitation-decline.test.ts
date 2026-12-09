@@ -10,7 +10,7 @@ test('Persönliche Ablehnung bindet Einladung und Sitzung und bleibt nach Neusta
   const password = 'synthetic-invitation-decline-password';
   const adminUser = await seedPerson(pool, 'dispo@example.test', 'Dispo Nord', password, 'admin');
   const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
-  const leni = await seedPerson(pool, 'leni@example.test', 'Leni Süd', password);
+  const leni = await seedPerson(pool, 'leni@example.test', 'Mira Nord', password);
   await pool.query(`ALTER TABLE invitations DROP COLUMN declined_at;
     DELETE FROM crew_schema WHERE version=7;
     INSERT INTO events (id,title,location) VALUES (10,'Stadtfest West','Musterhalle');
@@ -46,6 +46,7 @@ test('Persönliche Ablehnung bindet Einladung und Sitzung und bleibt nach Neusta
     return { shift, invitation, formContext: profileFormContext(html) };
   }
   const initial = await fields(11);
+  assert.match((await visit(offer(11), 200, staff)).html, /Schichteinladung ablehnen\?[^]*„Aufbau“ am /);
   await visit(decline, 422, another, initial);
   const otherFields = await fields(11, another);
   await visit(decline, 422, another, { ...otherFields, invitation: initial.invitation });
@@ -106,7 +107,9 @@ test('Persönliche Ablehnung bindet Einladung und Sitzung und bleibt nach Neusta
   assert.doesNotMatch(open, /Aufbau/);
   assert.match(home, /Meine Rückmeldungen[^]*Aufbau[^]*Einladung abgelehnt/);
   assert.match(home, /Erwartete Vergütung<\/span><strong>0,00\s*€/);
-  assert.match((await visit('/dispo', 200, admin)).html, /Mira Nord \(Einladung abgelehnt\)/);
+  const dispo = (await visit('/dispo', 200, admin)).html;
+  assert.match(dispo, /Mira Nord \(mira@example\.test\) \(Einladung abgelehnt\), Mira Nord \(leni@example\.test\)/);
+  assert.match(dispo, /Noch keine Bewerbungen/);
   await visit('/dispo/schicht-zuruecknehmen', 303, admin, { shift: 11, revision: 2,
     formContext: profileFormContext((await visit('/dispo', 200, admin)).html) });
   const afterCancellation = (await visit('/', 200, staff)).html;

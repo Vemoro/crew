@@ -7,7 +7,7 @@ import { replyFormRevision } from '../server/forms';
 import { changedInterest, missingRequirements, missingRequirementsForShift, shiftAccess, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, money, page, valueOf, type StatusName } from './ui';
+  Submit, date, money, page, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -277,7 +277,7 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
         <Submit>{full ? 'Interesse für die Nachbesetzung melden' : 'Interesse melden'}</Submit></Form></Box>}
     {access.invitation && !response && <Confirmation id={`decline-invitation-${id}`} toggle="Einladung ablehnen"
       title="Schichteinladung ablehnen?" action="/einladung-ablehnen" submit="Ablehnung bestätigen"
-      detail={<p>Die Dispo sieht deine Ablehnung. Das Angebot erscheint anschließend unter deinen Rückmeldungen.</p>}>
+      detail={<p>„{shift.title}“ am {date(shift.starts, timezone)} erscheint anschließend unter deinen Rückmeldungen. Die Dispo sieht deine Ablehnung.</p>}>
       <Hidden name="shift" value={id}/><Hidden name="invitation" value={access.invitation}/>
       <Hidden name="formContext" value={formContext}/></Confirmation>}</> });
 }
