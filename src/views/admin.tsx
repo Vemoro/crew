@@ -17,7 +17,7 @@ export interface Failure {
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number };
-type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
+type NamedReply = Reply & { name: string; email: string; availability: string; access_suspended: number; conflicting_shift: number | null };
 
 async function staffReview(db: Query, person: Staff, formContext: string, today: string, failure?: Failure, selected = false, reviewTarget?: string) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
@@ -143,6 +143,8 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
     {response.status === 'interested' && upcoming && Boolean(response.access_suspended) &&
       <p>Zugang gesperrt. Eine Einteilung ist derzeit nicht möglich.{' '}
         <a href={`/dispo?profil=${response.person}#person-${response.person}`}>Personalprofil öffnen</a></p>}
+    {response.status === 'interested' && upcoming && response.availability.trim() &&
+      <p className="preserve"><strong>Typische Verfügbarkeit</strong><br/>{response.availability}</p>}
     {response.status === 'assigned' && needsQualification && missing.length > 0 && <p>Besetzung prüfen. Fehlende geprüfte Nachweise: {missing.join(', ')}</p>}
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
@@ -201,7 +203,7 @@ function DraftQuestions({ stored }: { stored: string }) {
 
 async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
   const [responses, invited] = await Promise.all([
-    rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended,
+    rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.availability,p.access_suspended,
       CASE WHEN r.status='interested' THEN
         (SELECT planned.id ${assignmentOverlapQuery} AND booked.person=r.person ORDER BY planned.starts,planned.id LIMIT 1)
       END AS conflicting_shift
