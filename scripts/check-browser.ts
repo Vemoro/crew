@@ -341,8 +341,8 @@ try {
   const radioProof = profile.locator("li").filter({ has: admin.getByText("funkeinweisung", { exact: true }) });
   await radioProof.getByRole("button", { name: "Als geprüft markieren" }).press("Enter");
   const revoke = radioProof.getByRole("button", { name: "Prüfung zurücknehmen" });
-  await radioProof.getByText("Geprüft", { exact: true }).waitFor({ state: "attached" });
-  await openDetails(profileToggle);
+  await radioProof.getByText("Geprüft", { exact: true }).waitFor();
+  await radioProof.and(admin.locator(":focus")).waitFor();
   await admin.setViewportSize({ width: 390, height: 844 });
   await revoke.press("Enter");
   const revokeDialog = admin.getByRole("dialog", { name: "Prüfung zurücknehmen?" });
@@ -352,7 +352,8 @@ try {
   await revoke.and(admin.locator(":focus")).waitFor();
   await admin.keyboard.press("Enter");
   await revokeDialog.getByRole("button", { name: "Rücknahme bestätigen" }).press("Enter");
-  await radioProof.getByText("Prüfung offen", { exact: true }).waitFor({ state: "attached" });
+  await radioProof.getByText("Prüfung offen", { exact: true }).waitFor();
+  await radioProof.and(admin.locator(":focus")).waitFor();
 
   const requestToggle = profile.locator("summary").filter({ hasText: /^Nachweis anfordern$/ });
   await openDetails(profileToggle);

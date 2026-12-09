@@ -3,7 +3,7 @@ import { first, type Query } from './db';
 import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, changedInterest, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
-import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
+import { qualificationReviewLocation, replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
 import { shiftTimes } from './shift-time';
 
@@ -163,9 +163,11 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       return '/dispo#personal';
     }
     case '/dispo/nachweis':
-    case '/dispo/nachweis-zuruecknehmen':
-      await reviewQualification(db, id(form, 'qualification'), id(form, 'revision'), path === '/dispo/nachweis' ? 1 : 0);
-      return '/dispo#personal';
+    case '/dispo/nachweis-zuruecknehmen': {
+      const qualification = id(form, 'qualification');
+      const person = await reviewQualification(db, qualification, id(form, 'revision'), path === '/dispo/nachweis' ? 1 : 0);
+      return qualificationReviewLocation(person, qualification);
+    }
     case '/dispo/nachforderung': {
       const person = id(form, 'person');
       await requestQualification(db, person, qualificationName(field(form, 'name', 100)), field(form, 'note', 1000));

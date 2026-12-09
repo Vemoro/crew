@@ -7,6 +7,10 @@ export interface Qualification {
 
 export interface QualificationRequest { name: string; note: string; state: 'open' | 'submitted' | 'done' | 'withdrawn'; revision: number }
 
+export function qualificationReviewLocation(person: number, qualification: number) {
+  return `/dispo?profil=${person}&nachweis=${qualification}#nachweis-${qualification}`;
+}
+
 const nextId = `(SELECT greatest(coalesce((SELECT max(id) FROM qualifications),0),greatest)+1
   FROM erased_ids WHERE kind='qualifications')`;
 
@@ -47,11 +51,12 @@ export async function replaceQualification(db: Query, person: number, id: number
 }
 
 export async function reviewQualification(db: Query, id: number, revision: number, verified: number) {
-  const entry = await first<Qualification>(db, `UPDATE qualifications SET verified=$1,revision=revision+1
+  const entry = await first<Pick<Qualification, 'person' | 'name'>>(db, `UPDATE qualifications SET verified=$1,revision=revision+1
     WHERE id=$2 AND revision=$3 AND verified<>$1 RETURNING person,name`, [verified, id, revision]);
   requireInput(entry, 'Der Nachweis hat sich geändert. Bitte öffne und prüfe den aktuellen Eintrag.');
   if (verified) await db.query(`UPDATE qualification_requests SET state='done'
     WHERE person=$1 AND name=$2 AND state='submitted'`, [entry.person, entry.name]);
+  return entry.person;
 }
 
 export async function requestQualification(db: Query, person: number, name: string, note: string) {

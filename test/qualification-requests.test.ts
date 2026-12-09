@@ -13,7 +13,8 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   await seedPerson(db, "jana@example.test", "Jana", password);
   await seedPerson(db, "dispo-sued@example.test", "Dispo Süd", password, "admin");
   await db.query("UPDATE people SET status='pending' WHERE email='jana@example.test'");
-  await db.query(`INSERT INTO qualifications (id,person,name,verified,evidence) VALUES (1,2,'funk',1,decode('255044462D','hex'));
+  await db.query(`INSERT INTO qualifications (id,person,name,verified,evidence)
+    VALUES (1,2,'funk',1,decode('255044462D','hex')),(50,3,'funk süd',0,NULL);
     INSERT INTO events (id,title,location) VALUES (1,'Stadtfest','Halle');`);
   const create = (id: number, title: string, requirements: string) => db.query(`INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     VALUES ($1,1,$2,'2099-01-01T10:00:00.000Z','2099-01-01T12:00:00.000Z',3,8000,$3,'[]','pool')`, [id,title,requirements]);
@@ -127,7 +128,20 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   };
   const revokeContext = await proofContext(revokePath, admin);
   await rejectOldReview(revokePath, 1, revokeContext);
-  await visit(revokePath, admin, { qualification: 1, revision: 1, formContext: revokeContext }, 303);
+  const reviewTarget = "/dispo?profil=2&nachweis=1#nachweis-1";
+  const revoked = await visit(revokePath, admin, { qualification: 1, revision: 1, person: 3, formContext: revokeContext }, 303);
+  assert.equal(revoked.location, reviewTarget);
+  const afterRevoke = await reviewSnapshot();
+  for (const cookie of [mira, other, undefined]) {
+    assert.doesNotMatch((await visit(reviewTarget, cookie, undefined, 303)).html, /data-entry-focus|funk süd/);
+  }
+  for (let reload = 0; reload < 2; reload++) {
+    const { html } = await visit(reviewTarget, admin);
+    assert.match(html, /id="person-2" tabindex="-1"><details open=""/);
+    assert.match(html, /id="nachweis-1" tabindex="-1" data-entry-focus="true"><strong>funk<\/strong><span[^>]*><span>Prüfung offen/);
+    assert.doesNotMatch(html, /id="nachweis-50"[^>]*data-entry-focus/);
+  }
+  assert.deepEqual(await reviewSnapshot(), afterRevoke);
   const staleProof = await visit(approvalPath, admin, { qualification: 1, revision: 1, formContext: revokeContext }, 422);
   assert.match(staleProof.html, /Der Nachweis hat sich geändert/);
   await visit("/interesse", mira, { shift: 2, formContext, replyRevision: 0 }, 422);
@@ -161,7 +175,11 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   const approvalContext = await proofContext(approvalPath, admin);
   await rejectOldReview(approvalPath, 3, approvalContext);
   assert.equal((await snapshot()).requests.find(request => request.person === 2 && request.name === "funk")?.state, "submitted");
-  await visit(approvalPath, secondDispo, { qualification: 1, revision: 3, formContext: await proofContext(approvalPath, secondDispo) }, 303);
+  const approved = await visit(approvalPath, secondDispo, { qualification: 1, revision: 3,
+    formContext: await proofContext(approvalPath, secondDispo) }, 303);
+  assert.equal(approved.location, reviewTarget);
+  assert.match((await visit(reviewTarget, secondDispo)).html,
+    /id="nachweis-1" tabindex="-1" data-entry-focus="true"><strong>funk<\/strong><span[^>]*><span>Geprüft/);
   assert.doesNotMatch((await visit("/", mira)).html, /Fehlende geprüfte Nachweise:/);
   await db.query("UPDATE qualifications SET valid_until='2098-12-31' WHERE id=1");
   assert.match((await visit("/", mira)).html, /Fehlende geprüfte Nachweise: funk/);
