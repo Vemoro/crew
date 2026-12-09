@@ -96,6 +96,11 @@ const migrations = [schema,
     ADD CONSTRAINT qualification_requests_state_check CHECK (state IN ('open','submitted','done','withdrawn'))`,
   eventCreationSchema,
   'ALTER TABLE shifts ADD COLUMN draft_request uuid UNIQUE',
+  `CREATE TABLE advertisement_drafts (
+    shift integer PRIMARY KEY REFERENCES shifts(id),
+    title text NOT NULL, work text NOT NULL, requirements text NOT NULL,
+    location text NOT NULL, compensation text NOT NULL, revision integer NOT NULL DEFAULT 1
+  )`,
 ];
 
 export async function schemaReady(db: Query) {
