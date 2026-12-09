@@ -210,8 +210,9 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
       FROM responses r JOIN people p ON p.id=r.person
       WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`,
     [shift.id, shift.ends, shift.starts]),
-    rows<{ id: number; name: string; email: string; invitation: string }>(db,
-      'SELECT p.id,p.name,p.email,i.attempt AS invitation FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id',
+    rows<{ id: number; name: string; email: string; invitation: string; declined: boolean }>(db,
+      `SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
+      FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id`,
       [shift.id]),
   ]);
   const now = new Date().toISOString();
@@ -224,7 +225,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
   const label = shiftLabel(shift, timezone, title);
   const replied = new Set(responses.map(response => response.person));
-  const unanswered = invited.filter(person => !replied.has(person.id)).map(person => ({
+  const unanswered = invited.filter(person => !person.declined && !replied.has(person.id)).map(person => ({
     ...person, label: invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
       ? `${person.name} (${person.email})` : person.name,
   }));
@@ -247,7 +248,8 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
           <option value="invite">Nur eingeladene Personen</option>
         </select>}</Field>
       <Submit>Veröffentlichung prüfen</Submit></Form>}
-    {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person => person.name).join(', ')}</p>}
+    {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person =>
+      person.declined ? `${person.name} (Einladung abgelehnt)` : person.name).join(', ')}</p>}
     {upcoming && shift.visibility === 'invite' && <InvitationWithdrawals people={unanswered} shift={shift.id} shiftLabel={label} formContext={formContext}/>}
     {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"

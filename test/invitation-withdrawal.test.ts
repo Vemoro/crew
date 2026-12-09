@@ -11,8 +11,8 @@ test('Eine Einzelrücknahme trennt alte Einladungen und Antworten von späteren 
   const otherAdmin = await seedPerson(pool, 'dispo-sued@example.test', 'Dispo Süd', password, 'admin');
   const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
   const leni = await seedPerson(pool, 'leni@example.test', 'Leni Süd', password);
-  await pool.query(`ALTER TABLE invitations DROP COLUMN attempt;
-    DELETE FROM crew_schema WHERE version=6;
+  await pool.query(`ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
+    DELETE FROM crew_schema WHERE version >= 6;
     INSERT INTO events (id,title,location) VALUES (10,'Stadtfest West','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     VALUES (11,10,'Aufbau','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',2,8000,'[]','["Welche Aufgabe?"]','invite')`);

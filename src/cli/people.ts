@@ -17,7 +17,7 @@ async function exportPerson(db: Query, email: string, destination: string) {
   requireInput(person, 'Kein Poolprofil für diese Adresse vorhanden.');
   const qualifications = await rows<{ id: number; name: string; valid_until: string; verified: number; evidence: Buffer | null }>(db,
     'SELECT id,name,valid_until,verified,evidence FROM qualifications WHERE person=$1 ORDER BY id', [person.id]);
-  const invitations = await rows(db, `SELECT ${context} FROM invitations i
+  const invitations = await rows(db, `SELECT ${context},i.declined_at FROM invitations i
     JOIN shifts s ON s.id=i.shift JOIN events e ON e.id=s.event WHERE i.person=$1 ORDER BY s.starts,s.id`, [person.id]);
   const responses = await rows<{ questions: string; answers: string }>(db, `SELECT ${context},s.questions,r.status,r.answers,r.released_by_dispo,s.cents AS shift_cents
     FROM responses r JOIN shifts s ON s.id=r.shift JOIN events e ON e.id=s.event WHERE r.person=$1 ORDER BY s.starts,s.id`, [person.id]);
