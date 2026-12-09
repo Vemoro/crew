@@ -125,6 +125,22 @@ const migrations = [schema,
   );
   CREATE UNIQUE INDEX advertisement_portals_active ON advertisement_portals(shift,channel_key) WHERE state<>'closed';
   CREATE INDEX advertisement_portals_shift ON advertisement_portals(shift,id DESC)`,
+  `CREATE UNIQUE INDEX advertisement_approval_identity ON advertisement_approvals(attempt,shift,channel_key);
+  CREATE TABLE public_advertisements (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    reference uuid NOT NULL UNIQUE,
+    shift integer NOT NULL REFERENCES shifts(id),
+    channel_key text NOT NULL,
+    approval uuid NOT NULL,
+    expires_at timestamptz NOT NULL,
+    opened_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    closed_at timestamptz,
+    closure text CHECK (closure IN ('filled','cancelled','withdrawn','replaced')),
+    FOREIGN KEY (approval,shift,channel_key) REFERENCES advertisement_approvals(attempt,shift,channel_key),
+    CHECK ((closed_at IS NULL) = (closure IS NULL))
+  );
+  CREATE UNIQUE INDEX public_advertisements_open ON public_advertisements(shift,channel_key) WHERE closed_at IS NULL;
+  CREATE INDEX public_advertisements_history ON public_advertisements(shift,id DESC)`,
 ];
 
 export async function schemaReady(db: Query) {

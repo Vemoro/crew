@@ -22,12 +22,13 @@ test('Manuelle Portalvorgänge behalten Fassung, Kanal, Prüfung und bestätigte
         '{"title":"Altfreigabe","work":"Öffentlicher Alttext","requirements":"","location":"Köln",
           "compensation":"18 EUR je Stunde","starts":"2099-01-03T11:00:00.000Z","ends":"2099-01-03T13:00:00.000Z",
           "available":2,"timezone":"Europe/Berlin"}','synthetic-old-hash');
-    DROP TABLE advertisement_portals;
-    DELETE FROM crew_schema WHERE version=8`);
+    DROP TABLE public_advertisements,advertisement_portals;
+    DROP INDEX advertisement_approval_identity;
+    DELETE FROM crew_schema WHERE version>=8`);
   const before = (await db.query('SELECT * FROM advertisement_approvals')).rows;
   await Promise.all([migrate(db), migrate(db)]);
   assert.deepEqual((await db.query('SELECT * FROM advertisement_approvals')).rows, before);
-  assert.deepEqual((await db.query('SELECT version FROM crew_schema ORDER BY version')).rows.map(row => row.version), [1,2,3,4,5,6,7,8]);
+  assert.deepEqual((await db.query('SELECT version FROM crew_schema ORDER BY version')).rows.map(row => row.version), [1,2,3,4,5,6,7,8,9]);
   const origin = await database.start();
   async function visit(target: string, cookie = '', data?: FormFields, expected = 200) {
     const response = await fetch(origin + target, {

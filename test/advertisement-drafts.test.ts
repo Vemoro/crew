@@ -10,7 +10,7 @@ import { createTestDatabase, encodeForm, profileFormContext, seedPerson, type Fo
 test('Anzeigenentwurf hält öffentliche Texte getrennt, prüft Revision und freie Plätze', async t => {
   const { pool, close } = await createTestDatabase();
   t.after(close);
-  await pool.query(`DROP TABLE advertisement_portals,advertisement_approvals,advertisement_drafts;
+  await pool.query(`DROP TABLE public_advertisements,advertisement_portals,advertisement_approvals,advertisement_drafts;
     DELETE FROM crew_schema WHERE version>=6;
     INSERT INTO events (id,title,location,instructions,reference)
     VALUES (10,'Internes Stadtfest','Interner Ort','Interner Treffpunkt','Interne Kennung');

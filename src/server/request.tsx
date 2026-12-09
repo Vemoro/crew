@@ -17,6 +17,8 @@ import { formSessionContext, id, readForm, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
 import { schemaReady } from './schema';
 import { ShiftTimeInputError } from './shift-time';
+import { publicAdvertisements } from './public-advertisements';
+import { servePublicAdvertisement, submitPublicAdvertisement } from './public-advertisement-actions';
 import { webConfig } from './web-config';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
@@ -103,8 +105,10 @@ async function showAdvertisement(db: Query, user: Person | undefined, path: stri
     ? ['channel','portalReference'].includes(error.field) || form?.get('revision') === String(entry.draft?.revision ?? 0)
       ? { message: error.message, field: error.field, form } : { message: changedAdvertisement }
     : error ? { message: error.message } : undefined;
-  const [history, portals] = await Promise.all([advertisementApprovals(db, shift, entry, timezone), advertisementPortals(db, shift)]);
-  return advertisementDraftView(user, shift, entry, timezone, context, { history, portals }, feedback);
+  const [history, portals, publicLinks] = await Promise.all([
+    advertisementApprovals(db, shift, entry, timezone), advertisementPortals(db, shift), publicAdvertisements(db, shift),
+  ]);
+  return advertisementDraftView(user, shift, entry, timezone, context, { history, portals, publicLinks }, feedback);
 }
 
 async function submitAdvertisement(db: Query, path: string, form: FormData, context: string, timezone: string, secret: string) {
@@ -114,7 +118,7 @@ async function submitAdvertisement(db: Query, path: string, form: FormData, cont
   const operation = portalAction(form);
   if (operation) await saveAdvertisementPortal(db, shift, operation, form);
   else if (form.get('advertisementAction') === 'approve') await saveAdvertisementApproval(db, shift, timezone, context, secret, form);
-  else await saveAdvertisementDraft(db, shift, form);
+  else if (!await submitPublicAdvertisement(db, shift, timezone, form)) await saveAdvertisementDraft(db, shift, form);
   return `/dispo/anzeigenentwurf/${shift}`;
 }
 
@@ -159,7 +163,7 @@ async function checkReadiness(pool: Pool, method: string, respond: ReturnType<ty
     (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
     (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
     (SELECT revision FROM advertisement_drafts LIMIT 1), (SELECT snapshot FROM advertisement_approvals LIMIT 1),
-    (SELECT revision FROM advertisement_portals LIMIT 1)`);
+    (SELECT revision FROM advertisement_portals LIMIT 1), (SELECT reference FROM public_advertisements LIMIT 1)`);
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 
@@ -334,6 +338,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     let form: FormData | undefined;
     try {
       if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) return await checkReadiness(pool, request.method, respond);
+      if (path === '/anzeigen' || path.startsWith('/anzeigen/')) return await servePublicAdvertisement(pool, request.method, path, respond);
       if (path === '/api/auth' || path.startsWith('/api/auth/')) return respond(notice('Die Seite ist nicht verfügbar.'), 404);
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);

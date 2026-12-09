@@ -2,8 +2,10 @@ import type { advertisementDraft } from '../server/advertisement-drafts';
 import { advertisementSnapshot, type advertisementApprovals } from '../server/advertisement-approvals';
 import type { advertisementPortals } from '../server/advertisement-portals';
 import type { Person } from '../server/auth';
+import type { publicAdvertisements } from '../server/public-advertisements';
 import { AdvertisementApprovalHistory, AdvertisementContent } from './advertisement-approval';
 import { AdvertisementPortalHistory, AdvertisementTransmissionForm } from './advertisement-portal';
+import { PublicAdvertisementControl } from './public-advertisement';
 import { Alert, Box, Field, Form, Hidden, Submit, date, page, valueOf } from './ui';
 
 type DraftView = NonNullable<Awaited<ReturnType<typeof advertisementDraft>>>;
@@ -26,12 +28,14 @@ function AdvertisementField({ field, value, error }: { field: typeof fields[numb
 }
 
 export function advertisementDraftView(user: Person, shift: number, entry: DraftView, timezone: string, context: string,
-  { history, portals }: { history: Awaited<ReturnType<typeof advertisementApprovals>>; portals: Awaited<ReturnType<typeof advertisementPortals>> },
+  { history, portals, publicLinks }: { history: Awaited<ReturnType<typeof advertisementApprovals>>;
+    portals: Awaited<ReturnType<typeof advertisementPortals>>; publicLinks: Awaited<ReturnType<typeof publicAdvertisements>> },
   failure?: { message: string; field?: string; form?: FormData }) {
   const { draft, eligible } = entry;
   const snapshot = advertisementSnapshot(entry, timezone);
   const recorded = new Set(portals.map(portal => portal.approval));
   const latest = new Map([...portals].reverse().map(portal => [portal.channel_key, portal]));
+  const publicByChannel = new Map([...publicLinks].reverse().map(link => [link.channel_key, link]));
   const canRecord = (approval: typeof history[number]) =>
     !recorded.has(approval.attempt) && (!latest.has(approval.channel_key) || latest.get(approval.channel_key)?.state === 'closed');
   const failedApproval = failure?.field === 'portalReference' ? failure.form?.get('approval') : undefined;
@@ -55,9 +59,12 @@ export function advertisementDraftView(user: Person, shift: number, entry: Draft
     </Box>}
     <AdvertisementPortalHistory portals={portals} shift={shift} context={context} timezone={timezone} eligible={eligible}/>
     <AdvertisementApprovalHistory history={history} timezone={timezone} openAttempt={failedApproval} transmission={approval => {
-      if (!canRecord(approval)) return null;
-      return <AdvertisementTransmissionForm shift={shift} approval={approval.attempt} previous={latest.get(approval.channel_key)?.id ?? 0}
-        context={context} failure={failedApproval === approval.attempt ? failure : undefined}/>;
+      return <>
+        <PublicAdvertisementControl approval={approval} link={publicByChannel.get(approval.channel_key)} shift={shift} context={context}/>
+        {canRecord(approval) && <AdvertisementTransmissionForm shift={shift} approval={approval.attempt}
+          previous={latest.get(approval.channel_key)?.id ?? 0} context={context}
+          failure={failedApproval === approval.attempt ? failure : undefined}/>}
+      </>;
     }}/>
     {eligible && <Box title={draft ? 'Entwurf bearbeiten' : 'Entwurf erstellen'}>
       <p>Erfasse hier die Angaben, die in der Anzeige stehen sollen. Termin und freie Plätze stammen aus der Schicht.</p>

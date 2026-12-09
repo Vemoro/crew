@@ -22,6 +22,8 @@ Prüfe, dass der Dump erfolgreich erstellt wurde. Bei nativer Installation verwe
 
 Wähle eine erfolgreich erstellte Sicherungsdatei aus und prüfe die zugehörige SHA-256-Summe. Lege für das Ziel ein leeres PostgreSQL-Volume, passende Zugangsdaten und einen separaten Host-Port fest. Die Beispiele verwenden den Projektnamen `crew-restore`. Halte den Dienst bis nach der Abnahme für andere Nutzer unerreichbar.
 
+Ein früherer Dump kann öffentliche Anzeigenlinks im Stand vor ihrer Schließung enthalten. Der Ablauf schließt ab Schema 9 alle übernommenen offenen Links auf der isolierten Zieldatenbank nach der Migration und vor dem Webstart.
+
 ```sh
 backup=/geschuetzt/crew-sicherung-20260101T120000Z.sql
 sha256sum --check "$backup.sha256" &&
@@ -30,11 +32,15 @@ docker compose -p crew-restore up -d --wait postgres &&
 docker compose -p crew-restore exec -T postgres psql -X -U crew -d crew \
   --single-transaction -v ON_ERROR_STOP=1 < "$backup" &&
 docker compose -p crew-restore run --rm -T --no-deps crew bun run migrate &&
+docker compose -p crew-restore exec -T postgres psql -X -U crew -d crew \
+  -v ON_ERROR_STOP=1 -c "UPDATE public_advertisements SET closed_at=clock_timestamp(), closure='withdrawn' WHERE closed_at IS NULL" &&
 docker compose -p crew-restore run --rm -T --no-deps crew bun run admin invalidate-sessions &&
 docker compose -p crew-restore up -d crew
 ```
 
-Für einen nativen Restore verwende `psql` mit denselben Optionen und der Verbindungsadresse der leeren Zieldatenbank. Führe `bun run migrate` mit dem Crew-Stand des neuen Webdienstes aus, damit auch ältere PostgreSQL-Dumps das passende Schema erhalten. Beende alle aus dem Dump übernommenen Sitzungen mit `bun run admin invalidate-sessions`, bevor der Webdienst erreichbar wird. Prüfe die Anmeldung, Planung und stichprobenartig PDF-Nachweise. Führe zwischen Sicherung und Wiederanlauf erfolgte Profilbereinigungen erneut aus. [Profilbereinigung](personendaten.md)
+Für einen nativen Restore verwende `psql` mit denselben Optionen und der Verbindungsadresse der leeren Zieldatenbank. Führe `bun run migrate` mit dem Crew-Stand des neuen Webdienstes aus, damit auch ältere PostgreSQL-Dumps das passende Schema erhalten. Führe danach das obige `UPDATE` mit `psql` auf der isolierten Zieldatenbank aus und beende alle aus dem Dump übernommenen Sitzungen mit `bun run admin invalidate-sessions`, bevor der Webdienst erreichbar wird.
+
+Prüfe Anmeldung, Planung und stichprobenartig PDF-Nachweise. Prüfe an einem übernommenen Link, dass die Anzeige ohne Anmeldung als geschlossen erscheint. Die Dispo kann für weiterhin geeignete Fassungen neue Links bereitstellen und diese bei Bedarf im externen Portal hinterlegen. Führe zwischen Sicherung und Wiederanlauf erfolgte Profilbereinigungen erneut aus. [Profilbereinigung](personendaten.md)
 
 `bun scripts/check-restore.ts` erzeugt in der CI und lokal synthetische Daten in getrennten Compose-Projekten. Die Probe prüft einen beschädigten Dump, den Wiederanlauf und den Sitzungswiderruf. Sie entfernt danach die Container und Volumes der Prüfprojekte.
 
