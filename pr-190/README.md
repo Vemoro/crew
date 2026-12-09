@@ -1,6 +1,6 @@
 # Anzeigenentwurf an einer Crew-Schicht
 
-Basis adc13183ea964224fcccb6022c39d03f16325c8f. Head d7cdc929c5db66b21f334cdfa45130cc500b00b6.
+Basis adc13183ea964224fcccb6022c39d03f16325c8f. Head acc0db6946e7853aa6e7a11e84236478ea6888ff.
 
 Chromium 159.0.8154.6 auf Windows. Derselbe synthetische Einsatz Stadtfest West und eine Schicht am 3. Januar 2099 mit zwei freien Plätzen. Ansichten in 1280 × 900 und 360 × 800 CSS-Pixeln mit Touch-Emulation am Smartphone. Vergleich der Einstiegskarte bei derselben zentrierten Schicht. Die Vorschauseite ist neu und hat auf der Basis keine Entsprechung. Der Browserfall prüft außerdem Feldfehler und Fokus beim ersten leeren Pflichtfeld sowie die Abwesenheit intern erfasster Ortstexte, Hinweise und Fragen auf der Vorschauseite.
 
