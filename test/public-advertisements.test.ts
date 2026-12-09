@@ -65,7 +65,8 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   await visit('/schichten/12', 200, staff);
 
   const north = await approve('Fiktiver Kanal Nord');
-  const publish = { formContext: context, advertisementAction: 'publish-public-link', approval: north, previousLink: 0 };
+  const publish = { formContext: context, advertisementAction: 'publish-public-link', approval: north,
+    previousLink: 0, previousLinkActive: 'false' };
   await visit(shift, 422, '', publish);
   await visit(shift, 404, staff, publish);
   await visit(shift, 422, other, publish);
@@ -87,15 +88,19 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   await visit(shift, 303, admin, draft);
   assert.doesNotMatch((await visit(linkPath(first), 200)).body, /Neue Aufgabe/);
   const replacement = await approve('Fiktiver Kanal Nord');
-  await visit(shift, 303, admin, { ...publish, approval: replacement, previousLink: first.id });
+  await visit(shift, 303, admin, { ...publish, approval: replacement, previousLink: first.id, previousLinkActive: 'true' });
   const [, replaced] = await links();
   await visit(linkPath(first), 410);
   assert.match((await visit(linkPath(replaced), 200)).body, /Neue Aufgabe/);
+  const next = await approve('Fiktiver Kanal Nord');
+  const replaceCurrent = { ...publish, approval: next, previousLink: replaced.id, previousLinkActive: 'true' };
   const withdraw = { formContext: context, advertisementAction: 'withdraw-public-link', entry: first.id };
   await visit(shift, 422, admin, withdraw);
-  await visit(shift, 303, admin, { ...withdraw, entry: replaced.id });
+  const otherContext = profileFormContext((await visit(shift, 200, other)).body);
+  await visit(shift, 303, other, { ...withdraw, formContext: otherContext, entry: replaced.id });
   await visit(linkPath(replaced), 410);
-  await visit(shift, 303, admin, { ...publish, approval: replacement, previousLink: replaced.id });
+  await visit(shift, 422, admin, replaceCurrent);
+  await visit(shift, 303, admin, { ...replaceCurrent, previousLinkActive: 'false' });
   const [,, filled] = await links();
   await pool.query(`INSERT INTO responses (shift,person,status,answers) VALUES (11,$1,'interested','[]')`, [worker.id]);
   const placement = { formContext: profileFormContext((await visit('/dispo', 200, admin)).body), shift: 11, person: worker.id, revision: 1 };
@@ -108,7 +113,7 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   assert.match(closed.body, /Anzeige geschlossen/);
   assert.doesNotMatch(closed.body, /Neue Aufgabe|Internes Stadtfest/);
   assert.deepEqual((await links()).map(row => row.closure), ['replaced','withdrawn','filled']);
-  await visit(shift, 303, admin, { ...publish, approval: replacement, previousLink: filled.id });
+  await visit(shift, 303, admin, { ...publish, approval: next, previousLink: filled.id });
   const [,,, cancelled] = await links();
   await visit('/dispo/schicht-zuruecknehmen', 303, admin, { ...placement, revision: 3 });
   await visit(linkPath(cancelled), 410);
@@ -116,7 +121,7 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   // Reset the isolated fixture to exercise the start and expiry checks separately.
   await pool.query('UPDATE shifts SET cancelled_at=NULL WHERE id=11');
   await visit(linkPath(cancelled), 410);
-  await visit(shift, 303, admin, { ...publish, approval: replacement, previousLink: cancelled.id });
+  await visit(shift, 303, admin, { ...publish, approval: next, previousLink: cancelled.id });
   const [,,,, expired] = await links();
   await pool.query(`UPDATE shifts SET starts='2000-01-03T11:00:00.000Z' WHERE id=11`);
   await visit(linkPath(expired), 410);

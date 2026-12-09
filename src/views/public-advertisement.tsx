@@ -33,6 +33,7 @@ export function PublicAdvertisementControl({ approval, link, shift, context }: {
         {link?.active && ' Der bisherige Link bleibt dauerhaft geschlossen.'}</p>}>
       <Hidden name="formContext" value={context}/><Hidden name="advertisementAction" value="publish-public-link"/>
       <Hidden name="approval" value={attempt}/><Hidden name="previousLink" value={link?.id ?? 0}/>
+      <Hidden name="previousLinkActive" value={String(Boolean(link?.active))}/>
     </Confirmation>}
   </>;
 }

@@ -17,7 +17,9 @@ export async function submitPublicAdvertisement(db: Query, shift: number, timezo
     requireInput(entry?.eligible, 'Diese Schicht ist derzeit für eine Anzeige ungeeignet.');
     const history = await advertisementApprovals(db, shift, entry, timezone);
     const approval = history.find(candidate => candidate.attempt === form.get('approval'));
-    const previous = form.get('previousLink') === '0' ? 0 : id(form, 'previousLink');
+    const active = form.get('previousLinkActive');
+    requireInput(active === 'true' || active === 'false', 'Öffne die Rückfrage erneut an der aktuellen Anzeigenfassung.');
+    const previous = { id: form.get('previousLink') === '0' ? 0 : id(form, 'previousLink'), active: active === 'true' };
     await publishPublicAdvertisement(db, shift, approval, previous);
     return true;
   }

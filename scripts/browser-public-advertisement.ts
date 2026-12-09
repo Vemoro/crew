@@ -70,6 +70,7 @@ export async function checkPublicAdvertisement(browser: Browser, db: Query, orig
         assert.equal(await visitor.getByText('Bühnenmaterial sortieren und den Aufbau unterstützen.').count(), 0);
         await show(visitor, `crew-link-geschlossen-${suffix}`, false);
         assert.equal((await visitor.reload())?.status(), 410);
+        await db.query('DELETE FROM public_advertisements WHERE shift=901; DELETE FROM advertisement_approvals WHERE shift=901');
       } finally {
         await visitorContext.close();
         await adminContext.close();

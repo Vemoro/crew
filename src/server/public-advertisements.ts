@@ -45,13 +45,14 @@ export function closePublicAdvertisements(db: Query, shift: number, closure: Aut
     WHERE shift=$1 AND closed_at IS NULL`, [shift, closure]);
 }
 
-export async function publishPublicAdvertisement(db: Query, shift: number, approval: Candidate | undefined, previous: number) {
+export async function publishPublicAdvertisement(db: Query, shift: number, approval: Candidate | undefined,
+  previous: { id: number; active: boolean }) {
   requireInput(approval?.latest && !approval.changed && approval.eligible,
     'Wähle die aktuelle Freigabe einer noch offenen Schicht.');
   const latest = await first<PublicAdvertisementEntry>(db, `SELECT id,approval,
     closed_at IS NULL AND expires_at>clock_timestamp() AS active
     FROM public_advertisements WHERE shift=$1 AND channel_key=$2 ORDER BY id DESC LIMIT 1`, [shift, approval.channel_key]);
-  requireInput(previous === (latest?.id ?? 0), changed);
+  requireInput(previous.id === (latest?.id ?? 0) && previous.active === Boolean(latest?.active), changed);
   requireInput(!latest?.active || latest.approval !== approval.attempt, 'Für diese Fassung ist bereits ein Crew-Link geöffnet.');
   await db.query(`UPDATE public_advertisements SET closed_at=clock_timestamp(),closure='replaced'
     WHERE shift=$1 AND channel_key=$2 AND closed_at IS NULL`, [shift, approval.channel_key]);
