@@ -14,7 +14,12 @@ const password = "synthetic-restore-password";
 const evidence = "%PDF-1.4\n% Crew synthetischer Nachweis\n%%EOF\n";
 const openAdvertisement = "/anzeigen/10000000-0000-4000-8000-000000000001";
 const closedAdvertisement = "/anzeigen/10000000-0000-4000-8000-000000000002";
-const advertisementTitle = "Synthetische Anzeige zum Stadtfest";
+const newerSourceAdvertisement = "/anzeigen/10000000-0000-4000-8000-000000000003";
+const advertisementSnapshot = {
+  title: "Synthetische Anzeige zum Stadtfest", work: "Synthetische Hilfe beim Aufbau", requirements: "Fiktiver Nachweis",
+  location: "Musterstadt", compensation: "80 EUR pro Schicht", starts: "2099-01-01T10:00:00.000Z",
+  ends: "2099-01-01T14:00:00.000Z", available: 1, timezone: "Europe/Berlin",
+};
 const closeRestoredAdvertisements = "UPDATE public_advertisements SET closed_at=clock_timestamp(), closure='withdrawn' WHERE closed_at IS NULL";
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const composeArgs = (project: string, args: string[]) => ["compose", "-f", fileURLToPath(new URL("../compose.yaml", import.meta.url)), "-p", project, ...args];
@@ -80,9 +85,7 @@ async function verify(base: string) {
 }
 
 function insertAdvertisements(project: string) {
-  const snapshot = JSON.stringify({ title: advertisementTitle, work: "Synthetische Hilfe beim Aufbau", requirements: "",
-    location: "Musterstadt", compensation: "80 EUR pro Schicht", starts: "2099-01-01T10:00:00.000Z",
-    ends: "2099-01-01T14:00:00.000Z", available: 1, timezone: "Europe/Berlin" });
+  const snapshot = JSON.stringify(advertisementSnapshot);
   sql(project, `
     INSERT INTO advertisement_approvals (attempt,shift,channel,channel_key,snapshot,snapshot_hash) VALUES
       ('20000000-0000-4000-8000-000000000001',1,'Fiktiver Kanal West','fiktiver kanal west','${snapshot}','synthetic-west'),
@@ -99,10 +102,10 @@ async function verifyAdvertisement(base: string, path: string, expected: 200 | 4
   const response = await fetch(base + path, { redirect: "manual" });
   assert.equal(response.status, expected);
   const content = await response.text();
-  if (expected === 200) assert.ok(content.includes(advertisementTitle));
-  else {
-    assert.match(content, /Anzeige geschlossen/);
-    assert.ok(!content.includes(advertisementTitle));
+  if (expected === 410) assert.match(content, /Anzeige geschlossen/);
+  const { title, work, requirements, location, compensation } = advertisementSnapshot;
+  for (const value of [title, work, requirements, location, compensation]) {
+    assert.equal(content.includes(value), expected === 200, path);
   }
 }
 
@@ -152,6 +155,10 @@ try {
   const liveSource = await start(source);
   sql(source, closeRestoredAdvertisements);
   await verifyAdvertisement(liveSource, openAdvertisement, 410);
+  sql(source, `INSERT INTO public_advertisements (reference,shift,channel_key,approval,expires_at)
+    SELECT '${newerSourceAdvertisement.slice("/anzeigen/".length)}',shift,channel_key,approval,expires_at
+    FROM public_advertisements WHERE reference='${openAdvertisement.slice("/anzeigen/".length)}'`);
+  await verifyAdvertisement(liveSource, newerSourceAdvertisement, 200);
   const beforeSourceClosures = sql(source, "SELECT reference,closure,closed_at FROM public_advertisements ORDER BY reference;");
   const oldPortal = await fetch(liveSource, { headers: oldCookie });
   assert.equal(oldPortal.status, 200);
@@ -165,6 +172,7 @@ try {
   const targetBase = await start(target);
   await verifyAdvertisement(targetBase, openAdvertisement, 410);
   await verifyAdvertisement(targetBase, closedAdvertisement, 410);
+  assert.equal((await fetch(targetBase + newerSourceAdvertisement)).status, 404);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: oldCookie })).status, 404);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: untouchedCookie })).status, 404);
   await verify(targetBase);
@@ -179,6 +187,7 @@ try {
   await verifyAdvertisement(untreated, openAdvertisement, 200);
   await verifyAdvertisement(untreated, closedAdvertisement, 410);
   assert.equal(sql(source, "SELECT reference,closure,closed_at FROM public_advertisements ORDER BY reference;"), beforeSourceClosures);
+  await verifyAdvertisement(liveSource, newerSourceAdvertisement, 200);
   await verify(untreated);
   const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim();
   console.log("Compose-Restore: Anzeigenlinks, Sitzungen, Konten, PDF, Einladungen, Rückmeldungen und Besetzung geprüft.");
