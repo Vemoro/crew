@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import type { Pool } from 'pg';
 import { createPool, type Query } from '../src/server/db';
 import { createPerson, type Role } from '../src/server/auth';
 import { migrate } from '../src/server/schema';
@@ -29,6 +30,20 @@ export async function seedPerson(db: Query, email: string, name: string, passwor
   return person;
 }
 
+export function waitForTestPoolClosure(pool: Pool) {
+  const connections = new Set<Promise<void>>();
+  pool.on('connect', client => {
+    const closed = new Promise<void>(resolve => client.once('end', resolve));
+    connections.add(closed);
+    void closed.then(() => connections.delete(closed));
+  });
+  return async () => {
+    await pool.end();
+    // pg-pool removes clients from its list before their sockets have finished closing.
+    await Promise.all(connections);
+  };
+}
+
 export async function createTestDatabase({ initialize = true } = {}) {
   const base = process.env.CREW_TEST_DATABASE_URL;
   if (!base) throw new Error('CREW_TEST_DATABASE_URL muss auf eine PostgreSQL-Testinstanz zeigen.');
@@ -43,8 +58,9 @@ export async function createTestDatabase({ initialize = true } = {}) {
     throw error;
   }
   const pool = createPool(target.href);
+  const endPool = waitForTestPoolClosure(pool);
   const close = async () => {
-    try { await pool.end(); } finally {
+    try { await endPool(); } finally {
       try { await root.query(`DROP DATABASE ${name} WITH (FORCE)`); } finally { await root.end(); }
     }
   };
