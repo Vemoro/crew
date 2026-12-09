@@ -54,7 +54,7 @@ Lade eine vor dem Update geöffnete Dispo-Übersicht neu, bevor du einen Einsatz
 
 Schema 5 ergänzt die Kennung für neue Schichtentwürfe. Vorhandene Schichten bleiben erhalten. Halte den Zugriff bis zur Abnahme einschließlich `/ready` geschlossen. Für den Rückweg auf Schema 4 gilt die verlinkte Wiederherstellung mit der Sicherung von vor dem Update. Lade eine vor dem Update geöffnete Dispo-Übersicht neu. Crew erkennt eine Wiederholung desselben gespeicherten Formularversuchs. Lade für einen bewusst identischen zweiten Entwurf die Dispo-Übersicht neu und öffne „Schicht hinzufügen“.
 
-Schema 6 legt eine Tabelle für nicht verfügbare Tage an. Vorhandene Freitexte bleiben erhalten. Die Angaben sind im [Personenexport](personendaten.md#ein-profil-exportieren) enthalten.
+Schema 6 legt eine Tabelle für nicht verfügbare Tage an und ergänzt am Profil eine Revision für die Tagesliste. Vorhandene Freitexte bleiben erhalten. Die Angaben sind im [Personenexport](personendaten.md#ein-profil-exportieren) enthalten.
 
 ## Zugang sperren oder wiederherstellen
 

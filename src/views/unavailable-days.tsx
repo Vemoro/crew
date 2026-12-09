@@ -6,13 +6,14 @@ export function unavailableDayLabel(day: string) {
     .format(new Date(day + 'T00:00:00Z'));
 }
 
-export function UnavailableDays({ entries, today, formContext, error }: {
-  entries: UnavailableDay[]; today: string; formContext: string; error?: string;
+export function UnavailableDays({ entries, today, revision, formContext, error }: {
+  entries: UnavailableDay[]; today: string; revision: number; formContext: string; error?: string;
 }) {
   return <section id="nicht-verfuegbar" tabIndex={-1}>
     <h3>Nicht verfügbare Tage</h3>
     <Form action={unavailableDayPath}>
       <Hidden name="formContext" value={formContext}/>
+      <Hidden name="unavailableRevision" value={revision}/>
       <Field title="Datum" hint="Datum in der Zeitzone dieser Crew-Instanz." error={error}>
         {control => <input {...control} name="day" type="date" min={today} required autoFocus={Boolean(error)}/>}
       </Field>

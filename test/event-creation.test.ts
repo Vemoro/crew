@@ -110,6 +110,7 @@ test('Migration 4 erhält bestehende Einsatz- und Schichtdaten und ist wiederhol
   t.after(close);
   await pool.query(`ALTER TABLE events DROP COLUMN creation_request, DROP COLUMN creator_auth_id;
     ALTER TABLE shifts DROP COLUMN draft_request;
+    ALTER TABLE people DROP COLUMN unavailable_revision;
     DROP TABLE unavailable_days;
     DELETE FROM crew_schema WHERE version >= 4;
     INSERT INTO events (id,title,location,reference,instructions,revision)

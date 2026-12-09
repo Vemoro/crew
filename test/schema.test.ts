@@ -65,7 +65,7 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
   else process.env.CREW_AUTH_SECRET = secret;
   const readiness = () => handler(new Request("http://localhost:8080/ready"));
   assert.equal((await readiness()).status, 200);
-  await db.query("DROP TABLE unavailable_days");
+  await db.query("ALTER TABLE people DROP COLUMN unavailable_revision; DROP TABLE unavailable_days");
   assert.equal((await readiness()).status, 500);
   await db.query("DELETE FROM crew_schema WHERE version=6");
   assert.equal((await readiness()).status, 503);
@@ -82,6 +82,7 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
   assert.equal((await readiness()).status, 500);
   await db.query(`ALTER TABLE events DROP COLUMN creation_request, DROP COLUMN creator_auth_id;
     ALTER TABLE shifts DROP COLUMN draft_request;
+    ALTER TABLE people DROP COLUMN unavailable_revision;
     DROP TABLE unavailable_days;
     DELETE FROM crew_schema WHERE version >= 3`);
   assert.equal((await readiness()).status, 503);

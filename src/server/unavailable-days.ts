@@ -6,7 +6,7 @@ export type UnavailableDay = { id: number; day: string };
 export const unavailableDayPath = '/nicht-verfuegbar';
 
 export class UnavailableDayError extends InputError {
-  constructor() { super('Wähle ein gültiges Datum ab heute.'); }
+  constructor(message = 'Wähle ein gültiges Datum ab heute.') { super(message); }
 }
 
 export function unavailableDays(db: Query, person: number, beginning = '0001-01-01') {
@@ -20,5 +20,7 @@ export async function addUnavailableDay(db: Query, person: number, value: unknow
 }
 
 export async function removeUnavailableDay(db: Query, person: number, id: number) {
-  await db.query('DELETE FROM unavailable_days WHERE person=$1 AND id=$2', [person, id]);
+  await db.query(`WITH removed AS (
+    DELETE FROM unavailable_days WHERE person=$1 AND id=$2 RETURNING person
+  ) UPDATE people SET unavailable_revision=unavailable_revision+1 WHERE id IN (SELECT person FROM removed)`, [person, id]);
 }

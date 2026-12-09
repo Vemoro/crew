@@ -42,8 +42,8 @@ test('Personal verwaltet nur eigene Tage, die Dispo kann trotz Hinweis einteilen
   const m = await login(mira.email);
   const l = await login(lena.email);
   const admin = await login('dispo@example.test', '/dispo');
-  const save = (cookie: string, formContext: string, day: string, expected = 303) =>
-    visit('/nicht-verfuegbar', cookie, { formContext, day }, expected);
+  const save = (cookie: string, formContext: string, day: string, expected = 303, unavailableRevision = 1) =>
+    visit('/nicht-verfuegbar', cookie, { formContext, day, unavailableRevision }, expected);
   await Promise.all([save(m.cookie, m.formContext, '2099-07-15'), save(m.cookie, m.formContext, '2099-07-15')]);
   await save(l.cookie, l.formContext, '2099-07-16');
   await save(m.cookie, m.formContext, '2099-02-29', 422);
@@ -57,7 +57,9 @@ test('Personal verwaltet nur eigene Tage, die Dispo kann trotz Hinweis einteilen
   await visit('/nicht-verfuegbar', l.cookie, { formContext: l.formContext, unavailableId: stale }, 303);
   assert.equal((await days()).length, 2);
   await visit('/nicht-verfuegbar', m.cookie, { formContext: m.formContext, unavailableId: stale }, 303);
-  await save(m.cookie, m.formContext, '2099-07-15');
+  await save(m.cookie, m.formContext, '2099-07-15', 422);
+  assert.deepEqual((await days()).map(row => row.day), ['2099-07-16']);
+  await save(m.cookie, m.formContext, '2099-07-15', 303, 2);
   await visit('/nicht-verfuegbar', m.cookie, { formContext: m.formContext, unavailableId: stale }, 303);
   assert.equal((await days()).length, 2);
   const own = (await visit('/', m.cookie)).body;

@@ -16,6 +16,7 @@ export interface Person {
   role: Role;
   status: ProfileStatus;
   availability: string;
+  unavailable_revision: number;
   review_note: string;
   access_suspended: number;
   access_revision: number;

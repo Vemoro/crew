@@ -80,7 +80,7 @@ function Profile({ user, qualifications, unavailable, today, formContext, eviden
   const stale = Boolean(failedReplacement && !replacement);
   return <Box title="Profil und Qualifikationen" id="profil" tabIndex={-1}>
     <AvailabilityForm user={user} formContext={formContext} conflict={availabilityConflict}/>
-    <UnavailableDays entries={unavailable} today={today} formContext={formContext} error={unavailableError}/>
+    <UnavailableDays entries={unavailable} today={today} revision={user.unavailable_revision} formContext={formContext} error={unavailableError}/>
     <Qualifications entries={qualifications} today={today} editable={user.status !== 'rejected'}/>
     <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
     {user.status === 'rejected' && requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar."/>}
