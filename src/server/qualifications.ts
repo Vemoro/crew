@@ -1,11 +1,20 @@
-import { first, type Query } from './db';
-import { EvidenceInputError, QualificationEditError, requireInput } from './inputs';
+import { first, rows, type Query } from './db';
+import { EvidenceInputError, QualificationEditError, qualificationName, requireInput } from './inputs';
 
 export interface Qualification {
   id: number; person: number; name: string; valid_until: string; verified: number; revision: number; has_evidence: boolean;
 }
 
 export interface QualificationRequest { name: string; note: string; state: 'open' | 'submitted' | 'done' | 'withdrawn'; revision: number }
+
+export async function peopleWithQualification(db: Query, label: string, today: string) {
+  const name = qualificationName(label);
+  if (!name) return undefined;
+  if (name.includes('\0')) return new Set<number>();
+  const matches = await rows<{ person: number }>(db, `SELECT person FROM qualifications
+    WHERE name=$1 AND verified=1 AND (valid_until='' OR valid_until >= $2)`, [name,today]);
+  return new Set(matches.map(match => match.person));
+}
 
 const nextId = `(SELECT greatest(coalesce((SELECT max(id) FROM qualifications),0),greatest)+1
   FROM erased_ids WHERE kind='qualifications')`;
