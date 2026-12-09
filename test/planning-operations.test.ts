@@ -175,7 +175,7 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   await visit("/schichten/1", { cookie: leni, expected: 404 });
   await visit("/dispo/einsatz-korrigieren", { cookie: admin, data: { ...correction, revision: 2 }, expected: 422 });
   const invitePath = "/dispo/einladen";
-  const invite = { shift: 2, person: 4 };
+  const invite = { shift: 2, person: 4, revision: 1 };
   const boundInvite = { ...invite, formContext };
   const invitations = async () => (await db.query("SELECT * FROM invitations ORDER BY shift,person")).rows;
   const beforeInviting = await invitations();

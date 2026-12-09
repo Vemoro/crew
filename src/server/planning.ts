@@ -153,13 +153,19 @@ export async function cancelShift(db: Query, shift: number, revision: number) {
     'Die Schicht hat sich geändert oder bereits begonnen. Bitte prüfe den aktuellen Stand.');
 }
 
-export async function inviteToShift(db: Query, shift: number, person: number) {
-  const open = await first(db, `SELECT 1 FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL AND starts>$2
+export async function inviteToShift(db: Query, shift: number, person: number, revision: number) {
+  const open = await first<{ placement_revision: number; invited: boolean }>(db, `SELECT placement_revision,
+    EXISTS (SELECT 1 FROM invitations WHERE shift=$1 AND person=$3) AS invited
+    FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL AND starts>$2
     AND EXISTS (SELECT 1 FROM people WHERE id=$3 AND role='staff' AND status='active' AND access_suspended=0)`,
   [shift, new Date().toISOString(), person]);
   requireInput(open, 'Eine Einladung benötigt eine offene Einladungsschicht und ein aktives Poolmitglied.');
-  const result = await db.query('INSERT INTO invitations (shift,person) VALUES ($1,$2) ON CONFLICT (shift,person) DO NOTHING', [shift, person]);
-  if (result.rowCount === 1) await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shift]);
+  if (open.invited) return;
+  requireInput(open.placement_revision === revision, 'Die Schicht hat sich geändert. Öffne den Einladungsdialog erneut.');
+  const result = await db.query(`INSERT INTO invitations (shift,person)
+    SELECT id,$2 FROM shifts WHERE id=$1 AND starts::timestamptz>clock_timestamp()`, [shift, person]);
+  requireInput(result.rowCount === 1, 'Die Einladungsschicht ist nicht mehr offen.');
+  await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shift]);
 }
 
 export async function withdrawInvitation(db: Query, shift: number, person: number, attempt: FormDataEntryValue | null) {

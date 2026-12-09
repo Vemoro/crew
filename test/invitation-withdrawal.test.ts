@@ -46,6 +46,8 @@ test('Eine Einzelrücknahme trennt alte Einladungen und Antworten von späteren 
   const initialInterest = { shift: 11, formContext: profileFormContext(initialOffer), invitation: firstAttempt,
     replyRevision: 0, answer: 'Synthetische frühere Antwort' };
   const revision = async () => (await pool.query('SELECT placement_revision FROM shifts WHERE id=11')).rows[0].placement_revision;
+  const oldInvite = { shift: 11, person: mira.id, formContext: context, revision: 1 };
+  await visit('/dispo/einladen', 303, admin, oldInvite);
   await visit(withdraw, 404, staff, withdrawal);
   await visit(withdraw, 422, second, withdrawal);
   await visit(withdraw, 422, '', withdrawal);
@@ -56,10 +58,12 @@ test('Eine Einzelrücknahme trennt alte Einladungen und Antworten von späteren 
   assert.deepEqual((await invitations()).map(entry => entry.person), [leni.id]);
   await visit('/dispo/schicht-zuruecknehmen', 422, admin, { shift: 11, revision: 1, formContext: context });
   await visit(offer, 404, staff);
+  await visit('/dispo/einladen', 422, admin, oldInvite);
+  await visit(offer, 404, staff);
   await visit(offer, 200, another);
   assert.doesNotMatch((await visit('/', 200, staff)).html, /Stadtfest West · Aufbau/);
   await visit('/interesse', 422, staff, initialInterest);
-  await visit('/dispo/einladen', 303, admin, { shift: 11, person: mira.id, formContext: context });
+  await visit('/dispo/einladen', 303, admin, { ...oldInvite, revision: 2 });
   await visit(withdraw, 422, admin, withdrawal);
   const rejected = await visit('/interesse', 422, staff, initialInterest);
   assert.match(rejected.html, /Die Einladung hat sich geändert/);
@@ -92,7 +96,7 @@ test('Eine Einzelrücknahme trennt alte Einladungen und Antworten von späteren 
 
   await pool.query(`INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     VALUES (12,10,'Zweite Schicht','2099-01-04T11:00:00.000Z','2099-01-04T13:00:00.000Z',2,8000,'[]','[]','invite')`);
-  await visit('/dispo/einladen', 303, admin, { shift: 12, person: mira.id, formContext: context });
+  await visit('/dispo/einladen', 303, admin, { shift: 12, person: mira.id, formContext: context, revision: 1 });
   const secondOffer = (await visit('/schichten/12', 200, staff)).html;
   const concurrentAttempt = /name="invitation" value="([^"]+)"/.exec(secondOffer)?.[1];
   assert.ok(concurrentAttempt);
