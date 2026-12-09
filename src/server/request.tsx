@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import { passwordView } from '../views/account';
 import { adminHome, type Failure } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
+import { cancelledShiftView } from '../views/cancelled-shift';
 import { page } from '../views/ui';
 import { publishShiftPreview } from '../views/publish-shift';
 import { createAccountActions, sessionOwner } from './accounts';
@@ -206,7 +207,8 @@ async function serveShift(db: Pool, path: string, user: Person | undefined, time
   if (!shift) return undefined;
   if (!user) return respond(null, 303, { Location: `/anmelden?schicht=${shift}` });
   if (user.role === 'staff' && user.status === 'active') {
-    const body = await shiftView(db, user, shift, timezone, context);
+    const body = await shiftView(db, user, shift, timezone, context)
+      ?? await cancelledShiftView(db, user, shift, timezone, context);
     if (body) return respond(body, 200);
   }
 }
