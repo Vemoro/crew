@@ -101,6 +101,15 @@ const migrations = [schema,
     title text NOT NULL, work text NOT NULL, requirements text NOT NULL,
     location text NOT NULL, compensation text NOT NULL, revision integer NOT NULL DEFAULT 1
   )`,
+  `CREATE TABLE advertisement_approvals (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    attempt uuid NOT NULL UNIQUE,
+    shift integer NOT NULL REFERENCES shifts(id),
+    channel text NOT NULL, channel_key text NOT NULL,
+    snapshot jsonb NOT NULL, snapshot_hash text NOT NULL,
+    approved_at timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE INDEX advertisement_approvals_shift ON advertisement_approvals(shift,id DESC)`,
 ];
 
 export async function schemaReady(db: Query) {

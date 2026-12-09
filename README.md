@@ -45,6 +45,8 @@ Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personal
 
 Bei einer künftigen Schicht mit freien Plätzen kann die Dispo über **Anzeigenentwurf** eine getrennte Fassung vorbereiten. Sie erfasst Titel, Ort, Aufgaben, Vergütung und optionale Anforderungen für die Anzeige. Nach dem Speichern zeigt die Vorschau Termin und freie Plätze. Bei Vollbelegung, Schichtbeginn oder Rücknahme bleibt der gespeicherte Entwurf lesbar. Speichern ändert die Sichtbarkeit der Schicht nicht. Die Vorschau ist nur in der Dispo zugänglich.
 
+Gib in der gespeicherten Vorschau den Kanal an und wähle „Freigabe prüfen“. Prüfe Kanal und Inhalt und bestätige mit „Fassung freigeben“. Crew speichert den bestätigten Stand für die manuelle Weitergabe. In „Freigaben zur Weitergabe“ stehen die letzte und die früheren Fassungen je Kanal. Änderungen an den öffentlichen Angaben kennzeichnet Crew als überholt. Nach Vollbelegung, Schichtbeginn oder Rücknahme ist die frühere Fassung nicht mehr zur Weitergabe geeignet.
+
 ## Funktionen
 
 | Bereich | Was du in Crew erledigst |

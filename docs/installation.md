@@ -56,6 +56,8 @@ Schema 5 ergänzt die Kennung für neue Schichtentwürfe. Vorhandene Schichten b
 
 Schema 6 legt eine eigene Tabelle für interne Anzeigenentwürfe an. Vorhandene Schichten, Einladungen und Besetzungen bleiben erhalten. Prüfe nach der Migration `/ready` und öffne in der Dispo den Anzeigenentwurf einer synthetischen Schicht mit freien Plätzen. Für einen Rückweg verwende den passenden Crew-Stand für Schema 5 und die Sicherung vor dem Update. Sichere zwischenzeitlich benötigte Anzeigenentwürfe vor der Wiederherstellung separat, da die Vorupdate-Sicherung sie noch nicht enthält. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 7 legt die Tabelle für freigegebene Anzeigenfassungen an und erhält vorhandene Entwürfe. Prüfe nach der Migration `/ready` und bestätige mit synthetischen Angaben eine Freigabe für einen fiktiven Kanal. Für den Rückweg verwende den Crew-Stand für Schema 6 und die passende Vorupdate-Sicherung. Diese Sicherung enthält keine nach dem Update erzeugten Freigaben. Sichere benötigte Fassungen vor der Wiederherstellung separat. [Sicherung und Wiederherstellung](sicherung.md)
+
 ## Zugang sperren oder wiederherstellen
 
 Personal und Dispo wählen unten in der Navigation bei ihrem Kontonamen **Passwort ändern**. Öffne auf dem Smartphone zuerst **Menü**. Gib das bisherige Passwort ein und bestätige das neue Passwort. Es muss sich vom bisherigen unterscheiden und 12 bis 128 Zeichen ohne Zeilenumbruch enthalten. Anschließend meldet Crew alle bisherigen Sitzungen dieses Kontos ab. Melde dich mit dem neuen Passwort wieder an.
