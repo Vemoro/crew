@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { saveActualShiftTime } from '../src/server/actual-shift-time';
+import { adminHome } from '../src/views/admin';
 import { createHttpTest, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
 
 test('Dispo speichert getrennte Ist-Zeiten nur an beendeten Einteilungen', async t => {
@@ -96,4 +97,8 @@ test('Dispo speichert getrennte Ist-Zeiten nur an beendeten Einteilungen', async
   const erased = await write({ formContext: another.formContext, actualRevision: 3, ends: '' }, another.cookie);
   assert.equal(erased.status, 422);
   assert.match(await erased.text(), /Die Einteilung oder ihre Ist-Zeit hat sich geändert/);
+  const afterRollback = await adminHome(pool, dispo, 'Europe/Berlin', 'synthetic-context', 'synthetic-secret',
+    { shift: 11, actualTime: { person: mira.id, form: new FormData(), errors: { starts: 'Prüfe die Ortszeit.' } } });
+  assert.match(afterRollback, /Die Einteilung oder ihre Ist-Zeit hat sich geändert/);
+  assert.doesNotMatch(afterRollback, /Mira Nord|Prüfe die Ortszeit/);
 });

@@ -1,5 +1,5 @@
 import { newShiftAttempt } from '../server/shift-attempt';
-import type { ActualShiftTime } from '../server/actual-shift-time';
+import { changedActualTime, type ActualShiftTime } from '../server/actual-shift-time';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { rows, type Query } from '../server/db';
@@ -236,8 +236,10 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     timezone={timezone} actualTime={failure?.actualTime} needsQualification={needsQualification} formContext={formContext}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
+  const actualTimeLost = failure?.actualTime && (!editableActual || !responses.some(response =>
+    response.person === failure.actualTime?.person && response.status === 'assigned' && !response.released_by_dispo));
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={-1} key={shift.id}><h3>{title}</h3>
-    <Alert message={audienceError ? undefined : failure?.message}/>
+    <Alert message={actualTimeLost ? changedActualTime : audienceError ? undefined : failure?.message}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     {shift.visibility === 'draft' && !shift.cancelled_at && <DraftQuestions stored={shift.questions}/>}
