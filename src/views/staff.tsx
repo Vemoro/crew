@@ -204,6 +204,9 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       render={shift => <><p><Status state={state(shift)}/></p>
         {visibleOffers.has(shift.id) && ['interested', 'assigned'].includes(state(shift)) &&
           <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
+        {visibleOffers.has(shift.id) && state(shift) === 'withdrawn' &&
+          <p><a href={`/schichten/${shift.id}`} aria-label={`Schicht erneut ansehen: ${shift.event_title} · ${shift.title}`}>
+            Schicht erneut ansehen</a></p>}
         {state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
         <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={states.get(shift.id)!.revision}/>
         <Hidden name="formContext" value={profileOptions.formContext}/>
