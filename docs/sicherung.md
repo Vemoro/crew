@@ -20,6 +20,16 @@ Prüfe, dass der Dump erfolgreich erstellt wurde. Bei nativer Installation verwe
 
 ## Wiederherstellung auf einem getrennten Ziel
 
+Ein früherer Dump kann öffentliche Anzeigenlinks im Stand vor ihrer Schließung enthalten. Schließe bei einer Wiederherstellung ab Schema 9 alle übernommenen offenen Links auf der isolierten Zielinstanz vor der Freigabe. Verbinde dich dafür mit `psql` mit der wiederhergestellten PostgreSQL-Datenbank und führe den folgenden Befehl aus.
+
+```sql
+UPDATE public_advertisements
+   SET closed_at = clock_timestamp(), closure = 'withdrawn'
+ WHERE closed_at IS NULL;
+```
+
+Prüfe an einem übernommenen Link, dass die Anzeige ohne Anmeldung als geschlossen erscheint. Die Dispo kann für weiterhin geeignete Fassungen neue Links bereitstellen und diese bei Bedarf im externen Portal hinterlegen.
+
 Wähle eine erfolgreich erstellte Sicherungsdatei aus und prüfe die zugehörige SHA-256-Summe. Lege für das Ziel ein leeres PostgreSQL-Volume, passende Zugangsdaten und einen separaten Host-Port fest. Die Beispiele verwenden den Projektnamen `crew-restore`. Halte den Dienst bis nach der Abnahme für andere Nutzer unerreichbar.
 
 ```sh

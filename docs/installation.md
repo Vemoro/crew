@@ -60,6 +60,8 @@ Schema 7 legt die Tabelle für freigegebene Anzeigenfassungen an und erhält vor
 
 Schema 8 ergänzt Portalvorgänge für manuell übertragene Anzeigen. Vorhandene Freigaben bleiben erhalten und erzeugen keine Portalvorgänge. Prüfe nach `/ready`, ob sich eine synthetische Referenz zu einem fiktiven Kanal erfassen und abschließen lässt. Für den Rückweg benötigst du den Crew-Stand für Schema 7 und die Vorupdate-Sicherung. Sichere benötigte neue Portalvorgänge vor der Wiederherstellung separat. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 9 ergänzt öffentliche Crew-Links für ausdrücklich bereitgestellte Anzeigenfassungen. Vorhandene Freigaben erzeugen keine Links. Prüfe nach `/ready` in einer isolierten Instanz, dass sich ein Link mit synthetischen Angaben öffnen und zurückziehen lässt. Prüfe den zurückgezogenen Link erneut ohne Anmeldung. Für einen Rückweg verwende den Crew-Stand für Schema 8 und die Vorupdate-Sicherung. Informiere die Dispo über Links, die nach der Umschaltung nicht mehr erreichbar sind, damit sie sie aus externen Anzeigen entfernen kann. [Sicherung und Wiederherstellung](sicherung.md)
+
 ## Zugang sperren oder wiederherstellen
 
 Personal und Dispo wählen unten in der Navigation bei ihrem Kontonamen **Passwort ändern**. Öffne auf dem Smartphone zuerst **Menü**. Gib das bisherige Passwort ein und bestätige das neue Passwort. Es muss sich vom bisherigen unterscheiden und 12 bis 128 Zeichen ohne Zeilenumbruch enthalten. Anschließend meldet Crew alle bisherigen Sitzungen dieses Kontos ab. Melde dich mit dem neuen Passwort wieder an.

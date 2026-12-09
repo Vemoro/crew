@@ -110,7 +110,7 @@ test('Migration 4 erhält bestehende Einsatz- und Schichtdaten und ist wiederhol
   t.after(close);
   await pool.query(`ALTER TABLE events DROP COLUMN creation_request, DROP COLUMN creator_auth_id;
     ALTER TABLE shifts DROP COLUMN draft_request;
-    DROP TABLE advertisement_portals,advertisement_approvals,advertisement_drafts;
+    DROP TABLE public_advertisements,advertisement_portals,advertisement_approvals,advertisement_drafts;
     DELETE FROM crew_schema WHERE version >= 4;
     INSERT INTO events (id,title,location,reference,instructions,revision)
       VALUES (1,'Altbestand','Musterhalle','Alt-21','Tor 8',4);
@@ -136,7 +136,7 @@ test('Migration 4 erhält bestehende Einsatz- und Schichtdaten und ist wiederhol
   assert.equal((await ready('HEAD')).status, 200);
   const migrated = (await pool.query('SELECT * FROM events JOIN shifts ON shifts.event=events.id')).rows;
   assert.deepEqual(migrated, before.map(event => ({ ...event, creation_request: null, creator_auth_id: null, draft_request: null })));
-  assert.deepEqual((await pool.query('SELECT version FROM crew_schema ORDER BY version')).rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual((await pool.query('SELECT version FROM crew_schema ORDER BY version')).rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   await pool.query('ALTER TABLE events DROP COLUMN creator_auth_id');
   assert.equal((await ready('GET')).status, 500);
 });

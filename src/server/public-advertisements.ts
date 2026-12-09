@@ -1,0 +1,79 @@
+import { randomUUID } from 'node:crypto';
+import type { AdvertisementSnapshot } from './advertisement-approvals';
+import { first, rows, type Query } from './db';
+import { requireInput } from './inputs';
+
+type AutomaticClosure = 'filled' | 'cancelled';
+type Closure = AutomaticClosure | 'withdrawn' | 'replaced';
+type Candidate = {
+  attempt: string;
+  channel_key: string;
+  snapshot: AdvertisementSnapshot;
+  latest: boolean;
+  changed: boolean;
+  eligible: boolean;
+};
+
+interface PublicAdvertisementEntry {
+  id: number;
+  reference: string;
+  channel_key: string;
+  approval: string;
+  closure: Closure | null;
+  active: boolean;
+}
+
+const changed = 'Der öffentliche Crew-Link hat sich geändert. Prüfe den aktuellen Stand.';
+const uuid = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
+
+export function publicAdvertisementReference(path: string) {
+  return new RegExp(`^/anzeigen/(${uuid})$`).exec(path)?.[1];
+}
+
+export function publicAdvertisementPath(reference: string) {
+  return `/anzeigen/${reference}`;
+}
+
+export function publicAdvertisements(db: Query, shift: number) {
+  return rows<PublicAdvertisementEntry>(db, `SELECT id,reference,channel_key,approval,closure,
+    closed_at IS NULL AND expires_at>clock_timestamp() AS active
+    FROM public_advertisements WHERE shift=$1 ORDER BY id DESC`, [shift]);
+}
+
+export function closePublicAdvertisements(db: Query, shift: number, closure: AutomaticClosure) {
+  return db.query(`UPDATE public_advertisements SET closed_at=clock_timestamp(),closure=$2
+    WHERE shift=$1 AND closed_at IS NULL`, [shift, closure]);
+}
+
+export async function publishPublicAdvertisement(db: Query, shift: number, approval: Candidate | undefined, previous: number) {
+  requireInput(approval?.latest && !approval.changed && approval.eligible,
+    'Wähle die aktuelle Freigabe einer noch offenen Schicht.');
+  const latest = await first<PublicAdvertisementEntry>(db, `SELECT id,approval,
+    closed_at IS NULL AND expires_at>clock_timestamp() AS active
+    FROM public_advertisements WHERE shift=$1 AND channel_key=$2 ORDER BY id DESC LIMIT 1`, [shift, approval.channel_key]);
+  requireInput(previous === (latest?.id ?? 0), changed);
+  requireInput(!latest?.active || latest.approval !== approval.attempt, 'Für diese Fassung ist bereits ein Crew-Link geöffnet.');
+  await db.query(`UPDATE public_advertisements SET closed_at=clock_timestamp(),closure='replaced'
+    WHERE shift=$1 AND channel_key=$2 AND closed_at IS NULL`, [shift, approval.channel_key]);
+  const saved = await db.query(`INSERT INTO public_advertisements (reference,shift,channel_key,approval,expires_at)
+    SELECT $1,id,$3,$4,$5::timestamptz FROM shifts WHERE id=$2 AND cancelled_at IS NULL
+      AND starts::timestamptz>clock_timestamp() AND $5::timestamptz>clock_timestamp()`,
+  [randomUUID(), shift, approval.channel_key, approval.attempt, approval.snapshot.starts]);
+  requireInput(saved.rowCount === 1, 'Diese Schicht ist derzeit für eine Anzeige ungeeignet.');
+}
+
+export async function withdrawPublicAdvertisement(db: Query, shift: number, entry: number) {
+  const result = await db.query(`UPDATE public_advertisements SET closed_at=clock_timestamp(),closure='withdrawn'
+    WHERE shift=$1 AND id=$2 AND closed_at IS NULL AND expires_at>clock_timestamp()`, [shift, entry]);
+  requireInput(result.rowCount === 1, changed);
+}
+
+export async function readPublicAdvertisement(db: Query, reference: string) {
+  return first<{ snapshot: AdvertisementSnapshot | null }>(db, `SELECT CASE
+    WHEN p.closed_at IS NULL AND p.expires_at>clock_timestamp() AND s.cancelled_at IS NULL
+      AND s.starts::timestamptz>clock_timestamp()
+      AND s.anonymous_assigned+(SELECT count(*) FROM responses r WHERE r.shift=s.id AND r.status='assigned')<s.slots
+    THEN a.snapshot ELSE NULL END AS snapshot
+    FROM public_advertisements p JOIN advertisement_approvals a ON a.attempt=p.approval
+    JOIN shifts s ON s.id=p.shift WHERE p.reference=$1`, [reference]);
+}

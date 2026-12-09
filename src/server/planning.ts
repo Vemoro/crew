@@ -2,6 +2,7 @@ import { first, rows, type Query } from './db';
 import { localCalendarDate } from './calendar';
 import { InterestAnswerCountError, InterestAnswerError, requireInput } from './inputs';
 import type { ProfileStatus } from './auth';
+import { closePublicAdvertisements } from './public-advertisements';
 
 export type Timing = 'apply' | 'assign';
 export type ReplyStatus = 'interested' | 'assigned' | 'withdrawn';
@@ -124,6 +125,7 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
     [person, shift.ends, shift.starts]), assignmentOverlapNotice);
   await db.query(`UPDATE responses SET status='assigned' WHERE shift=$1 AND person=$2`, [shiftId, person]);
   await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shiftId]);
+  if (shift.filled + 1 >= shift.slots) await closePublicAdvertisements(db, shiftId, 'filled');
 }
 
 export async function correctEvent(db: Query, event: number, revision: number, location: string, instructions: string) {
@@ -140,6 +142,7 @@ export async function cancelShift(db: Query, shift: number, revision: number) {
     WHERE id=$2 AND placement_revision=$3 AND starts>$1 AND cancelled_at IS NULL`, [new Date().toISOString(), shift, revision]);
   if (result.rowCount === 1) {
     await db.query('UPDATE events SET revision=revision+1 WHERE id=(SELECT event FROM shifts WHERE id=$1)', [shift]);
+    await closePublicAdvertisements(db, shift, 'cancelled');
     return;
   }
   const current = await first<Shift>(db, 'SELECT * FROM shifts WHERE id=$1', [shift]);

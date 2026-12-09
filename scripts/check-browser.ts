@@ -10,6 +10,7 @@ import { checkEvidence } from "./browser-evidence";
 import { checkMobilePlanning } from "./browser-mobile";
 import { checkDisconnection, checkInstallability } from "./browser-pwa";
 import { checkAccessibility, checkMobileNavigation } from "./browser-accessibility";
+import { checkPublicAdvertisement } from "./browser-public-advertisement";
 
 export type ShowScreenshot = (page: Page, name: string, fullPage?: boolean) => Promise<void>;
 
@@ -50,7 +51,8 @@ try {
   const hash = await Bun.password.hash(password);
   await writeTransaction(database.pool, db => createPerson(db, "dispo@example.test", "Crew Dispo", hash, "admin"));
   const { port, origin } = await startBrowserServer(requestedPort, "open");
-  browser = await engines[engine].launch({ channel: engine === "chromium" ? process.env.CREW_BROWSER_CHANNEL : undefined, headless: true });
+  browser = await engines[engine].launch({ channel: engine === "chromium" ? process.env.CREW_BROWSER_CHANNEL : undefined, headless: true,
+    ignoreDefaultArgs: engine === "chromium" ? ["--disable-back-forward-cache"] : undefined });
   console.log(`${engine} ${browser.version()}, ${platform()} ${osRelease()}, Touch-Emulation bei 360 und 390 CSS-Pixeln.`);
   mkdirSync(screenshotDirectory, { recursive: true });
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light", locale: "de-DE" });
@@ -398,6 +400,7 @@ try {
   await show(staff, "nachforderung-personal-handy-dunkel");
 
   const availability = staff.getByLabel("Typische Verfügbarkeit oder Hinweis");
+  await checkPublicAdvertisement(browser, database.pool, origin, password, show, engine);
   const originalAvailability = await availability.inputValue();
   const writer = await desktop.newPage();
   await writer.goto(origin);

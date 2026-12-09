@@ -49,6 +49,8 @@ Solange die Schicht bevorsteht, freie Plätze hat und nicht zurückgenommen wurd
 
 Öffne nach einer manuellen Weitergabe die tatsächlich übertragene Fassung und trage über „Übermittlung vermerken“ die externe Anzeigenreferenz ein. Bestätige die Sichtbarkeit unter „Portalstatus“, wenn der öffentlich sichtbare Inhalt mit der übertragenen Fassung übereinstimmt. Crew zeigt bei Vollbelegung, Schichtbeginn oder Rücknahme eine ausstehende Schließung an. Bestätige erst nach geprüfter Deaktivierung und öffentlicher Ansicht oder nach einem vom Portal bestätigten Rückzug aus der Moderation. Erfasse eine erneute Übermittlung nach bestätigter Schließung mit der tatsächlich übertragenen, bisher unbenutzten Freigabe.
 
+Öffne unter „Freigaben zur Weitergabe“ die aktuelle Fassung und bestätige „Öffentlichen Crew-Link bereitstellen“, wenn der Kanal eine verlinkte Anzeige zulässt. Interessierte können die bestätigten Angaben ohne Anmeldung lesen. Prüfe vor dem Bereitstellen alle Freitexte, denn auch Treffpunkt oder Kontaktdaten wären öffentlich sichtbar, wenn du sie in einen Anzeigentext einträgst. Interessensmeldungen laufen über das geschützte Personalportal. Ein Crew-Link schließt dauerhaft bei Vollbelegung, Schichtbeginn, Schichtrücknahme, manuellem Rückzug oder wenn du ihn ersetzt. Für eine erneute Weitergabe stellt Crew einen neuen Link bereit. Die Dispo hält den tatsächlich sichtbaren Stand im externen Portal weiterhin separat fest.
+
 ## Funktionen
 
 | Bereich | Was du in Crew erledigst |
