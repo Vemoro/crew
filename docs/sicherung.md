@@ -42,7 +42,7 @@ Für einen nativen Restore verwende `psql` mit denselben Optionen und der Verbin
 
 Prüfe Anmeldung, Planung und stichprobenartig PDF-Nachweise. Prüfe an einem übernommenen Link, dass die Anzeige ohne Anmeldung als geschlossen erscheint. Die Dispo kann für weiterhin geeignete Fassungen neue Links bereitstellen und diese bei Bedarf im externen Portal hinterlegen. Führe zwischen Sicherung und Wiederanlauf erfolgte Profilbereinigungen erneut aus. [Profilbereinigung](personendaten.md)
 
-`bun scripts/check-restore.ts` erzeugt in der CI und lokal synthetische Daten in getrennten Compose-Projekten. Die Probe prüft einen beschädigten Dump, den Wiederanlauf und den Sitzungswiderruf. Sie entfernt danach die Container und Volumes der Prüfprojekte.
+`bun scripts/check-restore.ts` erzeugt in der CI und lokal synthetische Daten in getrennten Compose-Projekten. Die Probe prüft einen beschädigten Dump, den Wiederanlauf, den Sitzungswiderruf und die Schließung übernommener Anzeigenlinks. Ein getrenntes Prüfziel zeigt, dass derselbe ältere Dump ohne Schließung einen inzwischen zurückgezogenen Link wieder öffnen würde. Die Probe entfernt danach die Container und Volumes der Prüfprojekte.
 
 Für die Rückkehr zu einem älteren PostgreSQL-Stand stelle die Sicherung von vor dem Update in einer separaten Datenbank wieder her. Sichere bei Schreibzugriffen nach der Vorupdate-Sicherung zuerst auch den aktuellen Stand. Kläre vor der Umschaltung, wie die späteren Änderungen übernommen werden. Verwende zum Wiederanlauf den Anwendungscode, der zur Vorupdate-Sicherung gehört, auch für den Image-Build, die Migration und den Sitzungswiderruf. Das Zurücksetzen des Anwendungscodes allein rollt das Datenbankschema nicht zurück.
 
