@@ -1,6 +1,6 @@
 # Vergleichsbilder zu PR 209
 
-Basis `adc13183ea964224fcccb6022c39d03f16325c8f`. Head `03377065edeaa4383c7d89bf2d06135a087f7beb`.
+Basis `adc13183ea964224fcccb6022c39d03f16325c8f`. Head `d8f1affda52b6eae6a68fcf5dd7cfc88604109f8`.
 
 Geöffneter Rücknahmedialog mit synthetischen Daten in Chromium. Schichten am 3. und 4. Januar 2099.
 
