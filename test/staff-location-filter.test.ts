@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createHttpTest, encodeForm, seedPerson } from './runtime';
+
+test('Ortsfilter nutzt nur offene eigene Angebote und beschränkt weder Portal noch Detailrechte', async t => {
+  const { pool, start } = await createHttpTest(t);
+  const password = 'synthetic-shift-location';
+  const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
+  const leni = await seedPerson(pool, 'leni@example.test', 'Leni West', password);
+  const noa = await seedPerson(pool, 'noa@example.test', 'Noa Ost', password);
+  await pool.query("UPDATE people SET status='pending' WHERE id=$1", [noa.id]);
+  await pool.query(`INSERT INTO events (id,title,location) VALUES
+    (1,'Stadtfest','Musterhalle'),(2,'Ufermarkt','Marktplatz'),(3,'Geheim','Fremder Ort'),
+    (4,'Entwurf','Entwurfsort'),(5,'Bestätigt','Bestätigter Ort'),(6,'Interesse','Vorgemerkter Ort'),
+    (7,'Alt','Früherer Ort'),(8,'Zurückgenommen','Zurückgenommener Ort');
+    INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility,cancelled_at) VALUES
+    (1,1,'Aufbau','2099-01-03T08:00:00.000Z','2099-01-03T12:00:00.000Z',4,8000,'[]','[]','pool',NULL),
+    (2,1,'Einlass','2099-01-03T12:00:00.000Z','2099-01-03T14:00:00.000Z',4,8000,'[]','[]','invite',NULL),
+    (3,2,'Abbau','2099-01-03T14:00:00.000Z','2099-01-03T18:00:00.000Z',4,8000,'[]','[]','pool',NULL),
+    (4,3,'Fremd','2099-01-03T12:00:00.000Z','2099-01-03T14:00:00.000Z',4,8000,'[]','[]','invite',NULL),
+    (5,4,'Entwurf','2099-01-03T12:00:00.000Z','2099-01-03T14:00:00.000Z',4,8000,'[]','[]','draft',NULL),
+    (6,5,'Lager','2099-01-03T12:00:00.000Z','2099-01-03T14:00:00.000Z',4,8000,'[]','[]','pool',NULL),
+    (7,6,'Ausgabe','2099-01-03T12:00:00.000Z','2099-01-03T14:00:00.000Z',4,8000,'[{"name":"Stufe 2","timing":"assign"}]','[]','pool',NULL),
+    (8,7,'Alt','2009-01-03T12:00:00.000Z','2009-01-03T14:00:00.000Z',4,8000,'[]','[]','pool',NULL),
+    (9,8,'Zurückgenommen','2099-01-03T12:00:00.000Z','2099-01-03T14:00:00.000Z',4,8000,'[]','[]','invite','2029-01-01T10:00:00.000Z')`);
+  await pool.query('INSERT INTO invitations VALUES (2,$1),(4,$2),(9,$1)', [mira.id, leni.id]);
+  await pool.query("INSERT INTO responses (shift,person,status,answers) VALUES (6,$1,'assigned','[]'),(7,$1,'interested','[]'),(8,$1,'assigned','[]')", [mira.id]);
+  const origin = await start();
+  async function login(email: string) {
+    const response = await fetch(origin + '/anmelden', { method: 'POST', headers: { origin }, redirect: 'manual', proxy: false,
+      body: encodeForm({email, password}) });
+    assert.equal(response.status, 303);
+    const cookie = response.headers.get('set-cookie')?.split(';')[0];
+    assert.ok(cookie);
+    return cookie;
+  }
+  async function get(cookie: string, path: string, status = 200) {
+    const response = await fetch(origin + path, { headers: { Cookie: cookie }, redirect: 'manual', proxy: false });
+    assert.equal(response.status, status);
+    return response.text();
+  }
+  const cookie = await login(mira.email);
+  const open = (view: string) => view.split('id="schichten"')[1]?.split('</section>')[0] ?? '';
+  const unfiltered = open(await get(cookie, '/'));
+  assert.equal((unfiltered.match(/<option value="Musterhalle">/g) ?? []).length, 1);
+  assert.match(unfiltered, /Stadtfest · Aufbau.*Stadtfest · Einlass.*Ufermarkt · Abbau/s);
+  assert.doesNotMatch(unfiltered, /Fremder Ort|Entwurfsort|Bestätigter Ort|Vorgemerkter Ort|Früherer Ort|Zurückgenommener Ort/);
+  const filtered = await get(cookie, '/?ort=Musterhalle');
+  assert.match(open(filtered), /<option value="Musterhalle" selected="">Musterhalle<\/option>/);
+  assert.match(open(filtered), /Stadtfest · Aufbau.*Stadtfest · Einlass/s);
+  assert.doesNotMatch(open(filtered), /Ufermarkt · Abbau/);
+  assert.match(filtered, /Bestätigt · Lager.*Interesse · Ausgabe.*Alt · Alt.*Ausgabe · Stufe 2 prüfen lassen/s);
+  assert.match(filtered, /Erwartete Vergütung<\/span><strong>80,00\s€/);
+  const stale = open(await get(cookie, '/?ort=Fremder+Ort'));
+  assert.match(stale, /Dieser Einsatzort ist für offene Schichten nicht mehr verfügbar/);
+  assert.match(stale, /href="\/#schichten">Ortsfilter zurücksetzen/);
+  assert.doesNotMatch(stale, /Fremder Ort|Schicht ansehen/);
+  assert.match(await get(cookie, '/schichten/3?ort=Musterhalle'), /Ufermarkt/);
+  await get(cookie, '/schichten/4?ort=Fremder+Ort', 404);
+  assert.doesNotMatch(await get(await login(noa.email), '/?ort=Musterhalle'), /name="ort"|Offene Schichten/);
+});

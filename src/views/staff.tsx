@@ -140,6 +140,27 @@ function Offer({ shift, missing }: { shift: Shift; missing: string[] }) {
     <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a></>;
 }
 
+function OpenShifts({ offers, location = '', timezone, render }: {
+  offers: Shift[]; location?: string; timezone: string; render: (shift: Shift) => ReactNode;
+}) {
+  const locations = [...new Set(offers.map(shift => shift.location).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'de'));
+  const displayed = location ? offers.filter(shift => shift.location === location) : offers;
+  return <Box title="Offene Schichten" id="schichten">
+    {locations.length > 0 && <form method="get" action="/#schichten">
+      <Field title="Einsatzort">{control => <select {...control} name="ort" defaultValue={locations.includes(location) ? location : ''}>
+        <option value="">Alle Einsatzorte</option>
+        {locations.map(offer => <option key={offer} value={offer}>{offer}</option>)}
+      </select>}</Field>
+      <Submit>Schichten filtern</Submit>
+    </form>}
+    {location && <p><a href="/#schichten">Ortsfilter zurücksetzen</a></p>}
+    <ShiftList shifts={displayed} timezone={timezone} render={render}
+      empty={location ? 'Dieser Einsatzort ist für offene Schichten nicht mehr verfügbar.'
+        : 'Zurzeit gibt es keine neuen Schichtangebote für dich.'}/>
+  </Box>;
+}
+
 function Cancellation({ shift, revision, formContext }: { shift: Shift; revision: number; formContext: string }) {
   return <Confirmation id={`cancel-${shift.id}`} title="Einsatz absagen?" toggle="Einsatz absagen" action="/absagen" submit="Absage bestätigen"
     detail={<><p><strong>{shift.event_title} · {shift.title}</strong></p><p>Dein Platz wird wieder frei. Die Schicht entfällt aus deiner erwarteten Vergütung.</p></>}>
@@ -148,7 +169,9 @@ function Cancellation({ shift, revision, formContext }: { shift: Shift; revision
   </Confirmation>;
 }
 
-export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string }, time = new Date()) {
+export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & {
+  requestKey?: string; offerLocation?: string;
+}, time = new Date()) {
   const { requestKey } = profileOptions;
   const qualifications = await loadQualifications(db, user.id);
   const today = localCalendarDate(time, timezone);
@@ -197,9 +220,9 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
           {shift.starts > now && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
             <Cancellation shift={shift} revision={states.get(shift.id)!.revision} formContext={profileOptions.formContext}/></>}</>;
       }}/></Box>
-    <Box title="Offene Schichten" id="schichten"><ShiftList shifts={open} timezone={timezone} empty="Zurzeit gibt es keine neuen Schichtangebote für dich."
+    <OpenShifts offers={open} location={profileOptions.offerLocation} timezone={timezone}
       render={shift => <Offer shift={shift} missing={missingRequirementsForShift(shift, verified, timezone)
-        .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>}/></Box>
+        .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>}/>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
       render={shift => <><p><Status state={state(shift)}/></p>
         {visibleOffers.has(shift.id) && ['interested', 'assigned'].includes(state(shift)) &&
