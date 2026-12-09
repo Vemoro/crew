@@ -30,6 +30,8 @@ Wenn die Verfügbarkeit seit dem Öffnen des Personalprofils erneut gespeichert 
 
 Öffne unter „Als Nächstes“ bei deiner bestätigten, noch nicht begonnenen Schicht „Schicht ansehen“. Wenn die Dispo einen Treffpunkt oder Hinweise hinterlegt hat, findest du den Text im Abschnitt „Treffpunkt und Hinweise“.
 
+Prüfe vor „Absage bestätigen“ den Einsatz, den Termin und die Schichtnummer in der Rückfrage. Die Absage gibt deinen Platz in dieser Schicht frei und zieht den dazugehörigen Betrag von deiner erwarteten Vergütung ab.
+
 Für einen neuen Eintrag wähle im Profil „Qualifikation einreichen“. Öffne einen vorhandenen Eintrag über „Nachweis bearbeiten“. Markiere „Vorhandene PDF behalten“, wenn du die Datei weiterverwenden möchtest. Wähle eine neue PDF aus, wenn du die Datei ersetzen möchtest. „Änderungen prüfen“ öffnet die Rückfrage. Nach der Bestätigung prüft die Dispo den neuen Stand. Ohne JavaScript bestätigst du die Änderungen über das Kontrollkästchen im Formular. Wenn sich der Nachweis inzwischen geändert hat, öffne den aktuellen Stand erneut.
 
 Bei einer offenen Nachforderung führt „Bezeichnung übernehmen“ zum Formular „Qualifikation einreichen“. Crew füllt die Bezeichnung aus. Für einen neuen Eintrag kannst du Datum und PDF ergänzen und den Nachweis einreichen. Öffne einen vorhandenen gleichnamigen Nachweis im Profil über „Nachweis bearbeiten“.

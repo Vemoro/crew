@@ -7,7 +7,7 @@ import { replyFormRevision } from '../server/forms';
 import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, money, page, valueOf, type StatusName } from './ui';
+  Submit, date, money, page, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -140,9 +140,13 @@ function Offer({ shift, missing }: { shift: Shift; missing: string[] }) {
     <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a></>;
 }
 
-function Cancellation({ shift, revision, formContext }: { shift: Shift; revision: number; formContext: string }) {
+function Cancellation({ shift, revision, formContext, timezone }: { shift: Shift; revision: number; formContext: string; timezone: string }) {
+  const label = `${shift.event_title} · ${shift.title}`;
+  const start = date(shift.starts, timezone);
   return <Confirmation id={`cancel-${shift.id}`} title="Einsatz absagen?" toggle="Einsatz absagen" action="/absagen" submit="Absage bestätigen"
-    detail={<><p><strong>{shift.event_title} · {shift.title}</strong></p><p>Dein Platz wird wieder frei. Die Schicht entfällt aus deiner erwarteten Vergütung.</p></>}>
+    toggleLabel={`Einsatz absagen: ${label} · ${start} · Schicht #${shift.id}`} descriptionId={`cancel-${shift.id}-folge`}
+    detail={<div id={`cancel-${shift.id}-folge`}><p><strong>{label}</strong><br/>{start} bis {date(shift.ends, timezone)} · Schicht #{shift.id}</p>
+      <p>Dein Platz wird wieder frei. Die Schicht entfällt aus deiner erwarteten Vergütung.</p></div>}>
     <Hidden name="shift" value={shift.id}/><Hidden name="status" value="assigned"/><Hidden name="revision" value={revision}/>
     <Hidden name="formContext" value={formContext}/>
   </Confirmation>;
@@ -195,7 +199,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
           {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
           {shift.starts > now && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
-            <Cancellation shift={shift} revision={states.get(shift.id)!.revision} formContext={profileOptions.formContext}/></>}</>;
+            <Cancellation shift={shift} revision={states.get(shift.id)!.revision} formContext={profileOptions.formContext} timezone={timezone}/></>}</>;
       }}/></Box>
     <Box title="Offene Schichten" id="schichten"><ShiftList shifts={open} timezone={timezone} empty="Zurzeit gibt es keine neuen Schichtangebote für dich."
       render={shift => <Offer shift={shift} missing={missingRequirementsForShift(shift, verified, timezone)
