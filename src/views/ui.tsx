@@ -84,7 +84,7 @@ export function Confirmation({ id, title, toggle, toggleLabel, descriptionId, ac
 }
 
 export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string }) {
-  return <><p className="muted">{shift.location} · {date(shift.starts, timezone)} bis {date(shift.ends, timezone)}</p>
+  return <><p className="muted">{shift.location} · {date(shift.starts, timezone)} bis {date(shift.ends, timezone)} · Zeitzone: {timezone}</p>
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;
 }
 
