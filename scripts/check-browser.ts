@@ -280,7 +280,7 @@ try {
   await staff.reload();
   await staff.getByText("Schicht zurückgenommen", { exact: true }).waitFor();
   await admin.setViewportSize({ width: 1280, height: 900 });
-  const cancelButton = staffMobile.getByRole("button", { name: "Einsatz absagen", exact: true });
+  const cancelButton = staffMobile.getByRole("button", { name: /^Einsatz absagen:/ });
   assert.ok(((await cancelButton.boundingBox())?.height ?? 0) >= 44);
   await cancelButton.click();
   const cancelDialog = staffMobile.getByRole("dialog", { name: "Einsatz absagen?" });

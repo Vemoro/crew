@@ -26,9 +26,10 @@ test("Alte Absageformulare können keinen Platz und kein Interesse eines anderen
   await db.query(`INSERT INTO events VALUES (1,'Stadtfest','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
       (1,1,'Abbau','2099-01-01T10:00:00.000Z','2099-01-01T12:00:00.000Z',2,8000,'[]','[]','pool'),
-      (2,1,'Aufbau','2099-01-02T10:00:00.000Z','2099-01-02T12:00:00.000Z',2,4000,'[]','[]','pool');
+      (2,1,'Aufbau','2099-01-02T10:00:00.000Z','2099-01-02T12:00:00.000Z',2,4000,'[]','[]','pool'),
+      (3,1,'Abbau','2099-01-01T10:00:00.000Z','2099-01-01T12:00:00.000Z',1,6000,'[]','[]','pool');
     INSERT INTO responses (shift,person,status,answers) VALUES
-      (1,1,'assigned','[]'),(1,2,'assigned','[]'),(2,1,'interested','[]'),(2,2,'interested','[]');`);
+      (1,1,'assigned','[]'),(1,2,'assigned','[]'),(2,1,'interested','[]'),(2,2,'interested','[]'),(3,1,'assigned','[]');`);
 
   async function visit(path: string, cookie = "", values?: FormFields) {
     const body = values && encodeForm(values);
@@ -49,6 +50,13 @@ test("Alte Absageformulare können keinen Platz und kein Interesse eines anderen
 
   const first = await login("mira@example.test");
   const portal = (await visit("/", first)).text;
+  for (const shift of [1, 3]) {
+    const detail = new RegExp(`<dialog id="cancel-${shift}"[^>]*>.*?</dialog>`, "s").exec(portal);
+    assert.ok(detail);
+    assert.match(detail[0], new RegExp(`Stadtfest · Abbau</strong><br/>[^<]+ bis [^<]+ · Schicht #${shift}</p>`));
+    assert.match(portal, new RegExp(`data-open-dialog="cancel-${shift}" aria-label="Einsatz absagen: Stadtfest · Abbau · [^"]+ · Schicht #${shift}"`));
+  }
+  assert.match(portal, /Erwartete Vergütung<\/span><strong>140,00\s€/);
   const responseForms = [...portal.matchAll(/<form\b[^>]*action="\/absagen"[^>]*>([\s\S]*?)<\/form>/g)].map(form => form[1]);
   function formFor(shift: number, status: string) {
     const form = responseForms.find(markup => markup.includes(`name="shift" value="${shift}"`) && markup.includes(`name="status" value="${status}"`));
@@ -67,6 +75,8 @@ test("Alte Absageformulare können keinen Platz und kein Interesse eines anderen
     assert.doesNotMatch(refused.text, /Mira Nord/);
   }
   assert.match((await visit("/", second)).text, /Erwartete Vergütung<\/span><strong>80,00\s€/);
+  const foreign = { ...formFor(3, "assigned"), formContext: profileFormContext((await visit("/", second)).text) };
+  assert.equal((await visit("/absagen", second, foreign)).status, 422);
   const again = await login("mira@example.test", second);
   const formContext = profileFormContext((await visit("/", again)).text);
   assert.equal((await visit("/absagen", again, oldAbsence)).status, 422);
@@ -88,7 +98,7 @@ test("Alte Absageformulare können keinen Platz und kein Interesse eines anderen
   }
   const after = await snapshot();
   assert.deepEqual(after.responses.map(row => [row.shift, row.person, row.status]),
-    [[1, mira.id, "withdrawn"], [1, leni.id, "assigned"], [2, mira.id, "withdrawn"], [2, leni.id, "interested"]]);
-  assert.deepEqual(after.shifts, [{ id: 1, placement_revision: 2 }, { id: 2, placement_revision: 2 }]);
-  assert.match((await visit("/", again)).text, /Erwartete Vergütung<\/span><strong>0,00\s€/);
+    [[1, mira.id, "withdrawn"], [1, leni.id, "assigned"], [2, mira.id, "withdrawn"], [2, leni.id, "interested"], [3, mira.id, "assigned"]]);
+  assert.deepEqual(after.shifts, [{ id: 1, placement_revision: 2 }, { id: 2, placement_revision: 2 }, { id: 3, placement_revision: 1 }]);
+  assert.match((await visit("/", again)).text, /Erwartete Vergütung<\/span><strong>60,00\s€/);
 });
