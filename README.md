@@ -43,6 +43,8 @@ Bei einer offenen Nachforderung führt „Bezeichnung übernehmen“ zum Formula
 
 Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personalpool aus. Zum Abbau lädt sie ausgewählte Personen ein. Mira beantwortet für den Aufbau die Frage nach dem Treffpunkt. Nach ihrer Einteilung stehen die bestätigte Schicht und 80 € erwartete Vergütung im Portal. [Durchgespielter Musterfall](scripts/check-browser.ts)
 
+Bei einer künftigen Schicht mit freien Plätzen kann die Dispo über **Anzeigenentwurf** eine getrennte Fassung vorbereiten. Sie erfasst Titel, Ort, Aufgaben, Vergütung und optionale Anforderungen für die Anzeige. Nach dem Speichern zeigt die Vorschau Termin und freie Plätze. Bei Vollbelegung, Schichtbeginn oder Rücknahme bleibt der gespeicherte Entwurf lesbar. Speichern ändert die Sichtbarkeit der Schicht nicht. Die Vorschau ist nur in der Dispo zugänglich.
+
 ## Funktionen
 
 | Bereich | Was du in Crew erledigst |

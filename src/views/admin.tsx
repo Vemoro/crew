@@ -199,7 +199,8 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
-async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
+async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string,
+  repeated: boolean, hasAdvertisement: boolean, failure?: Failure) {
   const [responses, invited] = await Promise.all([
     rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended,
       CASE WHEN r.status='interested' THEN
@@ -232,6 +233,8 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     {shift.visibility === 'draft' && !shift.cancelled_at && <DraftQuestions stored={shift.questions}/>}
+    {(hasAdvertisement || upcoming && shift.filled < shift.slots) &&
+      <p><a href={`/dispo/anzeigenentwurf/${shift.id}`} aria-label={`Anzeigenentwurf: ${label}`}>Anzeigenentwurf</a></p>}
     {upcoming && shift.visibility === 'draft' && <Form action="/dispo/sichtbarkeit"><Hidden name="shift" value={shift.id}/>
       <Field title="Veröffentlichen für" hint="Eine Einladungsschicht erscheint erst für einzeln eingeladene Personen."
         error={audienceError}>{control => <select {...control} name="audience" defaultValue="" aria-required="true" autoFocus={Boolean(audienceError)}>
@@ -298,10 +301,11 @@ function StaffFilters({ query, status }: { query: string; status: string }) {
 }
 
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams) {
-  const [staff,events,shifts] = await Promise.all([
+  const [staff,events,shifts,advertisements] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
     rows<CrewEvent>(db,'SELECT * FROM events ORDER BY id DESC'), rows<Shift>(db,shiftQuery+' ORDER BY s.starts'),
+    rows<{ shift: number }>(db, 'SELECT shift FROM advertisement_drafts'),
   ]);
   const query = filters?.get('suche')?.trim().slice(0,254) ?? '';
   const requestedStatus = filters?.get('status');
@@ -318,12 +322,13 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
   const now = time.toISOString();
   const ambiguous = ambiguousShifts(shifts, timezone);
+  const advertisedShifts = new Set(advertisements.map(draft => draft.shift));
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
     const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
     const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
     const renderShift = (shift: Shift) => planningShift(db,shift,staff,timezone,formContext,
-      ambiguous.has(shift.id),
+      ambiguous.has(shift.id), advertisedShifts.has(shift.id),
       failure?.shift === shift.id ? failure : undefined);
     const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>

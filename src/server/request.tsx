@@ -4,10 +4,12 @@ import { adminHome, type Failure } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
 import { page } from '../views/ui';
 import { publishShiftPreview } from '../views/publish-shift';
+import { advertisementDraftView } from '../views/advertisement-draft';
 import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
+import { advertisementDraft, changedAdvertisement, saveAdvertisementDraft } from './advertisement-drafts';
 import type { Person } from './auth';
-import { createPool, first, writeTransaction } from './db';
+import { createPool, first, writeTransaction, type Query } from './db';
 import { formSessionContext, id, readForm, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
 import { schemaReady } from './schema';
@@ -82,6 +84,45 @@ function recordId(value: unknown) {
   return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
 }
 
+function advertisementShift(path: string) {
+  return recordId(/^\/dispo\/anzeigenentwurf\/(\d+)$/.exec(path)?.[1]);
+}
+
+async function showAdvertisement(db: Query, user: Person | undefined, path: string, timezone: string, context: string,
+  failure?: { error: InputError; form: FormData }) {
+  const shift = advertisementShift(path);
+  if (!shift || user?.role !== 'admin') return undefined;
+  const entry = await advertisementDraft(db, shift);
+  if (!entry || !entry.eligible && !entry.draft && !failure) return undefined;
+  const error = failure?.error;
+  const form = failure?.form;
+  const feedback = error instanceof FormFieldError
+    ? form?.get('revision') === String(entry.draft?.revision ?? 0)
+      ? { message: error.message, field: error.field, form } : { message: changedAdvertisement }
+    : error ? { message: error.message } : undefined;
+  return advertisementDraftView(user, shift, entry, timezone, context, feedback);
+}
+
+async function submitAdvertisement(db: Query, path: string, form: FormData, context: string) {
+  const shift = advertisementShift(path);
+  if (!shift) return undefined;
+  requireFormSession(form, context, 'Der Anzeigenentwurf gehört zu einer früheren Sitzung. Öffne die aktuelle Fassung.');
+  await saveAdvertisementDraft(db, shift, form);
+  return `/dispo/anzeigenentwurf/${shift}`;
+}
+
+function submitCurrentForm(pool: Pool, path: string, form: FormData, session: string, timezone: string, secret: string) {
+  const context = formSessionContext(session);
+  return writeTransaction(pool, async db => {
+    const current = await sessionOwner(db, session);
+    requireInput(current, 'Bitte melde dich an.');
+    requireCurrentFormSession(current, path, form, session);
+    if (current.role === 'staff') return submitStaff(db, current, path, form, timezone);
+    return await submitAdvertisement(db, path, form, context)
+      ?? submitPlanning(db, path, form, timezone, current.auth_id, secret, context);
+  });
+}
+
 function returnShift(value: unknown) {
   return typeof value === 'string' && /^\d{1,10}$/.test(value) ? recordId(value) : undefined;
 }
@@ -93,7 +134,8 @@ async function checkReadiness(pool: Pool, method: string, respond: ReturnType<ty
   }
   await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
     (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
-    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1)`);
+    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
+    (SELECT revision FROM advertisement_drafts LIMIT 1)`);
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 
@@ -233,6 +275,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (path === '/anmelden' || (!user && path === '/registrieren')) return authView(path, registrationOpen,
       { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined, switchingAccount: Boolean(user), staleSession });
     if (user?.role === 'admin' && form) {
+      const advertisement = await showAdvertisement(pool, user, path, timezone, context, { error, form });
+      if (advertisement) return advertisement;
       const details = await adminFailure(pool, path, form, error);
       if (details) return adminHome(pool, user, timezone, context, secret, details);
     }
@@ -249,6 +293,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (evidence) return evidence;
     const shift = await serveShift(pool, path, user, timezone, context, respond);
     if (shift) return shift;
+    const advertisement = await showAdvertisement(pool, user, path, timezone, context);
+    if (advertisement) return respond(advertisement, 200);
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user, context), 404);
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
@@ -287,17 +333,10 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         return redirect(result.destination, result.cookies);
       }
       requireInput(session, 'Bitte melde dich an.');
-      const submitted = form;
       if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {
         return respond(await reviewPublication(pool, session, form), 200);
       }
-      const destination = await writeTransaction(pool, async db => {
-        const current = await sessionOwner(db, session);
-        requireInput(current, 'Bitte melde dich an.');
-        requireCurrentFormSession(current, path, submitted, session);
-        return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone)
-          : submitPlanning(db, path, submitted, timezone, current.auth_id, secret, formSessionContext(session));
-      });
+      const destination = await submitCurrentForm(pool, path, form, session, timezone, secret);
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 404);
     } catch (error) {
       if (error instanceof InputError) {

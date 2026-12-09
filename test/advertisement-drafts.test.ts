@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { advertisementDraft, saveAdvertisementDraft } from '../src/server/advertisement-drafts';
+import { writeTransaction } from '../src/server/db';
+import { createCrewHandler } from '../src/server/request';
+import { migrate } from '../src/server/schema';
+import { webConfig } from '../src/server/web-config';
+import { createTestDatabase, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
+
+test('Anzeigenentwurf hält öffentliche Texte getrennt, prüft Revision und freie Plätze', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  await pool.query(`DROP TABLE advertisement_drafts;
+    DELETE FROM crew_schema WHERE version=6;
+    INSERT INTO events (id,title,location,instructions,reference)
+    VALUES (10,'Internes Stadtfest','Interner Ort','Interner Treffpunkt','Interne Kennung');
+    INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
+    VALUES (11,10,'Interne Aufgabe','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',1,8000,'[]','[]','invite')`);
+  const before = (await pool.query('SELECT * FROM shifts')).rows;
+  await Promise.all([migrate(pool), migrate(pool)]);
+  assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows, before);
+  const save = (title: string, revision: string) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({
+      title, revision, work: 'Öffentliche Aufgabe', requirements: 'Öffentliche Anforderungen',
+      location: 'Öffentlicher Ort', compensation: '18 EUR je Stunde',
+    })) form.set(name, value);
+    return writeTransaction(pool, db => saveAdvertisementDraft(db, 11, form));
+  };
+  assert.equal((await advertisementDraft(pool, 11))?.draft, undefined);
+  const creation = await Promise.allSettled([save('Erster Entwurf', '0'), save('Zweiter Entwurf', '0')]);
+  assert.equal(creation.filter(result => result.status === 'fulfilled').length, 1);
+  assert.match(String(creation.find(result => result.status === 'rejected')?.reason), /inzwischen geändert/);
+  await save('Aktuelle Anzeige', '1');
+  await assert.rejects(save('Veraltete Fassung', '1'), /inzwischen geändert/);
+  const current = await advertisementDraft(pool, 11);
+  assert.deepEqual(current?.draft, {
+    title: 'Aktuelle Anzeige', work: 'Öffentliche Aufgabe', requirements: 'Öffentliche Anforderungen',
+    location: 'Öffentlicher Ort', compensation: '18 EUR je Stunde', revision: 2,
+  });
+  assert.equal(current?.available, 1);
+  assert.equal(current?.shift_title, 'Interne Aufgabe');
+  assert.doesNotMatch(JSON.stringify(current?.draft), /Intern/);
+  await pool.query('UPDATE shifts SET anonymous_assigned=1 WHERE id=11');
+  await assert.rejects(save('Zu spät', '2'), /ungeeignet/);
+  assert.equal((await advertisementDraft(pool, 11))?.eligible, false);
+  assert.deepEqual((await advertisementDraft(pool, 11))?.draft, current?.draft);
+  assert.equal((await pool.query('SELECT visibility FROM shifts WHERE id=11')).rows[0].visibility, 'invite');
+});
+
+test('Nur die aktuelle Dispo-Sitzung kann öffentliche Entwurfsdaten lesen und speichern', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const secret = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = 'synthetic-advertisement-draft-session-secret';
+  t.after(() => {
+    if (secret === undefined) delete process.env.CREW_AUTH_SECRET;
+    else process.env.CREW_AUTH_SECRET = secret;
+  });
+  const origin = 'http://127.0.0.1:8080';
+  const path = '/dispo/anzeigenentwurf/11';
+  const handle = createCrewHandler(pool, pool, webConfig({ CREW_ORIGIN: origin }));
+  const password = 'synthetic-advertisement-draft-password';
+  await seedPerson(pool, 'dispo@example.test', 'Dispo', password, 'admin');
+  await seedPerson(pool, 'personal@example.test', 'Personal', password);
+  await pool.query(`INSERT INTO events (id,title,location,instructions)
+    VALUES (10,'Internes Stadtfest','Interner Ort','Interner Treffpunkt');
+    INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
+    VALUES (11,10,'Interne Aufgabe','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',1,8000,'[]','["Interne Frage"]','pool'),
+      (12,10,'Interne Aufgabe','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',1,8000,'[]','["Interne Frage"]','pool')`);
+  const visit = (target: string, cookie = '', data?: FormFields) => handle(new Request(origin + target, {
+    method: data ? 'POST' : 'GET', headers: { Origin: origin, Cookie: cookie }, body: data && encodeForm(data),
+  }));
+  async function login(email: string) {
+    const response = await visit('/anmelden', '', { email, password });
+    assert.equal(response.status, 303);
+    return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  }
+  const admin = await login('dispo@example.test');
+  const staff = await login('personal@example.test');
+  assert.match(await (await visit('/dispo', admin)).text(), /href="\/dispo\/anzeigenentwurf\/11"/);
+  const original = await (await visit(path, admin)).text();
+  assert.match(original, /Anzeigenentwurf<\/h1><p>Interne Aufgabe \(Schicht #11\)/);
+  assert.match(await (await visit('/dispo/anzeigenentwurf/12', admin)).text(), /Interne Aufgabe \(Schicht #12\)/);
+  assert.doesNotMatch(original, /Interner Ort|Interner Treffpunkt|Interne Frage/);
+  const data = { formContext: profileFormContext(original), revision: 0, title: 'Öffentliche Anzeige', work: 'Aufbau',
+    location: 'Köln', compensation: '18 EUR je Stunde' };
+  assert.equal((await visit(path, staff, data)).status, 404);
+  assert.equal((await visit(path, '', data)).status, 422);
+  assert.equal((await visit(path, admin, data)).headers.get('location'), path);
+  const saved = await (await visit(path, admin)).text();
+  assert.match(saved, /Vorschau der gespeicherten Fassung.*Öffentliche Anzeige/);
+  assert.match(saved, /Freie Plätze: 1/);
+  const preview = saved.match(/Vorschau der gespeicherten Fassung.*?<\/section>/)?.[0];
+  assert.ok(preview);
+  assert.doesNotMatch(preview, /Schicht #11/);
+  assert.doesNotMatch(saved, /Interner Ort|Interner Treffpunkt|Interne Frage/);
+  for (const cookie of ['', staff]) {
+    const response = await visit(path, cookie);
+    assert.equal(response.status, 404);
+    assert.doesNotMatch(await response.text(), /Öffentliche Anzeige/);
+  }
+  const laterSession = await login('dispo@example.test');
+  const staleSession = await visit(path, laterSession, { ...data, revision: 1, title: 'Sitzungswechsel' });
+  assert.equal(staleSession.status, 422);
+  assert.match(await staleSession.text(), /früheren Sitzung/);
+  const revisionConflict = await visit(path, admin, { ...data, title: '' });
+  assert.equal(revisionConflict.status, 422);
+  assert.match(await revisionConflict.text(), /inzwischen geändert/);
+  await pool.query("UPDATE shifts SET cancelled_at='2025-01-01T10:00:00.000Z' WHERE id=11");
+  const afterCancellation = await (await visit(path, admin)).text();
+  assert.match(afterCancellation, /ungeeignet/);
+  assert.match(afterCancellation, /Öffentliche Anzeige/);
+  assert.doesNotMatch(afterCancellation, /Entwurf speichern/);
+  assert.equal((await advertisementDraft(pool, 11))?.draft?.revision, 1);
+});
