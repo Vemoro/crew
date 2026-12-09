@@ -16,7 +16,7 @@ Offset-Seiten bieten keinen gemeinsamen Schnappschuss. Zwischenzeitliche Änderu
 
 ## Synthetische Vertragsprobe
 
-Die lokale Probe verwendete Desk mit Bun 1.4.5 und PostgreSQL 17. Sie fragte den echten Desk-Handler mit einem synthetischen Lesetoken ab. Das Zeitfenster war der 24. März 2041 von 08:00 bis 12:00 UTC. Jede Seite enthielt höchstens eine Reservierung. Die Probe richtete zwei fiktive Projekte ein und erzeugte keine Crew-Schicht.
+Die lokale Probe verwendete Desk mit Bun 1.4.5 und PostgreSQL 17. Sie fragte den echten Desk-Handler mit dem Lesetoken eines synthetischen Admin-Kontos ab. Die Route fordert im Code keine zusätzliche Desk-Rolle. Geprüft wurden das Lesetoken und der abgewiesene anonyme Zugriff. Das Zeitfenster war der 24. März 2041 von 08:00 bis 12:00 UTC. Jede Seite enthielt höchstens eine Reservierung. Die Probe richtete zwei fiktive Projekte ein und erzeugte keine Crew-Schicht. [Authentifizierung](https://github.com/Vemoro/desk/blob/282dead1057844dc655871c700d76bb8153c6aac/src/server/auth.ts#L68-L86)
 
 | Abruf oder Zustand | Beobachtetes Ergebnis |
 | --- | --- |
