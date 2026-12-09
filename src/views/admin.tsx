@@ -241,9 +241,10 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
       <Submit>Veröffentlichung prüfen</Submit></Form>}
     {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person => person.name).join(', ')}</p>}
     {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
-      toggleLabel={`Schicht zurücknehmen: ${label}`} descriptionId={`cancel-dispo-${shift.id}-folge`}
+      toggleLabel={`Schicht zurücknehmen: ${shiftLabel(shift, timezone)} · Schicht #${shift.id}`} descriptionId={`cancel-dispo-${shift.id}-folge`}
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"
-      detail={<div id={`cancel-dispo-${shift.id}-folge`}><p><strong>{label}</strong> bis {date(shift.ends, timezone)}</p>
+      detail={<div id={`cancel-dispo-${shift.id}-folge`}><p><strong>{shiftLabel(shift, timezone)}</strong> bis {date(shift.ends, timezone)}
+        {' · '}Schicht #{shift.id}</p>
         <p>{shift.filled} von {shift.slots} Plätzen besetzt</p>
         <p>Die Schicht ist anschließend für weitere Bewerbungen und Einteilungen geschlossen. Die erwartete Vergütung entfällt im Portal.</p></div>}>
       <Hidden name="shift" value={shift.id}/><Hidden name="revision" value={shift.placement_revision}/>

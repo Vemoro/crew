@@ -25,6 +25,8 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   await slot(6, "Zurückgenommene Schicht", at(27), at(28), 0);
   await slot(7, "Aufbau", at(48), at(49), 0);
   await slot(8, "Gemischte Belegung", at(50), at(51), 0);
+  await slot(9, "Aufbau (Schicht #1)", at(48), at(49), 0);
+  await db.query("UPDATE shifts SET (starts,ends)=(SELECT starts,ends FROM shifts WHERE id=1) WHERE id IN (7,9)");
   await db.query("UPDATE shifts SET slots=3,anonymous_assigned=1 WHERE id=8");
   await db.query("INSERT INTO responses (shift,person,status,answers) VALUES (8,2,'assigned','[]'),(8,3,'interested','[]')");
   await db.query("UPDATE shifts SET cancelled_at=now() WHERE id=6");
@@ -55,12 +57,15 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
     assert.ok(dialog);
     return dialog[0];
   }
-  assert.match(cancellationDialog(home, 1), /Stadtfest · Aufbau · [^<]+<\/strong> bis [^<]+<\/p><p>1 von 1 Plätzen besetzt/);
-  assert.match(cancellationDialog(home, 7), /Stadtfest · Aufbau · [^<]+<\/strong> bis [^<]+<\/p><p>0 von 1 Plätzen besetzt/);
-  assert.notEqual(cancellationDialog(home, 1).match(/<strong>([^<]+)/)?.[1], cancellationDialog(home, 7).match(/<strong>([^<]+)/)?.[1]);
+  assert.match(cancellationDialog(home, 1), /Stadtfest · Aufbau · [^<]+<\/strong> bis [^<]+Schicht #1<\/p><p>1 von 1 Plätzen besetzt/);
+  assert.match(cancellationDialog(home, 7), /Stadtfest · Aufbau · [^<]+<\/strong> bis [^<]+Schicht #7<\/p><p>0 von 1 Plätzen besetzt/);
+  assert.match(cancellationDialog(home, 9), /Stadtfest · Aufbau \(Schicht #1\) · [^<]+<\/strong> bis [^<]+Schicht #9<\/p>/);
+  for (const id of [1, 7, 9]) {
+    assert.match(home, new RegExp(`data-open-dialog="cancel-dispo-${id}" aria-label="Schicht zurücknehmen: [^"]+ · Schicht #${id}"`));
+  }
   assert.match(cancellationDialog(home, 8), /2 von 3 Plätzen besetzt/);
   assert.doesNotMatch(cancellationDialog(home, 8), /Mira|Leni/);
-  await db.query("DELETE FROM shifts WHERE id=7");
+  await db.query("DELETE FROM shifts WHERE id IN (7,9)");
   await db.query("DELETE FROM responses WHERE shift=8; DELETE FROM shifts WHERE id=8");
   const byId = async (id: number) => (await db.query(shiftQuery + " WHERE s.id=$1", [id])).rows[0];
   const correctionSnapshot = async () => ({ events: (await db.query("SELECT location,instructions,revision FROM events")).rows,
