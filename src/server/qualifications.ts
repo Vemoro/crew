@@ -10,7 +10,6 @@ export interface QualificationRequest { name: string; note: string; state: 'open
 export async function peopleWithQualification(db: Query, label: string, today: string) {
   const name = qualificationName(label);
   if (!name) return undefined;
-  if (label.length > 100) return new Set<number>();
   const matches = await rows<{ person: number }>(db, `SELECT person FROM qualifications
     WHERE name=$1 AND verified=1 AND (valid_until='' OR valid_until >= $2)`, [name,today]);
   return new Set(matches.map(match => match.person));

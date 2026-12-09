@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { localCalendarDate } from '../src/server/calendar';
 import { first, writeTransaction } from '../src/server/db';
+import { qualificationName } from '../src/server/inputs';
 import { assign, shiftQuery, type Shift } from '../src/server/planning';
 import { peopleWithQualification } from '../src/server/qualifications';
 import { createCrewHandler } from '../src/server/request';
@@ -32,6 +33,10 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
     (16,$6,'staplerschein','2099-03-03',1,NULL)`, [today.id,permanent.id,derivative.id,expired.id,pending.id,suspended.id]);
   await pool.query("UPDATE people SET status='pending' WHERE id=$1", [pending.id]);
   await pool.query('UPDATE people SET access_suspended=1 WHERE id=$1', [suspended.id]);
+  const compatibilityLabel = 'Nachweis ' + 'ﬃ'.repeat(34);
+  const canonicalLabel = qualificationName(compatibilityLabel);
+  await pool.query("INSERT INTO qualifications (id,person,name,valid_until,verified) VALUES (17,$1,$2,'',1)",
+    [derivative.id, canonicalLabel]);
   await pool.query(`INSERT INTO events(id,title,location) VALUES (10,'Stadtfest West','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     VALUES (11,10,'Aufbau','2099-01-04T11:00:00.000Z','2099-01-04T13:00:00.000Z',2,8000,
@@ -72,8 +77,14 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
   assert.match(filtered, /Toni Nord · toni@example.test/);
   assert.match(filtered, /Filter zurücksetzen/);
   assert.match(await (await visit('/dispo?suche=toni%40example.test&qualifikation=Staplerschein')).text(), /Keine Personen passen/);
-  assert.match(await (await visit(`/dispo?profil=${today.id}&nachweis=11&qualifikation=Staplerschein+Auffrischung`)).text(),
+  assert.match(await (await visit(`/dispo?profil=${today.id}&nachweis=11`)).text(),
     /id="nachweis-11" tabindex="-1" data-entry-focus="true"/);
+  assert.doesNotMatch(await (await visit(`/dispo?profil=${suspended.id}&nachweis=16&qualifikation=Staplerschein&status=active`)).text(),
+    new RegExp(`id="person-${suspended.id}"`));
+  for (const label of [compatibilityLabel, canonicalLabel]) {
+    assert.match(await (await visit('/dispo?' + new URLSearchParams({qualifikation: label}))).text(),
+      new RegExp(`id="person-${derivative.id}"`));
+  }
   assert.equal((await visit('/nachweis/11/pruefung/1')).headers.get('Content-Type'), 'application/pdf');
   for (const cookie of [staff, '']) {
     const response = await visit('/dispo?qualifikation=Staplerschein', cookie);

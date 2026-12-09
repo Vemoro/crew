@@ -294,7 +294,7 @@ function StaffFilters({ query, status, qualification }: { query: string; status:
         <option value="">Alle Personen</option><option value="pending">Bewerbungen in Prüfung</option><option value="active">Aktive Poolmitglieder</option>
       </select>}</Field>
       <Field title="Geprüfte Qualifikation" hint="Genaue Bezeichnung eines heute gültigen Nachweises.">{control =>
-        <input {...control} type="search" name="qualifikation" maxLength={100} defaultValue={qualification}/>}</Field>
+        <input {...control} type="search" name="qualifikation" defaultValue={qualification}/>}</Field>
     </div>
     <Submit>Personal filtern</Submit>{(query || status || qualification) && <p><a href="/dispo#personal">Filter zurücksetzen</a></p>}
   </form>;
@@ -315,9 +315,9 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const status = requestedStatus === 'pending' || requestedStatus === 'active' ? requestedStatus : '';
   const needle = query.toLocaleLowerCase('de-DE');
   const reviewTarget = filters?.get('nachweis') ?? undefined;
-  const matchingStaff = staff.filter(person => (reviewTarget && person.id === openPerson) || ((!qualified || qualified.has(person.id)) &&
+  const matchingStaff = staff.filter(person => (!qualified || qualified.has(person.id)) &&
     (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
-    (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle)))));
+    (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
   const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,
     failure?.person === person.id ? failure : undefined, person.id === openPerson,
     person.id === openPerson ? reviewTarget : undefined)));
@@ -352,7 +352,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     {newEventFailure && <p><a href="#neuer-einsatz">Zum Einsatzformular mit der Fehlermeldung</a></p>}
     <div className="overview"><div><span className="muted">Bewerbungen in Prüfung</span><strong>{staff.filter(p => p.status === 'pending').length}</strong></div>
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
-    <Box title="Personal" id="personal">{staff.length > 0 && <StaffFilters query={query} status={status} qualification={qualification.slice(0,100)}/>}
+    <Box title="Personal" id="personal">{staff.length > 0 && <StaffFilters query={query} status={status} qualification={qualification}/>}
       {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar.</p>}
       {people.length ? <ul className="items">{people}</ul> : <Empty>{staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
     <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext}
