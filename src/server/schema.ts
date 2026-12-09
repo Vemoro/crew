@@ -107,7 +107,7 @@ const migrations = [schema,
     shift integer NOT NULL REFERENCES shifts(id),
     channel text NOT NULL, channel_key text NOT NULL,
     snapshot jsonb NOT NULL, snapshot_hash text NOT NULL,
-    approved_at timestamptz NOT NULL DEFAULT now()
+    approved_at timestamptz NOT NULL DEFAULT clock_timestamp()
   );
   CREATE INDEX advertisement_approvals_shift ON advertisement_approvals(shift,id DESC)`,
 ];

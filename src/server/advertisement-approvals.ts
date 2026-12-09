@@ -41,8 +41,10 @@ function approvalSignature(secret: string, context: string, shift: number, chann
 
 function approvalChannel(form: FormData) {
   const channel = field(form, 'channel', 100);
-  if (/[\u0000-\u001f\u007f]/.test(channel)) throw new FormFieldError('Gib den Kanal in einer Zeile ein.', 'channel');
-  return channel;
+  if (/[\p{Cc}\p{Cf}]/u.test(channel)) throw new FormFieldError('Gib den Kanal in einer Zeile ohne Steuerzeichen ein.', 'channel');
+  const normalized = channel.normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  if (!normalized || normalized.length > 100) throw new FormFieldError('Gib einen Kanal mit höchstens 100 Zeichen ein.', 'channel');
+  return normalized;
 }
 
 async function approvableSnapshot(db: Query, shift: number, timezone: string) {
@@ -76,10 +78,12 @@ export async function saveAdvertisementApproval(db: Query, shift: number, timezo
   if (await first(db, 'SELECT 1 FROM advertisement_approvals WHERE attempt=$1', [attempt])) return;
   const current = await approvableSnapshot(db, shift, timezone);
   requireInput(source === current.source, changedApproval);
-  const channelKey = channel.normalize('NFKC').toLocaleLowerCase('de-DE');
-  await db.query(`INSERT INTO advertisement_approvals (attempt,shift,channel,channel_key,snapshot,snapshot_hash)
-    VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (attempt) DO NOTHING`,
+  const channelKey = channel.toLocaleLowerCase('de-DE');
+  const saved = await db.query(`INSERT INTO advertisement_approvals (attempt,shift,channel,channel_key,snapshot,snapshot_hash)
+    SELECT $1,id,$3,$4,$5,$6 FROM shifts WHERE id=$2 AND cancelled_at IS NULL AND starts::timestamptz > clock_timestamp()
+    ON CONFLICT (attempt) DO NOTHING`,
   [attempt, shift, channel, channelKey, JSON.stringify(current.snapshot), snapshotHash(current.snapshot)]);
+  requireInput(saved.rowCount === 1, 'Diese Schicht ist derzeit für eine Anzeige ungeeignet.');
 }
 
 export async function advertisementApprovals(db: Query, shift: number, entry: DraftEntry, timezone: string) {

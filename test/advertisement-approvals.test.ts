@@ -42,13 +42,15 @@ test('Anzeigenfreigabe hält bestätigte Fassungen je Kanal fest und weist alte 
   async function preview(channel: string) {
     const { body } = await visit(path, admin, { formContext: context, advertisementAction: 'review', channel });
     assert.match(body, /Anzeigenfassung freigeben\?/);
-    assert.ok(body.includes(channel));
+    assert.ok(body.includes(channel.normalize('NFKC').replace(/\s+/gu, ' ').trim()));
     assert.doesNotMatch(body, /Interner Ort|Interner Treffpunkt|Interne Kennung|Interne Frage|Mira Beispiel/);
     const proof = /name="approvalProof" value="([^"]+)"/.exec(body);
     assert.ok(proof);
     return { formContext: context, advertisementAction: 'approve', channel, approvalProof: proof[1] };
   }
   const history = () => db.query('SELECT channel,snapshot FROM advertisement_approvals ORDER BY id').then(result => result.rows);
+  const expanded = { formContext: context, advertisementAction: 'review', channel: 'ﬃ'.repeat(34) };
+  assert.match((await visit(path, admin, expanded, 422)).body, /höchstens 100 Zeichen/);
   const first = await preview('Kanal Nord');
   await visit(path, personnel, first, 404);
   await visit(path, '', first, 422);
@@ -61,7 +63,7 @@ test('Anzeigenfreigabe hält bestätigte Fassungen je Kanal fest und weist alte 
   assert.equal(nord.snapshot.available, 2);
   assert.equal(nord.snapshot.location, 'Köln');
   await visit(path, admin, await preview('Kanal Süd'), 303);
-  await visit(path, admin, await preview('Kanal Nord'), 303);
+  await visit(path, admin, await preview('Kanal   Nord'), 303);
   assert.deepEqual((await history()).map(row => row.channel), ['Kanal Nord','Kanal Süd','Kanal Nord']);
   const current = (await visit(path, admin)).body;
   assert.match(current, /Kanal Nord.*Letzte Freigabe/);
@@ -94,6 +96,32 @@ test('Anzeigenfreigabe hält bestätigte Fassungen je Kanal fest und weist alte 
   const started = await preview('Kanal Süd');
   await db.query('UPDATE shifts SET starts=$1 WHERE id=11', [new Date(Date.now() - 3_600_000).toISOString()]);
   assert.match((await visit(path, admin, started, 422)).body, /ungeeignet/);
+  await db.query("UPDATE shifts SET starts='2099-01-03T11:00:00.000Z' WHERE id=11");
+  const imminent = new Date(Date.now() + 2600);
+  await db.query('UPDATE shifts SET starts=$1 WHERE id=11', [imminent.toISOString()]);
+  const imminentProof = await preview('Kanal Süd');
+  const writerBlock = await db.connect();
+  await writerBlock.query('BEGIN');
+  const waiting = (async () => {
+    await writerBlock.query('LOCK TABLE advertisement_approvals IN SHARE MODE');
+    return visit(path, admin, imminentProof, 422);
+  })();
+  try {
+    const deadline = Date.now() + 2000;
+    for (;;) {
+      const { rowCount } = await db.query(`SELECT 1 FROM pg_locks WHERE NOT granted
+        AND relation='advertisement_approvals'::regclass
+        AND database=(SELECT oid FROM pg_database WHERE datname=current_database())`);
+      if (rowCount) break;
+      assert.ok(Date.now() < deadline, 'Die Freigabe wartet auf den Tabellenlock.');
+      await Bun.sleep(16);
+    }
+    await Bun.sleep(Math.max(0, imminent.getTime() - Date.now() + 100));
+  } finally {
+    await writerBlock.query('ROLLBACK');
+    writerBlock.release();
+    assert.match((await waiting).body, /ungeeignet/);
+  }
   await db.query("UPDATE shifts SET starts='2099-01-03T11:00:00.000Z' WHERE id=11");
   const cancellation = await preview('Kanal Süd');
   await db.query('UPDATE shifts SET cancelled_at=now() WHERE id=11');
