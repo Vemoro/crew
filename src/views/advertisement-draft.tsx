@@ -1,5 +1,7 @@
 import type { advertisementDraft } from '../server/advertisement-drafts';
+import { advertisementSnapshot, type advertisementApprovals } from '../server/advertisement-approvals';
 import type { Person } from '../server/auth';
+import { AdvertisementApprovalHistory, AdvertisementContent } from './advertisement-approval';
 import { Alert, Box, Field, Form, Hidden, Submit, date, page, valueOf } from './ui';
 
 type DraftView = NonNullable<Awaited<ReturnType<typeof advertisementDraft>>>;
@@ -22,22 +24,27 @@ function AdvertisementField({ field, value, error }: { field: typeof fields[numb
 }
 
 export function advertisementDraftView(user: Person, shift: number, entry: DraftView, timezone: string, context: string,
+  history: Awaited<ReturnType<typeof advertisementApprovals>>,
   failure?: { message: string; field?: string; form?: FormData }) {
   const { draft, eligible } = entry;
+  const snapshot = advertisementSnapshot(entry, timezone);
   return page({ user, formContext: context, title: 'Anzeigenentwurf', children: <>
     <a href={`/dispo#shift-${shift}`}>Zur Schicht</a>
     <h1>Anzeigenentwurf</h1>
     <p>{entry.shift_title} (Schicht #{shift}) · {date(entry.starts, timezone)} bis {date(entry.ends, timezone)}</p>
     <Alert message={failure?.field ? undefined : failure?.message} focus={Boolean(failure && !failure.field)}/>
     {!eligible && <p>Diese Schicht ist derzeit für eine Anzeige ungeeignet. Gespeicherte Angaben bleiben lesbar.</p>}
-    {draft && <Box title="Vorschau der gespeicherten Fassung">
-      <h3>{draft.title}</h3>
-      <p className="preserve">{draft.work}</p>
-      {draft.requirements && <p className="preserve">{draft.requirements}</p>}
-      <p>{draft.location} · {date(entry.starts, timezone)} bis {date(entry.ends, timezone)}</p>
-      <p>Freie Plätze: {entry.available}</p>
-      <p>{draft.compensation}</p>
+    {snapshot && <Box title="Vorschau der gespeicherten Fassung">
+      <AdvertisementContent snapshot={snapshot}/>
+      {eligible && <Form action={`/dispo/anzeigenentwurf/${shift}`}>
+        <Hidden name="formContext" value={context}/><Hidden name="advertisementAction" value="review"/>
+        <Field title="Kanal für die Weitergabe" error={failure?.field === 'channel' ? failure.message : undefined}>{control =>
+          <input {...control} name="channel" maxLength={100} aria-required="true" defaultValue={valueOf(failure?.form, 'channel')}
+            autoFocus={failure?.field === 'channel'}/>}</Field>
+        <Submit>Freigabe prüfen</Submit>
+      </Form>}
     </Box>}
+    <AdvertisementApprovalHistory history={history} timezone={timezone}/>
     {eligible && <Box title={draft ? 'Entwurf bearbeiten' : 'Entwurf erstellen'}>
       <p>Erfasse hier die Angaben, die in der Anzeige stehen sollen. Termin und freie Plätze stammen aus der Schicht.</p>
       <Form action={`/dispo/anzeigenentwurf/${shift}`}>

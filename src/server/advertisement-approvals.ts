@@ -1,0 +1,100 @@
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { advertisementDraft } from './advertisement-drafts';
+import { first, rows, type Query } from './db';
+import { field } from './forms';
+import { FormFieldError, requireInput } from './inputs';
+
+type DraftEntry = NonNullable<Awaited<ReturnType<typeof advertisementDraft>>>;
+
+export function advertisementSnapshot(entry: DraftEntry, timezone: string) {
+  const { draft, starts, ends, available } = entry;
+  if (!draft) return undefined;
+  const { title, work, requirements, location, compensation } = draft;
+  return { title, work, requirements, location, compensation, starts, ends, available, timezone };
+}
+
+export type AdvertisementSnapshot = NonNullable<ReturnType<typeof advertisementSnapshot>>;
+
+interface AdvertisementApproval {
+  attempt: string;
+  channel: string;
+  channel_key: string;
+  snapshot: AdvertisementSnapshot;
+  snapshot_hash: string;
+  approved_at: Date;
+}
+
+const changedApproval = 'Die Anzeigenfassung hat sich inzwischen geändert. Prüfe die aktuelle Fassung erneut.';
+
+function snapshotHash(snapshot: AdvertisementSnapshot) {
+  return createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+}
+
+function sourceStamp(entry: DraftEntry, snapshot: AdvertisementSnapshot) {
+  return `${entry.draft?.revision}.${snapshotHash(snapshot)}`;
+}
+
+function approvalSignature(secret: string, context: string, shift: number, channel: string, attempt: string, source: string) {
+  return createHmac('sha256', secret).update(JSON.stringify(['crew:advertisement-approval', context, shift, channel, attempt, source]))
+    .digest();
+}
+
+function approvalChannel(form: FormData) {
+  const channel = field(form, 'channel', 100);
+  if (/[\p{Cc}\p{Cf}]/u.test(channel)) throw new FormFieldError('Gib den Kanal in einer Zeile ohne Steuerzeichen ein.', 'channel');
+  const normalized = channel.normalize('NFKC').replace(/\s+/gu, ' ').trim();
+  if (!normalized || normalized.length > 100) throw new FormFieldError('Gib einen Kanal mit höchstens 100 Zeichen ein.', 'channel');
+  return normalized;
+}
+
+async function approvableSnapshot(db: Query, shift: number, timezone: string) {
+  const entry = await advertisementDraft(db, shift);
+  requireInput(entry?.eligible, 'Diese Schicht ist derzeit für eine Anzeige ungeeignet.');
+  const snapshot = advertisementSnapshot(entry, timezone);
+  requireInput(snapshot, 'Speichere zuerst einen Anzeigenentwurf.');
+  return { snapshot, source: sourceStamp(entry, snapshot) };
+}
+
+export async function reviewAdvertisementApproval(db: Query, shift: number, timezone: string, context: string,
+  secret: string, form: FormData) {
+  const channel = approvalChannel(form);
+  const { snapshot, source } = await approvableSnapshot(db, shift, timezone);
+  const attempt = randomUUID();
+  const signature = approvalSignature(secret, context, shift, channel, attempt, source).toString('hex');
+  return { channel, snapshot, proof: `${attempt}.${source}.${signature}` };
+}
+
+export async function saveAdvertisementApproval(db: Query, shift: number, timezone: string, context: string,
+  secret: string, form: FormData) {
+  const channel = approvalChannel(form);
+  const value = form.get('approvalProof');
+  const proof = typeof value === 'string'
+    ? /^([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.(\d{1,10}\.[a-f0-9]{64})\.([a-f0-9]{64})$/.exec(value)
+    : null;
+  requireInput(proof, changedApproval);
+  const [, attempt, source, signature] = proof;
+  requireInput(timingSafeEqual(approvalSignature(secret, context, shift, channel, attempt, source), Buffer.from(signature, 'hex')),
+    changedApproval);
+  if (await first(db, 'SELECT 1 FROM advertisement_approvals WHERE attempt=$1', [attempt])) return;
+  const current = await approvableSnapshot(db, shift, timezone);
+  requireInput(source === current.source, changedApproval);
+  const channelKey = channel.toLocaleLowerCase('de-DE');
+  const saved = await db.query(`INSERT INTO advertisement_approvals (attempt,shift,channel,channel_key,snapshot,snapshot_hash)
+    SELECT $1,id,$3,$4,$5,$6 FROM shifts WHERE id=$2 AND cancelled_at IS NULL AND starts::timestamptz > clock_timestamp()
+    ON CONFLICT (attempt) DO NOTHING`,
+  [attempt, shift, channel, channelKey, JSON.stringify(current.snapshot), snapshotHash(current.snapshot)]);
+  requireInput(saved.rowCount === 1, 'Diese Schicht ist derzeit für eine Anzeige ungeeignet.');
+}
+
+export async function advertisementApprovals(db: Query, shift: number, entry: DraftEntry, timezone: string) {
+  const history = await rows<AdvertisementApproval>(db, `SELECT attempt,channel,channel_key,snapshot,snapshot_hash,approved_at
+    FROM advertisement_approvals WHERE shift=$1 ORDER BY id DESC`, [shift]);
+  const current = advertisementSnapshot(entry, timezone);
+  const hash = current && snapshotHash(current);
+  const seen = new Set<string>();
+  return history.map(approval => {
+    const latest = !seen.has(approval.channel_key);
+    seen.add(approval.channel_key);
+    return { ...approval, latest, changed: approval.snapshot_hash !== hash, eligible: entry.eligible };
+  });
+}
