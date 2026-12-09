@@ -67,6 +67,8 @@ test('Manuelle Portalvorgänge behalten Fassung, Kanal, Prüfung und bestätigte
   assert.match(invalid.body, /<details open=""><summary>Fiktiver Kanal Nord/);
   assert.match(invalid.body, /aria-invalid="true"[^>]+name="portalReference"/);
   await Promise.all([visit(path, admin, transmission, 303), visit(path, admin, transmission, 303)]);
+  const staleInvalid = await visit(path, admin, { ...transmission, portalReference: '' }, 422);
+  assert.match(staleInvalid.body, /role="alert"[^>]*>Der Portalvorgang hat sich inzwischen geändert/);
   await visit(path, admin, { ...transmission, approval: south, portalReference: 'S-456' }, 303);
   const [northRow, southRow] = await records();
   assert.deepEqual([northRow,southRow].map(row => [row.approval,row.reference,row.state]), [[north,'N-123','submitted'],[south,'S-456','submitted']]);

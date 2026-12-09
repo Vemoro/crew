@@ -31,12 +31,17 @@ export function advertisementDraftView(user: Person, shift: number, entry: Draft
   const { draft, eligible } = entry;
   const snapshot = advertisementSnapshot(entry, timezone);
   const recorded = new Set(portals.map(portal => portal.approval));
+  const latest = new Map([...portals].reverse().map(portal => [portal.channel_key, portal]));
+  const canRecord = (approval: typeof history[number]) =>
+    !recorded.has(approval.attempt) && (!latest.has(approval.channel_key) || latest.get(approval.channel_key)?.state === 'closed');
   const failedApproval = failure?.field === 'portalReference' ? failure.form?.get('approval') : undefined;
+  const showError = !failure?.field || failure.field === 'portalReference' &&
+    !history.some(approval => approval.attempt === failedApproval && canRecord(approval));
   return page({ user, formContext: context, title: 'Anzeigenentwurf', children: <>
     <a href={`/dispo#shift-${shift}`}>Zur Schicht</a>
     <h1>Anzeigenentwurf</h1>
     <p>{entry.shift_title} (Schicht #{shift}) · {date(entry.starts, timezone)} bis {date(entry.ends, timezone)}</p>
-    <Alert message={failure?.field ? undefined : failure?.message} focus={Boolean(failure && !failure.field)}/>
+    <Alert message={showError ? failure?.message : undefined} focus={Boolean(failure && showError)}/>
     {!eligible && <p>Diese Schicht ist derzeit für eine Anzeige ungeeignet. Gespeicherte Angaben bleiben lesbar.</p>}
     {snapshot && <Box title="Vorschau der gespeicherten Fassung">
       <AdvertisementContent snapshot={snapshot}/>
@@ -50,9 +55,8 @@ export function advertisementDraftView(user: Person, shift: number, entry: Draft
     </Box>}
     <AdvertisementPortalHistory portals={portals} shift={shift} context={context} timezone={timezone} eligible={eligible}/>
     <AdvertisementApprovalHistory history={history} timezone={timezone} openAttempt={failedApproval} transmission={approval => {
-      const previous = portals.find(portal => portal.channel_key === approval.channel_key);
-      if (recorded.has(approval.attempt) || previous && previous.state !== 'closed') return null;
-      return <AdvertisementTransmissionForm shift={shift} approval={approval.attempt} previous={previous?.id ?? 0}
+      if (!canRecord(approval)) return null;
+      return <AdvertisementTransmissionForm shift={shift} approval={approval.attempt} previous={latest.get(approval.channel_key)?.id ?? 0}
         context={context} failure={failedApproval === approval.attempt ? failure : undefined}/>;
     }}/>
     {eligible && <Box title={draft ? 'Entwurf bearbeiten' : 'Entwurf erstellen'}>
