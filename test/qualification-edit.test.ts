@@ -87,7 +87,7 @@ test('Vorhandene Nachweise werden nur nach Bestätigung ihres aktuellen Stands e
   assert.equal(reviewed.qualifications[0].evidence.toString(), winner);
   assert.equal(reviewed.requests[0].state, 'submitted');
   const approveFunk = async (revision: number) => {
-    const page = await (await visit('/dispo', dispo)).text();
+    const page = await (await visit(`/dispo?profil=${mira.id}`, dispo)).text();
     const form = Array.from(page.matchAll(/<form action="\/dispo\/nachweis"[^>]*>(.*?)<\/form>/gs))
       .find(([, fields]) => fields.includes('name="qualification" value="1"'));
     assert.ok(form);
@@ -103,7 +103,7 @@ test('Vorhandene Nachweise werden nur nach Bestätigung ihres aktuellen Stands e
   assert.equal(await (await visit('/nachweis/1', staff)).text(), winner);
   const keep = { ...replacement, revision: 3, validUntil: '2099-12-01', keepEvidence: 'yes' };
   assert.equal((await visit('/qualifikation', staff, upload(keep, '%PDF-1.7 Andere Datei'))).status, 422);
-  const dispoPage = await (await visit('/dispo', dispo)).text();
+  const dispoPage = await (await visit(`/dispo?profil=${mira.id}`, dispo)).text();
   const requestForm = /<form action="\/dispo\/nachforderung"[^>]*>(.*?)<\/form>/s.exec(dispoPage);
   assert.ok(requestForm);
   assert.equal((await visit('/dispo/nachforderung', dispo, {

@@ -3,6 +3,7 @@ import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
+import { staffAction, staffFilters, staffProfilePath } from '../server/staff-navigation';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import type { ShiftTimeErrors } from '../server/shift-time';
@@ -20,7 +21,7 @@ type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_sus
 type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
 
 async function staffReview(db: Query, person: Staff, personLabel: string, formContext: string, today: string, failure?: Failure,
-  selected = false, reviewTarget?: string) {
+  filters = new URLSearchParams(), reviewTarget?: string, outsideFilter = false) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const nameError = failure?.type === 'request' && failure.field === 'name' ? failure.message : undefined;
@@ -29,22 +30,23 @@ async function staffReview(db: Query, person: Staff, personLabel: string, formCo
   const accessTitle = suspended ? 'Zugang wieder freigeben?' : 'Zugang sperren?';
   const focusQualification = reviewTarget ? qualifications.find(entry => String(entry.id) === reviewTarget)?.id : undefined;
   return <li id={`person-${person.id}`} tabIndex={-1} key={person.id} data-entry-focus={Boolean(reviewTarget && !focusQualification) || undefined}>
-    <details open={selected || Boolean(failure)}><summary>{personLabel}{' '}
+    <details open><summary>{personLabel}{' '}
     {suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}</summary>
     <Alert message={nameError || noteError ? undefined : failure?.message}/><p>{person.email}</p>
+    {outsideFilter && <p className="muted">Dieses Profil liegt außerhalb der aktuellen Filter.</p>}
     <p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
     {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
     {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
     <Qualifications entries={qualifications} today={today} reviewContext={formContext} focusId={focusQualification}/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
       <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
-        action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
+        action={staffAction('/dispo/nachforderung-zuruecknehmen', filters)} submit="Rücknahme bestätigen"
         toggleLabel={personLabel === person.name ? undefined : `Nachforderung zurücknehmen: ${request.name} · ${personLabel}`}
         detail={<><p><strong>{request.name}</strong> · {personLabel}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
         <Hidden name="person" value={person.id}/><Hidden name="name" value={request.name}/><Hidden name="revision" value={request.revision}/>
         <Hidden name="formContext" value={formContext}/>
       </Confirmation>}/>
     {person.status === 'active' && !suspended && <details open={failure?.type === 'request'}><summary>Nachweis anfordern</summary>
-      <Form action="/dispo/nachforderung"><Hidden name="person" value={person.id}/>
+      <Form action={staffAction('/dispo/nachforderung', filters)}><Hidden name="person" value={person.id}/>
         <Hidden name="formContext" value={formContext}/>
         <Field title="Bezeichnung (wie im Personalnachweis)" error={nameError}>{control => <input {...control} name="name"
           maxLength={100} required autoFocus={Boolean(nameError)} defaultValue={valueOf(values,'name')}/>}</Field>
@@ -57,7 +59,8 @@ async function staffReview(db: Query, person: Staff, personLabel: string, formCo
       <Field title="Entscheidung">{control => <select {...control} name="status" defaultValue={person.status}><option value="pending">In Prüfung belassen</option>
         <option value="active">In den Pool aufnehmen</option><option value="rejected">Ablehnen</option></select>}</Field>
       <Submit label={personLabel === person.name ? undefined : `Entscheidung speichern: ${personLabel}`}>Entscheidung speichern</Submit></Form>
-      : <Confirmation id={`access-${person.id}`} title={accessTitle} toggle={accessTitle.slice(0,-1)} action="/dispo/kontozugang"
+      : <Confirmation id={`access-${person.id}`} title={accessTitle} toggle={accessTitle.slice(0,-1)}
+        action={staffAction('/dispo/kontozugang', filters)}
         toggleLabel={personLabel === person.name ? undefined : `${accessTitle.slice(0,-1)}: ${personLabel}`}
         submit={suspended ? 'Zugang freigeben' : 'Sperre bestätigen'} danger={!suspended}
         detail={<><p><strong>{personLabel}</strong></p><p>{suspended ? 'Die Person kann sich wieder anmelden. Frühere Sitzungen bleiben ungültig.'
@@ -65,7 +68,7 @@ async function staffReview(db: Query, person: Staff, personLabel: string, formCo
         <Hidden name="person" value={person.id}/><Hidden name="revision" value={person.access_revision}/>
         <Hidden name="action" value={suspended ? 'resume' : 'suspend'}/><Hidden name="formContext" value={formContext}/>
       </Confirmation>}
-  </details></li>;
+  </details><p><a href={staffProfilePath(undefined, filters)}>Zur Personalliste</a></p></li>;
 }
 
 function ShiftForm({ event, timezone, attempt, formContext, failure }: {
@@ -317,9 +320,9 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
     rows<CrewEvent>(db,'SELECT * FROM events ORDER BY id DESC'), rows<Shift>(db,shiftQuery+' ORDER BY s.starts'),
   ]);
-  const query = filters?.get('suche')?.trim().slice(0,254) ?? '';
-  const requestedStatus = filters?.get('status');
-  const status = requestedStatus === 'pending' || requestedStatus === 'active' ? requestedStatus : '';
+  const searchFilters = staffFilters(filters);
+  const query = searchFilters.get('suche') ?? '';
+  const status = searchFilters.get('status') ?? '';
   const needle = query.toLocaleLowerCase('de-DE');
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
     (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
@@ -328,10 +331,16 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const today = localCalendarDate(time, timezone);
   const sharedNames = ambiguousStaffNames(staff);
   const personLabel = (person: Staff) => sharedNames.has(visibleText(person.name)) ? `${person.name} (${person.email})` : person.name;
-  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,personLabel(person),formContext,today,
-    failure?.person === person.id ? failure : undefined, person.id === openPerson,
-    person.id === openPerson ? reviewTarget : undefined)));
-  const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
+  const profile = staff.find(person => person.id === (failure?.person ?? openPerson));
+  const outsideFilter = Boolean(profile && !matchingStaff.includes(profile));
+  const visible = profile && outsideFilter ? [profile, ...matchingStaff] : matchingStaff;
+  const selected = profile && await staffReview(db, profile, personLabel(profile), formContext, today,
+    failure?.person === profile.id ? failure : undefined, searchFilters, reviewTarget, outsideFilter);
+  const people = visible.map(person => person.id === profile?.id ? selected : <li id={`person-${person.id}`} key={person.id} tabIndex={-1}>
+    <a data-staff-profile href={staffProfilePath(person.id, searchFilters)}>{personLabel(person)}</a>{' '}
+    {person.access_suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}
+  </li>);
+  const missingProfile = !profile && filters?.has('profil');
   const now = time.toISOString();
   const ambiguous = ambiguousShifts(shifts, timezone);
   const eventViews = await Promise.all(events.map(async event => {
@@ -363,7 +372,8 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     <div className="overview"><div><span className="muted">Bewerbungen in Prüfung</span><strong>{staff.filter(p => p.status === 'pending').length}</strong></div>
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
     <Box title="Personal" id="personal">{staff.length > 0 && <StaffFilters query={query} status={status}/>}
-      {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar.</p>}
+      {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar.{' '}
+        <a href={staffProfilePath(undefined, searchFilters)}>Zur Personalliste</a></p>}
       {people.length ? <ul className="items">{people}</ul> : <Empty>{staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
     <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext}
       failure={newEventFailure}/>{eventViews}</Box></> });

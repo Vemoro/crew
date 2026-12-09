@@ -40,7 +40,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   const formContext = profileFormContext((await visit("/", mira)).html);
   const requestPath = "/dispo/nachforderung";
   const requestContext = async (cookie: string | undefined) => {
-    const form = /<form action="\/dispo\/nachforderung"[^>]*>(.*?)<\/form>/s.exec((await visit("/dispo", cookie)).html);
+    const form = /<form action="\/dispo\/nachforderung"[^>]*>(.*?)<\/form>/s.exec((await visit("/dispo?profil=2", cookie)).html);
     assert.ok(form);
     return profileFormContext(form[1]);
   };
@@ -104,7 +104,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   const approvalPath = "/dispo/nachweis";
   const revokePath = "/dispo/nachweis-zuruecknehmen";
   const proofContext = async (path: string, cookie: string | undefined) => {
-    const form = new RegExp('<form action="' + path + '"[^>]*>(.*?)</form>', 's').exec((await visit("/dispo", cookie)).html);
+    const form = new RegExp('<form action="' + path + '"[^>]*>(.*?)</form>', 's').exec((await visit("/dispo?profil=2", cookie)).html);
     assert.ok(form);
     return profileFormContext(form[1]);
   };
@@ -204,7 +204,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
     /id="person-2" tabindex="-1"><details open="">[\s\S]+Nachforderung zurückgenommen/);
   neutral((await visit(withdrawnUrl, mira)).html);
   assert.doesNotMatch((await visit("/", mira)).html, /reserviert/);
-  assert.match((await visit("/dispo", admin)).html, /Nachforderung zurückgenommen/);
+  assert.match((await visit("/dispo?profil=2", admin)).html, /Nachforderung zurückgenommen/);
   await visit("/qualifikation", mira, { name: "Anderes Thema", formContext }, 303);
   await visit("/dispo/nachforderung", admin, { ...requested, name: "Funk" }, 303);
   const previous = (await db.query("SELECT * FROM qualifications WHERE id=1")).rows[0];

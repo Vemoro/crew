@@ -28,7 +28,9 @@ test('Mehrdeutige Poolnamen bleiben über Dispo-Filter hinweg unterscheidbar', a
     return response.text();
   }
   function summary(html: string, person: number) {
-    return new RegExp(`id="person-${person}"[^>]*><details[^>]*><summary>(.*?)</summary>`, 's').exec(html)?.[1];
+    const expanded = new RegExp(`id="person-${person}"[^>]*><details[^>]*><summary>(.*?)</summary>`, 's').exec(html)?.[1];
+    const collapsed = new RegExp(`id="person-${person}"[^>]*><a data-staff-profile="true"[^>]*>(.*?)</a>(.*?)</li>`, 's').exec(html);
+    return expanded ?? (collapsed ? collapsed[1] + collapsed[2] : undefined);
   }
   const initial = await visit('/dispo', admin);
   const firstLabel = summary(initial, first.id);
@@ -46,7 +48,8 @@ test('Mehrdeutige Poolnamen bleiben über Dispo-Filter hinweg unterscheidbar', a
   assert.equal(summary(profile, second.id), secondLabel);
   assert.match(profile, new RegExp(`id="person-${second.id}"[^>]*><details open="">`));
   assert.match(profile, /aria-label="Entscheidung speichern: Luise Sommer \(luise\.sehrlangeadresse[^"]+/);
-  assert.match(initial, /aria-label="Zugang sperren: Luise +Sommer \(luise\.kulturveranstaltung[^"]+/);
+  assert.match(await visit(`/dispo?profil=${first.id}`, admin),
+    /aria-label="Zugang sperren: Luise +Sommer \(luise\.kulturveranstaltung[^"]+/);
   assert.doesNotMatch(await visit('/dispo', staff, 303), /Sommer/);
   assert.doesNotMatch(await visit('/dispo', '', 303), /Sommer/);
 });

@@ -6,6 +6,7 @@ import { assign, cancelShift, changedInterest, correctEvent, inviteToShift, rele
 import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
 import { shiftTimes } from './shift-time';
+import { staffProfilePath } from './staff-navigation';
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
   if (path === '/verfuegbarkeit') {
@@ -129,7 +130,7 @@ async function updateEventReference(db: Query, form: FormData) {
 }
 
 export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string,
-  creator: string, shiftSecret: string, formContext: string) {
+  creator: string, shiftSecret: string, formContext: string, filters?: URLSearchParams) {
   switch (path) {
     case '/dispo/einsatz-referenz': return updateEventReference(db, form);
     case '/dispo/einsatz-korrigieren': {
@@ -150,7 +151,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       requireInput(action === 'suspend' || action === 'resume', 'Kontozugang prüfen.');
       const person = id(form, 'person');
       await updatePoolAccess(db, person, id(form, 'revision'), action === 'suspend' ? 1 : 0);
-      return `/dispo#person-${person}`;
+      return staffProfilePath(person, filters);
     }
     case '/dispo/freigabe': {
       const status = field(form, 'status', 10);
@@ -169,14 +170,14 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     case '/dispo/nachforderung': {
       const person = id(form, 'person');
       await requestQualification(db, person, qualificationName(field(form, 'name', 100)), field(form, 'note', 1000));
-      return `/dispo#person-${person}`;
+      return staffProfilePath(person, filters);
     }
     case '/dispo/nachforderung-zuruecknehmen': {
       const person = id(form, 'person');
       const name = form.get('name');
       requireInput(typeof name === 'string' && name.length > 0, 'Nachforderung prüfen.');
       await withdrawQualificationRequest(db, person, name, id(form, 'revision'));
-      return `/dispo?profil=${person}#person-${person}`;
+      return staffProfilePath(person, filters);
     }
     case '/dispo/einsatz': return addEvent(db, form, creator, formContext);
     case '/dispo/schicht': return addShift(db, form, creator, shiftSecret, formContext, timezone);
