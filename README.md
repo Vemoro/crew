@@ -43,6 +43,8 @@ Bei einer offenen Nachforderung führt „Bezeichnung übernehmen“ zum Formula
 
 Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personalpool aus. Zum Abbau lädt sie ausgewählte Personen ein. Mira beantwortet für den Aufbau die Frage nach dem Treffpunkt. Nach ihrer Einteilung stehen die bestätigte Schicht und 80 € erwartete Vergütung im Portal. [Durchgespielter Musterfall](scripts/check-browser.ts)
 
+Ab dem vorgesehenen Schichtende findest du deine Rückmeldung im Personalportal unter „Meine Rückmeldungen“ → „Vergangene Rückmeldungen“. Wenn zu einer Frage eine Antwort gespeichert ist, kannst du an der Schicht „Meine Antworten“ öffnen. Nach erneuter Bewerbung siehst du die zuletzt gespeicherten Antworten.
+
 ## Funktionen
 
 | Bereich | Was du in Crew erledigst |

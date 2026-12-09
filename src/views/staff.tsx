@@ -7,7 +7,7 @@ import { replyFormRevision } from '../server/forms';
 import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, money, page, valueOf, type StatusName } from './ui';
+  Submit, date, money, page, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -135,6 +135,32 @@ function ShiftList({ shifts, render, timezone, empty }: { shifts: Shift[]; rende
     <ShiftFacts shift={shift} timezone={timezone}/>{render(shift)}</li>)}</ul> : <Empty>{empty}</Empty>;
 }
 
+function entries(value: string): unknown[] {
+  try {
+    const stored: unknown = JSON.parse(value);
+    return Array.isArray(stored) ? stored : [];
+  } catch {
+    return [];
+  }
+}
+
+function HistoricalAnswers({ shift, reply, timezone }: { shift: Shift; reply?: Reply; timezone: string }) {
+  if (!reply) return null;
+  const answers = entries(reply.answers);
+  const pairs = entries(shift.questions).flatMap((question, index) => {
+    const answer = answers[index];
+    return typeof question === 'string' && question.trim() && typeof answer === 'string' && answer.trim()
+      ? [{ question, answer, index }] : [];
+  });
+  if (!pairs.length) return null;
+  return <details>
+    <summary aria-label={`Meine Antworten: ${shift.event_title} · ${shift.title} · ${date(shift.starts, timezone)}`}>Meine Antworten</summary>
+    <dl className="shift-answers">{pairs.map(({ question, answer, index }) => <div key={index}>
+      <dt>{question}</dt><dd className="preserve">{answer}</dd>
+    </div>)}</dl>
+  </details>;
+}
+
 function Offer({ shift, missing }: { shift: Shift; missing: string[] }) {
   return <>{missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
     <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a></>;
@@ -210,7 +236,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         <Submit>Interesse zurückziehen</Submit></Form>}</>}/>
       {history.length > 0 && <details><summary>Vergangene Rückmeldungen</summary>
         <ShiftList shifts={history} timezone={timezone} empty="Du hast keine vergangenen Rückmeldungen."
-          render={shift => <p><Status state={state(shift)}/></p>}/>
+          render={shift => <><p><Status state={state(shift)}/></p>
+            <HistoricalAnswers shift={shift} reply={states.get(shift.id)} timezone={timezone}/></>}/>
       </details>}</Box>
     <Box title="Aufgaben" id="aufgaben"><Requests entries={requests} actions={request => request.state === 'open' &&
       <a href={`/?nachforderung=${requestedNameKey(profileOptions.formContext, request)}#qualifikation-einreichen`}
