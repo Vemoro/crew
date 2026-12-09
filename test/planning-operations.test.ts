@@ -168,7 +168,9 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.match((await visit("/", { cookie: leni })).body, /Erwartete Vergütung<\/span><strong>80,00\s€/);
   await Promise.all([0, 1].map(() => visit("/dispo/schicht-zuruecknehmen", { cookie: admin, data: cancel, expected: 303 })));
   assert.equal((await byId(1)).placement_revision, beforeCancel.placement_revision + 1);
-  await visit("/schichten/1", { cookie: leni, expected: 404 });
+  const cancelledDetail = (await visit("/schichten/1", { cookie: leni })).body;
+  assert.match(cancelledDetail, /Schicht zurückgenommen/);
+  assert.doesNotMatch(cancelledDetail, /Tor 4|Treffpunkt und Hinweise|action="\/interesse"/);
   await visit("/dispo/einsatz-korrigieren", { cookie: admin, data: { ...correction, revision: 2 }, expected: 422 });
   const invitePath = "/dispo/einladen";
   const invite = { shift: 2, person: 4 };
