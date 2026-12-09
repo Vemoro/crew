@@ -12,6 +12,8 @@ const fallback = name + "-fallback";
 const origin = "http://localhost:8080";
 const password = "synthetic-restore-password";
 const evidence = "%PDF-1.4\n% Crew synthetischer Nachweis\n%%EOF\n";
+const invitationShift = 3;
+const withdrawnPerson = 2;
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const composeArgs = (project: string, args: string[]) => ["compose", "-f", fileURLToPath(new URL("../compose.yaml", import.meta.url)), "-p", project, ...args];
 const composeOptions = {
@@ -75,6 +77,36 @@ async function verify(base: string) {
   assert.equal((await fetch(base + "/nachweis/1", { headers: { Cookie: other } })).status, 404);
 }
 
+async function verifyInvitation(base: string, expected: 200 | 404, stage: string) {
+  assert.equal((await fetch(base + "/ready")).status, 200, stage);
+  const cases = [["mira@example.test", expected], ["leni@example.test", 200], ["noa@example.test", 404]] as const;
+  for (const [email, status] of cases) {
+    const cookie = await login(base, email);
+    const response = await fetch(`${base}/schichten/${invitationShift}`, { redirect: "manual", headers: { Cookie: cookie } });
+    assert.equal(response.status, status, `${stage}, ${email}`);
+    const body = await response.text();
+    if (status === 200) assert.match(body, /<h1>Einladung zum Funkdienst<\/h1>/);
+    else assert.doesNotMatch(body, /Einladung zum Funkdienst/);
+  }
+}
+
+async function withdrawInvitation(base: string) {
+  const cookie = await login(base, "dispo@example.test");
+  const planning = await fetch(base + "/dispo", { headers: { Cookie: cookie }, redirect: "manual" });
+  assert.equal(planning.status, 200);
+  const dialogId = `invitation-withdraw-${invitationShift}-${withdrawnPerson}`;
+  const dialog = (await planning.text()).match(new RegExp(`<dialog id="${dialogId}"[^]*?</dialog>`))?.[0];
+  assert.ok(dialog);
+  assert.match(dialog, /action="\/dispo\/einladung-zuruecknehmen"/);
+  const invitation = dialog.match(/name="invitation" value="([a-f0-9-]{36})"/)?.[1];
+  const formContext = dialog.match(/name="formContext" value="([a-f0-9]{64})"/)?.[1];
+  assert.ok(invitation && formContext);
+  const response = await fetch(base + "/dispo/einladung-zuruecknehmen", { method: "POST", redirect: "manual",
+    headers: { Cookie: cookie, Origin: origin }, body: new URLSearchParams({ shift: String(invitationShift),
+      person: String(withdrawnPerson), invitation, formContext }) });
+  assert.equal(response.status, 303);
+}
+
 try {
   for (const project of [source, target, broken, fallback]) compose(project, ["build"]);
   const sourceBase = await start(source);
@@ -82,7 +114,7 @@ try {
   sql(source, `
     INSERT INTO people (id,email,name,role,status) VALUES
       (1,'dispo@example.test','Dispo','admin','active'),(2,'mira@example.test','Mira Nord','staff','active'),
-      (3,'leni@example.test','Leni','staff','active');
+      (3,'leni@example.test','Leni','staff','active'),(4,'noa@example.test','Noa','staff','active');
     INSERT INTO auth_accounts ("userId","providerId","accountId",password)
       SELECT auth_id,'credential',auth_id::text,'${hash}' FROM people;
     INSERT INTO qualifications (id,person,name,verified,evidence)
@@ -90,13 +122,15 @@ try {
     INSERT INTO events (title,location) VALUES ('Stadtfest West','Musterhalle');
     INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
       (1,'Aufbau','2099-01-01T10:00:00.000Z','2099-01-01T14:00:00.000Z',2,8000,'[]','["Welcher Treffpunkt?"]','invite'),
-      (1,'Abbau','2099-01-01T15:00:00.000Z','2099-01-01T17:00:00.000Z',1,4500,'[]','[]','pool');
-    INSERT INTO invitations VALUES (1,2);
+      (1,'Abbau','2099-01-01T15:00:00.000Z','2099-01-01T17:00:00.000Z',1,4500,'[]','[]','pool'),
+      (1,'Einladung zum Funkdienst','2099-01-02T10:00:00.000Z','2099-01-02T12:00:00.000Z',2,6400,'[]','[]','invite');
+    INSERT INTO invitations (shift,person) VALUES (1,2),(${invitationShift},${withdrawnPerson}),(${invitationShift},3);
     INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','["Tor 4"]');
   `);
   const oldCookie = { Cookie: await login(sourceBase, "mira@example.test") };
   const untouchedCookie = { Cookie: await login(sourceBase, "mira@example.test") };
   await verify(sourceBase);
+  await verifyInvitation(sourceBase, 200, "Quelle vor der Sicherung");
   compose(source, ["stop", "crew"]);
   const backup = dump(source);
   assert.match(backup, /PostgreSQL database dump/);
@@ -112,21 +146,30 @@ try {
   const logout = await fetch(liveSource + "/abmelden", { method: "POST", redirect: "manual",
     headers: { ...oldCookie, Origin: origin }, body: new URLSearchParams({ formContext: context }) });
   assert.equal(logout.status, 303);
+  await withdrawInvitation(liveSource);
+  await verifyInvitation(liveSource, 404, "Quelle nach der Rücknahme");
   maintenance(target, "invalidate-sessions");
   const targetBase = await start(target);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: oldCookie })).status, 404);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: untouchedCookie })).status, 404);
+  await verifyInvitation(targetBase, 200, "Wiederanlauf vor dem Abgleich");
+  await withdrawInvitation(targetBase);
+  await verifyInvitation(targetBase, 404, "Wiederanlauf nach dem Abgleich");
   await verify(targetBase);
 
   assert.throws(() => sql(broken, backup + "\nINVALID BACKUP;\n"), /syntax error/);
   assert.match(sql(broken, "SELECT to_regclass('public.people') IS NULL AS empty;"), /empty[\s|+-]+t\b/);
   assert.equal((await fetch(liveSource + "/nachweis/1", { headers: oldCookie })).status, 404);
   assert.equal((await fetch(liveSource + "/nachweis/1", { headers: untouchedCookie })).status, 200);
+  await verifyInvitation(liveSource, 404, "Quelle nach dem Abgleich auf dem Ziel");
   await verify(liveSource);
   maintenance(fallback, "invalidate-sessions");
-  await verify(await start(fallback));
+  const fallbackBase = await start(fallback);
+  await verifyInvitation(fallbackBase, 200, "Unveränderte Vergleichskopie");
+  await verify(fallbackBase);
   const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim();
   console.log("Compose-Restore: Sitzungen, Konten, PDF, Einladungen, Rückmeldungen und Besetzung geprüft.");
+  console.log("Einzelrücknahme: Quelle 200 → 404, Wiederanlauf 200 → 404, unveränderte Vergleichskopie 200. Weitere Einladung 200, fremdes Konto 404.");
   console.log(`Quellstand ${commit}, Laufzeitimage ${compose(source, ["images", "-q", "crew"])}.`);
 } finally {
   for (const project of [target, broken, fallback, source]) {
