@@ -170,8 +170,13 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const states = new Map(relations.map(item => [item.shift,item]));
   const requestName = requestKey ? requests.find(request => request.state === 'open' &&
     requestedNameKey(profileOptions.formContext, request) === requestKey)?.name : undefined;
-  const state = (shift: Shift): StatusName => shift.cancelled_at ? 'cancelled'
-    : states.get(shift.id)?.released_by_dispo ? 'released' : states.get(shift.id)?.status ?? 'interested';
+  const state = (shift: Shift): StatusName => {
+    if (shift.cancelled_at) return 'cancelled';
+    const response = states.get(shift.id);
+    if (response?.released_by_dispo) return 'released';
+    const status = response?.status ?? 'interested';
+    return status === 'interested' && shift.ends <= now ? 'unassigned' : status;
+  };
   const currentAssignments = responses.filter(shift => shift.ends > now && state(shift) === 'assigned');
   const upcoming = currentAssignments.filter(shift => shift.starts > now);
   const visibleOffers = new Set(offers.map(shift => shift.id));
