@@ -10,6 +10,7 @@ import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import { advertisementDraft, changedAdvertisement, saveAdvertisementDraft } from './advertisement-drafts';
 import { advertisementApprovals, reviewAdvertisementApproval, saveAdvertisementApproval } from './advertisement-approvals';
+import { advertisementPortals, portalAction, saveAdvertisementPortal } from './advertisement-portals';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction, type Query } from './db';
 import { formSessionContext, id, readForm, requireFormSession } from './forms';
@@ -99,17 +100,20 @@ async function showAdvertisement(db: Query, user: Person | undefined, path: stri
   const error = failure?.error;
   const form = failure?.form;
   const feedback = error instanceof FormFieldError
-    ? error.field === 'channel' || form?.get('revision') === String(entry.draft?.revision ?? 0)
+    ? ['channel','portalReference'].includes(error.field) || form?.get('revision') === String(entry.draft?.revision ?? 0)
       ? { message: error.message, field: error.field, form } : { message: changedAdvertisement }
     : error ? { message: error.message } : undefined;
-  return advertisementDraftView(user, shift, entry, timezone, context, await advertisementApprovals(db, shift, entry, timezone), feedback);
+  const [history, portals] = await Promise.all([advertisementApprovals(db, shift, entry, timezone), advertisementPortals(db, shift)]);
+  return advertisementDraftView(user, shift, entry, timezone, context, { history, portals }, feedback);
 }
 
 async function submitAdvertisement(db: Query, path: string, form: FormData, context: string, timezone: string, secret: string) {
   const shift = advertisementShift(path);
   if (!shift) return undefined;
   requireFormSession(form, context, 'Das Anzeigenformular gehört zu einer früheren Sitzung. Öffne die aktuelle Fassung.');
-  if (form.get('advertisementAction') === 'approve') await saveAdvertisementApproval(db, shift, timezone, context, secret, form);
+  const operation = portalAction(form);
+  if (operation) await saveAdvertisementPortal(db, shift, operation, form);
+  else if (form.get('advertisementAction') === 'approve') await saveAdvertisementApproval(db, shift, timezone, context, secret, form);
   else await saveAdvertisementDraft(db, shift, form);
   return `/dispo/anzeigenentwurf/${shift}`;
 }
@@ -154,7 +158,8 @@ async function checkReadiness(pool: Pool, method: string, respond: ReturnType<ty
   await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
     (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
     (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
-    (SELECT revision FROM advertisement_drafts LIMIT 1), (SELECT snapshot FROM advertisement_approvals LIMIT 1)`);
+    (SELECT revision FROM advertisement_drafts LIMIT 1), (SELECT snapshot FROM advertisement_approvals LIMIT 1),
+    (SELECT revision FROM advertisement_portals LIMIT 1)`);
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 

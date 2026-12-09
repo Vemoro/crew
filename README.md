@@ -47,6 +47,8 @@ Bei einer künftigen Schicht mit freien Plätzen kann die Dispo über **Anzeigen
 
 Solange die Schicht bevorsteht, freie Plätze hat und nicht zurückgenommen wurde, kannst du in der gespeicherten Vorschau einen Kanal angeben. Wähle „Freigabe prüfen“, kontrolliere Kanal und Inhalt und bestätige mit „Fassung freigeben“. Crew speichert den bestätigten Stand für die manuelle Weitergabe. In „Freigaben zur Weitergabe“ stehen die letzte und die früheren Fassungen je Kanal. Änderungen an den öffentlichen Angaben kennzeichnet Crew als überholt. Nach Vollbelegung, Schichtbeginn oder Rücknahme kennzeichnet Crew sämtliche bereits freigegebenen Fassungen als nicht mehr zur Weitergabe geeignet.
 
+Öffne nach einer manuellen Weitergabe die tatsächlich übertragene Fassung und trage über „Übermittlung vermerken“ die externe Anzeigenreferenz ein. Unter „Portalstatus“ kannst du die Sichtbarkeit bestätigen, sobald du den öffentlich sichtbaren Inhalt mit der übertragenen Fassung abgeglichen hast. Crew zeigt bei Vollbelegung, Schichtbeginn oder Rücknahme eine ausstehende Schließung an. Bestätige erst nach geprüfter Deaktivierung und öffentlicher Ansicht oder nach einem vom Portal bestätigten Rückzug aus der Moderation. Für eine erneute Übermittlung nach bestätigter Schließung legst du eine neue Freigabe an.
+
 ## Funktionen
 
 | Bereich | Was du in Crew erledigst |

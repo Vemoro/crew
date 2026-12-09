@@ -110,6 +110,21 @@ const migrations = [schema,
     approved_at timestamptz NOT NULL DEFAULT clock_timestamp()
   );
   CREATE INDEX advertisement_approvals_shift ON advertisement_approvals(shift,id DESC)`,
+  `CREATE TABLE advertisement_portals (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    shift integer NOT NULL REFERENCES shifts(id),
+    channel_key text NOT NULL,
+    approval uuid NOT NULL UNIQUE REFERENCES advertisement_approvals(attempt),
+    reference text NOT NULL,
+    state text NOT NULL DEFAULT 'submitted' CHECK (state IN ('submitted','public','closed')),
+    closure text CHECK (closure IN ('deactivated','moderation-withdrawn')),
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    revision integer NOT NULL DEFAULT 1,
+    CHECK ((state='closed') = (closure IS NOT NULL))
+  );
+  CREATE UNIQUE INDEX advertisement_portals_active ON advertisement_portals(shift,channel_key) WHERE state<>'closed';
+  CREATE INDEX advertisement_portals_shift ON advertisement_portals(shift,id DESC)`,
 ];
 
 export async function schemaReady(db: Query) {

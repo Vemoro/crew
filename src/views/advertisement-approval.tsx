@@ -15,15 +15,19 @@ export function AdvertisementContent({ snapshot }: { snapshot: AdvertisementSnap
     <p>{compensation}</p></>;
 }
 
-export function AdvertisementApprovalHistory({ history, timezone }: { history: ApprovalHistory; timezone: string }) {
+export function AdvertisementApprovalHistory({ history, timezone, openAttempt, transmission }: {
+  history: ApprovalHistory; timezone: string; openAttempt?: FormDataEntryValue | null;
+  transmission: (approval: ApprovalHistory[number]) => ReactNode;
+}) {
   if (!history.length) return null;
   return <Box title="Freigaben zur Weitergabe"><ul className="items">
-    {history.map(approval => <li key={approval.attempt}><details>
+    {history.map(approval => <li key={approval.attempt}><details open={openAttempt === approval.attempt || undefined}>
       <summary>{approval.channel} · {date(approval.approved_at.toISOString(), timezone)}
         {' · '}{approval.latest ? 'Letzte Freigabe' : 'Frühere Freigabe'}
         {approval.changed && ' · Überholt'}
         {!approval.eligible && ' · Nicht mehr zur Weitergabe geeignet'}</summary>
       <AdvertisementContent snapshot={approval.snapshot}/>
+      {transmission(approval)}
     </details></li>)}
   </ul></Box>;
 }
@@ -44,3 +48,4 @@ export function advertisementApprovalView(user: Person, shift: number, entry: Ap
     </div>
   </section> });
 }
+import type { ReactNode } from 'react';
