@@ -9,7 +9,7 @@ import { submitPlanning, submitStaff } from './actions';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, id, readForm, requireFormSession } from './forms';
-import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
+import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
 import { schemaReady } from './schema';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
@@ -133,7 +133,7 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
   }
   if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen','/dispo/sichtbarkeit'].includes(path)
     && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
-    return { shift, message, audienceError: error instanceof VisibilityInputError };
+    return { shift, message, audienceError: error instanceof VisibilityInputError, shiftStarted: error instanceof ShiftStartedError };
   }
   if (person && ['/dispo/kontozugang','/dispo/nachforderung','/dispo/nachforderung-zuruecknehmen','/dispo/freigabe'].includes(path)
     && await first(pool, "SELECT 1 FROM people WHERE id=$1 AND role='staff'", [person])) {
@@ -238,7 +238,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
-      return await shiftView(pool, user, shift, timezone, context, interestFailure(error, form)) ?? notice(message, user, context, responseReturn);
+      return (error instanceof ShiftStartedError ? null : await shiftView(pool, user, shift, timezone, context, interestFailure(error, form))) ?? notice(message, user, context, responseReturn);
     }
     return notice(message, user, context, user?.role === 'staff' ? staffFormReturn(path) : undefined);
   }

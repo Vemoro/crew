@@ -223,7 +223,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
 type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };
 
 export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, failure?: InterestFailure) {
-  const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts>$2', [id,new Date().toISOString()]);
+  const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts::timestamptz>clock_timestamp()', [id]);
   if (!shift || !await canSee(db, shift, user.id)) return null;
   const [requirements, response] = await Promise.all([
     missingRequirements(db, shift, user.id, timezone),

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setSystemTime } from 'bun:test';
 import { createPool, first, writeTransaction, type Query } from '../src/server/db';
 import { assign, respond } from '../src/server/planning';
 import { createCrewHandler } from '../src/server/request';
@@ -14,7 +15,7 @@ async function seedShifts(db: Query) {
   await db.query(`INSERT INTO events (id,title,location) VALUES (10,'Stadtfest West','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     SELECT id,10,format('Aufbau %s',id),format('2099-01-%sT11:00:00.000Z',id),format('2099-01-%sT13:00:00.000Z',id),2,8000,
-      '[]','["Welche Aufgabe?"]',visibility FROM (VALUES (11,'pool'),(12,'invite'),(13,'pool'),(14,'invite'),(15,'pool')) AS fixture(id,visibility)`);
+      '[]','["Welche Aufgabe?"]',visibility FROM (VALUES (11,'pool'),(12,'invite'),(13,'pool'),(14,'invite'),(15,'pool'),(16,'pool')) AS fixture(id,visibility)`);
 }
 
 test('Startgrenze gilt noch im INSERT, bei erneuter Bewerbung und im UPDATE zur Einteilung', { timeout: 15_000 }, async t => {
@@ -127,4 +128,30 @@ test('Portale bestätigen nach Schichtbeginn ausschließlich gültige bereits ge
   assert.equal((await visit('/schichten/12', other)).status, 404);
   assert.deepEqual((await db.query('SELECT * FROM responses ORDER BY shift,person')).rows, before.rows);
   assert.deepEqual((await db.query('SELECT id,placement_revision FROM shifts ORDER BY id')).rows, revisions.rows);
+
+  const openForm = await interest(15, other);
+  assert.equal((await visit('/interesse', staff, await interest(16, staff))).status, 303);
+  const openAtDatabase = new Date(Date.now() + 60_000).toISOString();
+  const begunAtDatabase = new Date(Date.now() - 60_000).toISOString();
+  await db.query('UPDATE shifts SET starts=$1 WHERE id=15', [openAtDatabase]);
+  await db.query('UPDATE shifts SET starts=$1 WHERE id IN (14,16)', [begunAtDatabase]);
+  try {
+    setSystemTime(new Date(Date.now() + 120_000));
+    assert.equal((await visit('/interesse', other, openForm)).status, 303);
+    assert.equal((await visit('/dispo/einteilen', dispo, { ...placement, shift: 15, person: leni.id })).status, 303);
+    setSystemTime();
+    setSystemTime(new Date(Date.now() - 120_000));
+    assert.equal((await visit('/schichten/14', other)).status, 404);
+    const lateInterest = await visit('/interesse', other, lateForm);
+    assert.equal(lateInterest.status, 422);
+    assert.match(lateInterest.html, /Die Schicht hat bereits begonnen[^]*Zu meinen Rückmeldungen/);
+    assert.doesNotMatch(lateInterest.html, /action="\/interesse"/);
+    const latePlacement = await visit('/dispo/einteilen', dispo, { ...placement, shift: 16 });
+    assert.equal(latePlacement.status, 422);
+    assert.match(latePlacement.html, /href="#shift-16">Zur Schicht mit der Fehlermeldung/);
+    assert.doesNotMatch(latePlacement.html, /action="\/dispo\/einteilen"/);
+    assert.equal((await first<{ status: string }>(db, 'SELECT status FROM responses WHERE shift=16'))?.status, 'interested');
+  } finally {
+    setSystemTime();
+  }
 });

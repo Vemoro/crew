@@ -13,7 +13,7 @@ import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, R
 
 export interface Failure {
   message: string; form?: FormData; type?: 'event' | 'correction' | 'reference' | 'shift' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
-  event?: number; shift?: number; person?: number; audienceError?: boolean; field?: string; timeErrors?: ShiftTimeErrors;
+  event?: number; shift?: number; person?: number; audienceError?: boolean; shiftStarted?: boolean; field?: string; timeErrors?: ShiftTimeErrors;
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number };
@@ -212,7 +212,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
       'SELECT p.id,p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id', [shift.id]),
   ]);
   const now = new Date().toISOString();
-  const upcoming = shift.starts > now && !shift.cancelled_at;
+  const upcoming = shift.starts > now && !shift.cancelled_at && !failure?.shiftStarted;
   const needsQualification = shift.ends > now && !shift.cancelled_at;
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const invitedIds = new Set(invited.map(person => person.id));
