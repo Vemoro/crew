@@ -6,6 +6,8 @@ Schichten können im freigegebenen Pool sichtbar sein oder einen Einladungskreis
 
 Spätere Ausbaustufen sind Benachrichtigungen, Vorlagen, Zeitfreigaben, Abrechnungsbelege, Abwesenheiten für festes Personal und produktive Integrationen.
 
+Für die [Korrektur der Vergütung nach Veröffentlichung](verguetungskorrektur.md) liegt eine Entscheidungsvorlage mit synthetischer Probe vor.
+
 ## Board-Zustände
 
 Die [Crew Roadmap](https://github.com/orgs/Vemoro/projects/3/views/1) zeigt die Issues von Crew als Board. Anforderungen, Prüfnachweise und fachliche Entscheidungen stehen am verknüpften Issue.
