@@ -19,7 +19,8 @@ async function exportPerson(db: Query, email: string, destination: string) {
     'SELECT id,name,valid_until,verified,evidence FROM qualifications WHERE person=$1 ORDER BY id', [person.id]);
   const invitations = await rows(db, `SELECT ${context} FROM invitations i
     JOIN shifts s ON s.id=i.shift JOIN events e ON e.id=s.event WHERE i.person=$1 ORDER BY s.starts,s.id`, [person.id]);
-  const responses = await rows<{ questions: string; answers: string }>(db, `SELECT ${context},s.questions,r.status,r.answers,r.released_by_dispo,s.cents AS shift_cents
+  const responses = await rows<{ questions: string; answers: string }>(db, `SELECT ${context},s.questions,r.status,r.answers,r.released_by_dispo,s.cents AS shift_cents,
+    r.actual_started,r.actual_ended
     FROM responses r JOIN shifts s ON s.id=r.shift JOIN events e ON e.id=s.event WHERE r.person=$1 ORDER BY s.starts,s.id`, [person.id]);
   const requests = await rows(db, 'SELECT name,note,state FROM qualification_requests WHERE person=$1 ORDER BY name', [person.id]);
   mkdirSync(destination, { mode: 0o700 });

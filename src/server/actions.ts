@@ -1,4 +1,5 @@
 import { updatePoolAccess, type Person } from './auth';
+import { actualTimePath, saveActualShiftTime } from './actual-shift-time';
 import { first, type Query } from './db';
 import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
@@ -131,6 +132,7 @@ async function updateEventReference(db: Query, form: FormData) {
 export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string,
   creator: string, shiftSecret: string, formContext: string) {
   switch (path) {
+    case actualTimePath: return saveActualShiftTime(db, form, timezone);
     case '/dispo/einsatz-referenz': return updateEventReference(db, form);
     case '/dispo/einsatz-korrigieren': {
       const event = id(form, 'event');

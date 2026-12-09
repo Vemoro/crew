@@ -21,7 +21,7 @@ test('Frühere und zurückgenommene Schichten liegen am zugehörigen Einsatz im 
     setSystemTime(new Date('2030-01-03T11:00:00.000Z'));
     const timezone = 'Europe/Berlin';
     const view = await adminHome(pool, admin, timezone, 'synthetic-context', 'synthetic-secret');
-    const archive = /<details data-shift-history="true"><summary>Frühere und zurückgenommene Schichten<\/summary>(.*?)<\/details>/gs;
+    const archive = /<details data-shift-history="true"><summary>Frühere und zurückgenommene Schichten<\/summary>(.*?)<\/details><\/article>/gs;
     const contents = [...view.matchAll(archive)].map(match => match[1]);
     assert.equal(contents.length, 2);
     assert.match(contents[1], /id="shift-11".*80,00\s€.*Mira Nord.*Tor 4.*id="shift-14"/s);
