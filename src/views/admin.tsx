@@ -234,7 +234,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     {shift.visibility === 'draft' && !shift.cancelled_at && <DraftQuestions stored={shift.questions}/>}
     {(hasAdvertisement || upcoming && shift.filled < shift.slots) &&
-      <p><a href={`/dispo/anzeigenentwurf/${shift.id}`}>Anzeigenentwurf</a></p>}
+      <p><a href={`/dispo/anzeigenentwurf/${shift.id}`} aria-label={`Anzeigenentwurf: ${label}`}>Anzeigenentwurf</a></p>}
     {upcoming && shift.visibility === 'draft' && <Form action="/dispo/sichtbarkeit"><Hidden name="shift" value={shift.id}/>
       <Field title="Veröffentlichen für" hint="Eine Einladungsschicht erscheint erst für einzeln eingeladene Personen."
         error={audienceError}>{control => <select {...control} name="audience" defaultValue="" aria-required="true" autoFocus={Boolean(audienceError)}>

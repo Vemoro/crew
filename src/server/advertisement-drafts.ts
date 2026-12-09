@@ -13,6 +13,7 @@ interface AdvertisementDraft {
 }
 
 interface AdvertisementShift {
+  shift_title: string;
   starts: string;
   ends: string;
   available: number;
@@ -23,7 +24,7 @@ export const changedAdvertisement = 'Der Anzeigenentwurf wurde inzwischen geänd
 
 export async function advertisementDraft(db: Query, shift: number) {
   const [timing, draft] = await Promise.all([
-    first<AdvertisementShift>(db, `SELECT starts,ends,greatest(slots - filled, 0) AS available,cancelled_at
+    first<AdvertisementShift>(db, `SELECT title AS shift_title,starts,ends,greatest(slots - filled, 0) AS available,cancelled_at
       FROM (${shiftQuery} WHERE s.id=$1) AS planning`, [shift]),
     first<AdvertisementDraft>(db, `SELECT title,work,requirements,location,compensation,revision
       FROM advertisement_drafts WHERE shift=$1`, [shift]),

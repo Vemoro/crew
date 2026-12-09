@@ -27,6 +27,7 @@ export function advertisementDraftView(user: Person, shift: number, entry: Draft
   return page({ user, formContext: context, title: 'Anzeigenentwurf', children: <>
     <a href={`/dispo#shift-${shift}`}>Zur Schicht</a>
     <h1>Anzeigenentwurf</h1>
+    <p>{entry.shift_title} · {date(entry.starts, timezone)} bis {date(entry.ends, timezone)}</p>
     <Alert message={failure?.field ? undefined : failure?.message} focus={Boolean(failure && !failure.field)}/>
     {!eligible && <p>Diese Schicht ist derzeit für eine Anzeige ungeeignet. Gespeicherte Angaben bleiben lesbar.</p>}
     {draft && <Box title="Vorschau der gespeicherten Fassung">

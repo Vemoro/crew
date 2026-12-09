@@ -39,7 +39,8 @@ test('Anzeigenentwurf hält öffentliche Texte getrennt, prüft Revision und fre
     location: 'Öffentlicher Ort', compensation: '18 EUR je Stunde', revision: 2,
   });
   assert.equal(current?.available, 1);
-  assert.doesNotMatch(JSON.stringify(current), /Intern/);
+  assert.equal(current?.shift_title, 'Interne Aufgabe');
+  assert.doesNotMatch(JSON.stringify(current?.draft), /Intern/);
   await pool.query('UPDATE shifts SET anonymous_assigned=1 WHERE id=11');
   await assert.rejects(save('Zu spät', '2'), /ungeeignet/);
   assert.equal((await advertisementDraft(pool, 11))?.eligible, false);
@@ -78,6 +79,7 @@ test('Nur die aktuelle Dispo-Sitzung kann öffentliche Entwurfsdaten lesen und s
   const staff = await login('personal@example.test');
   assert.match(await (await visit('/dispo', admin)).text(), /href="\/dispo\/anzeigenentwurf\/11"/);
   const original = await (await visit(path, admin)).text();
+  assert.match(original, /Anzeigenentwurf<\/h1><p>Interne Aufgabe/);
   assert.doesNotMatch(original, /Interner Ort|Interner Treffpunkt|Interne Frage/);
   const data = { formContext: profileFormContext(original), revision: 0, title: 'Öffentliche Anzeige', work: 'Aufbau',
     location: 'Köln', compensation: '18 EUR je Stunde' };
