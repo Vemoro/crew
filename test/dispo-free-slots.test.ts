@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createHttpTest, encodeForm, profileFormContext, seedPerson, type FormRequest } from "./runtime";
+
+test("Die Dispo findet künftige freie Plätze beider Empfängerkreise und erreicht direkte Schichtziele", async t => {
+  const database = await createHttpTest(t);
+  const db = database.pool;
+  const password = "synthetic-roster-free-slots";
+  await seedPerson(db, "dispo@example.test", "Dispo Beispiel", password, "admin");
+  const staff = await seedPerson(db, "mira@example.test", "Mira Nord", password);
+  await db.query("INSERT INTO events (id,title,location) VALUES (10,'Stadtfest West','Halle'),(20,'Lesung Nord','Bibliothek')");
+  const at = (hours: number) => new Date(Date.now() + hours * 3600000).toISOString();
+  await db.query(`INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility,anonymous_assigned,cancelled_at)
+    VALUES (11,10,'Aufbau',$1,$2,2,8000,'[]','[]','pool',1,NULL),
+      (12,10,'Einlass',$1,$2,1,8000,'[]','[]','pool',0,NULL),
+      (13,20,'Technik',$1,$2,1,8000,'[]','[]','invite',0,NULL),
+      (14,20,'Abbau Entwurf',$1,$2,1,8000,'[]','[]','draft',0,NULL),
+      (15,20,'Zurückgenommen',$1,$2,1,8000,'[]','[]','pool',0,now()),
+      (16,20,'Laufende Schicht',$3,$2,1,8000,'[]','[]','pool',0,NULL)`, [at(24), at(25), at(-1)]);
+  await db.query("INSERT INTO responses (shift,person,status,answers) VALUES (12,$1,'assigned','[]'),(11,$1,'interested','[]')", [staff.id]);
+  const origin = await database.start();
+  async function visit(path: string, { cookie, data, expected = 200 }: FormRequest = {}) {
+    const response = await fetch(origin + path, { method: data ? "POST" : "GET", redirect: "manual", proxy: false,
+      headers: { origin, ...(cookie ? { Cookie: cookie } : {}) }, body: data && encodeForm(data) });
+    const body = await response.text();
+    assert.equal(response.status, expected, `${path}: ${body}`);
+    return { body, cookie: response.headers.get("set-cookie")?.split(";")[0] };
+  }
+  const login = async (email: string) => (await visit("/anmelden", { data: { email, password }, expected: 303 })).cookie;
+  const admin = await login("dispo@example.test");
+  const personal = await login("mira@example.test");
+  const cardIds = (html: string) => Array.from(html.matchAll(/class="shift" id="shift-(\d+)"/g), match => Number(match[1])).sort();
+  const full = (await visit("/dispo", { cookie: admin })).body;
+  assert.deepEqual(cardIds(full), [11,12,13,14,15,16]);
+  assert.match(full, /href="\/dispo\?plaetze=frei#einsaetze">Nur Schichten mit freien Plätzen/);
+  const filtered = (await visit("/dispo?plaetze=frei&suche=Mira&status=active", { cookie: admin })).body;
+  assert.deepEqual(cardIds(filtered), [11,13]);
+  assert.match(filtered, /href="\/dispo\?suche=Mira&amp;status=active#einsaetze">Alle Schichten anzeigen/);
+  assert.match(filtered, /href="\/dispo#shift-12">Zur überschneidenden Schicht/);
+  assert.match(full, /id="shift-12"/);
+  for (const cookie of [personal, undefined]) {
+    const redirected = await visit("/dispo?plaetze=frei", { cookie, expected: 303 });
+    assert.doesNotMatch(redirected.body, /Stadtfest West|Lesung Nord/);
+  }
+  await db.query("UPDATE shifts SET anonymous_assigned=slots WHERE id IN (11,13)");
+  const empty = (await visit("/dispo?plaetze=frei", { cookie: admin })).body;
+  assert.deepEqual(cardIds(empty), []);
+  assert.match(empty, /Keine künftige veröffentlichte Schicht hat freie Plätze/);
+  assert.match(empty, /href="\/dispo#einsaetze">Alle Schichten anzeigen/);
+  const oldForm = await visit("/dispo/schicht-zuruecknehmen?plaetze=frei", { cookie: admin, expected: 422,
+    data: { shift: 13, revision: 99, formContext: profileFormContext(filtered) } });
+  assert.match(oldForm.body, /href="#shift-13">Zur Schicht mit der Fehlermeldung/);
+  assert.match(oldForm.body, /id="shift-13" tabindex="-1"/);
+});

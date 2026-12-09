@@ -129,9 +129,9 @@ function Invitation({ shift, staff, formContext }: { shift: Shift; staff: Staff[
       </Form></dialog></>;
 }
 
-function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQualification, missing, formContext }: {
+function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQualification, missing, formContext, onlyFree }: {
   shift: Shift; response: NamedReply; personLabel: string; shiftLabel: string;
-  upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string;
+  upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string; onlyFree: boolean;
 }) {
   const answers = JSON.parse(response.answers) as string[];
   const questions = JSON.parse(shift.questions) as string[];
@@ -148,7 +148,7 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
     {response.status === 'interested' && upcoming && response.conflicting_shift !== null &&
       <AssignmentConflict hint={`assignment-conflict-${shift.id}-${response.person}`} target={response.conflicting_shift}
-        showAction={canConfirm} label={`Besetzung bestätigen: ${target}`}/>}
+        showAction={canConfirm} label={`Besetzung bestätigen: ${target}`} onlyFree={onlyFree}/>}
     {canConfirm && response.conflicting_shift === null &&
       <Form action="/dispo/einteilen"><ReplyFields shift={shift} response={response} formContext={formContext}/>
         <Submit label={`Besetzung bestätigen: ${target}`}>Besetzung bestätigen</Submit></Form>}
@@ -161,8 +161,10 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
   </li>;
 }
 
-function AssignmentConflict({ hint, target, showAction, label }: { hint: string; target: number; showAction: boolean; label: string }) {
-  return <><p id={hint}>{assignmentOverlapNotice}{' '}<a href={`#shift-${target}`}>Zur überschneidenden Schicht</a></p>
+function AssignmentConflict({ hint, target, showAction, label, onlyFree }: {
+  hint: string; target: number; showAction: boolean; label: string; onlyFree: boolean;
+}) {
+  return <><p id={hint}>{assignmentOverlapNotice}{' '}<a href={`${onlyFree ? '/dispo' : ''}#shift-${target}`}>Zur überschneidenden Schicht</a></p>
     {showAction && <button type="button" aria-label={label} aria-disabled="true" aria-describedby={hint}>Besetzung bestätigen</button>}</>;
 }
 
@@ -199,7 +201,7 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
-async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
+async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, onlyFree: boolean, failure?: Failure) {
   const [responses, invited] = await Promise.all([
     rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended,
       CASE WHEN r.status='interested' THEN
@@ -225,7 +227,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     ? `${response.name} (${response.email})` : response.name;
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
     personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
-    missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
+    onlyFree={onlyFree} missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={-1} key={shift.id}><h3>{title}</h3>
     <Alert message={audienceError ? undefined : failure?.message}/>
@@ -285,16 +287,28 @@ function NewEvent({ open, formContext, failure }: { open: boolean; formContext: 
       <Submit>Einsatz anlegen</Submit></Form></details>;
 }
 
-function StaffFilters({ query, status }: { query: string; status: string }) {
+function StaffFilters({ query, status, onlyFree }: { query: string; status: string; onlyFree: boolean }) {
   return <form method="get" action="/dispo#personal">
+    {onlyFree && <Hidden name="plaetze" value="frei"/>}
     <div className="form-grid">
       <Field title="Name oder E-Mail-Adresse">{control => <input {...control} type="search" name="suche" maxLength={254} defaultValue={query}/>}</Field>
       <Field title="Bewerbungsstatus">{control => <select {...control} name="status" defaultValue={status}>
         <option value="">Alle Personen</option><option value="pending">Bewerbungen in Prüfung</option><option value="active">Aktive Poolmitglieder</option>
       </select>}</Field>
     </div>
-    <Submit>Personal filtern</Submit>{(query || status) && <p><a href="/dispo#personal">Filter zurücksetzen</a></p>}
+    <Submit>Personal filtern</Submit>{(query || status) && <p><a href={`/dispo${onlyFree ? '?plaetze=frei' : ''}#personal`}>Filter zurücksetzen</a></p>}
   </form>;
+}
+
+function ShiftFilter({ onlyFree, query, status }: { onlyFree: boolean; query: string; status: string }) {
+  const search = new URLSearchParams();
+  if (query) search.set('suche', query);
+  if (status) search.set('status', status);
+  if (!onlyFree) search.set('plaetze', 'frei');
+  const parameters = search.toString();
+  return <p>{onlyFree && <>Anzeige: Künftige veröffentlichte Schichten mit freien Plätzen.{' '}</>}
+    <a href={`/dispo${parameters ? '?' + parameters : ''}#einsaetze`}>{onlyFree
+      ? 'Alle Schichten anzeigen' : 'Nur Schichten mit freien Plätzen'}</a></p>;
 }
 
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams) {
@@ -318,17 +332,22 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
   const now = time.toISOString();
   const ambiguous = ambiguousShifts(shifts, timezone);
-  const eventViews = await Promise.all(events.map(async event => {
-    const selected = shifts.filter(shift => shift.event === event.id);
+  const onlyFree = !failure && filters?.get('plaetze') === 'frei';
+  const visible = onlyFree ? shifts.filter(shift => !shift.cancelled_at && shift.starts > now &&
+    shift.visibility !== 'draft' && shift.filled < shift.slots) : shifts;
+  const visibleEvents = onlyFree ? new Set(visible.map(shift => shift.event)) : undefined;
+  const eventViews = await Promise.all(events.filter(event => !visibleEvents || visibleEvents.has(event.id)).map(async event => {
+    const selected = visible.filter(shift => shift.event === event.id);
+    const correctionShifts = onlyFree ? shifts.filter(shift => shift.event === event.id) : selected;
     const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
     const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
     const renderShift = (shift: Shift) => planningShift(db,shift,staff,timezone,formContext,
-      ambiguous.has(shift.id),
+      ambiguous.has(shift.id), onlyFree,
       failure?.shift === shift.id ? failure : undefined);
     const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
-      <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
+      <Correction event={event} shifts={correctionShifts.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id)}
@@ -346,9 +365,10 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     {newEventFailure && <p><a href="#neuer-einsatz">Zum Einsatzformular mit der Fehlermeldung</a></p>}
     <div className="overview"><div><span className="muted">Bewerbungen in Prüfung</span><strong>{staff.filter(p => p.status === 'pending').length}</strong></div>
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
-    <Box title="Personal" id="personal">{staff.length > 0 && <StaffFilters query={query} status={status}/>}
+    <Box title="Personal" id="personal">{staff.length > 0 && <StaffFilters query={query} status={status} onlyFree={onlyFree}/>}
       {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar.</p>}
       {people.length ? <ul className="items">{people}</ul> : <Empty>{staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
-    <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext}
-      failure={newEventFailure}/>{eventViews}</Box></> });
+    <Box title="Einsätze" id="einsaetze"><ShiftFilter onlyFree={onlyFree} query={query} status={status}/>
+      <NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext} failure={newEventFailure}/>
+      {onlyFree && !eventViews.length && <Empty>Keine künftige veröffentlichte Schicht hat freie Plätze.</Empty>}{eventViews}</Box></> });
 }
