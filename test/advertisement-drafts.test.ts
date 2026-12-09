@@ -3,16 +3,22 @@ import { test } from 'node:test';
 import { advertisementDraft, saveAdvertisementDraft } from '../src/server/advertisement-drafts';
 import { writeTransaction } from '../src/server/db';
 import { createCrewHandler } from '../src/server/request';
+import { migrate } from '../src/server/schema';
 import { webConfig } from '../src/server/web-config';
 import { createTestDatabase, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
 
 test('Anzeigenentwurf hält öffentliche Texte getrennt, prüft Revision und freie Plätze', async t => {
   const { pool, close } = await createTestDatabase();
   t.after(close);
-  await pool.query(`INSERT INTO events (id,title,location,instructions,reference)
+  await pool.query(`DROP TABLE advertisement_drafts;
+    DELETE FROM crew_schema WHERE version=6;
+    INSERT INTO events (id,title,location,instructions,reference)
     VALUES (10,'Internes Stadtfest','Interner Ort','Interner Treffpunkt','Interne Kennung');
     INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     VALUES (11,10,'Interne Aufgabe','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',1,8000,'[]','[]','invite')`);
+  const before = (await pool.query('SELECT * FROM shifts')).rows;
+  await Promise.all([migrate(pool), migrate(pool)]);
+  assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows, before);
   const save = (title: string, revision: string) => {
     const form = new FormData();
     for (const [name, value] of Object.entries({

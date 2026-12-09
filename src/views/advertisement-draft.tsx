@@ -14,10 +14,11 @@ const fields = [
 
 function AdvertisementField({ field, value, error }: { field: typeof fields[number]; value: string; error?: string }) {
   if ('multiline' in field) return <Field title={field.label} error={error}>{control =>
-    <textarea {...control} name={field.name} maxLength={field.max} required={!('optional' in field)}
+    <textarea {...control} name={field.name} maxLength={field.max} aria-required={!('optional' in field) || undefined}
       defaultValue={value} autoFocus={Boolean(error)}/>}</Field>;
   return <Field title={field.label} error={error}>{control =>
-    <input {...control} name={field.name} maxLength={field.max} required defaultValue={value} autoFocus={Boolean(error)}/>}</Field>;
+    <input {...control} name={field.name} maxLength={field.max} aria-required="true"
+      defaultValue={value} autoFocus={Boolean(error)}/>}</Field>;
 }
 
 export function advertisementDraftView(user: Person, shift: number, entry: DraftView, timezone: string, context: string,

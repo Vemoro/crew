@@ -54,6 +54,8 @@ Lade eine vor dem Update geöffnete Dispo-Übersicht neu, bevor du einen Einsatz
 
 Schema 5 ergänzt die Kennung für neue Schichtentwürfe. Vorhandene Schichten bleiben erhalten. Halte den Zugriff bis zur Abnahme einschließlich `/ready` geschlossen. Für den Rückweg auf Schema 4 gilt die verlinkte Wiederherstellung mit der Sicherung von vor dem Update. Lade eine vor dem Update geöffnete Dispo-Übersicht neu. Crew erkennt eine Wiederholung desselben gespeicherten Formularversuchs. Lade für einen bewusst identischen zweiten Entwurf die Dispo-Übersicht neu und öffne „Schicht hinzufügen“.
 
+Schema 6 legt eine eigene Tabelle für interne Anzeigenentwürfe an. Vorhandene Schichten, Einladungen und Besetzungen bleiben erhalten. Prüfe nach der Migration `/ready` und öffne in der Dispo den Anzeigenentwurf einer synthetischen Schicht mit freien Plätzen. Für einen Rückweg verwende den passenden Crew-Stand für Schema 5 und die Sicherung vor dem Update. Sichere zwischenzeitlich benötigte Anzeigenentwürfe vor der Wiederherstellung separat, da die Vorupdate-Sicherung sie noch nicht enthält. [Sicherung und Wiederherstellung](sicherung.md)
+
 ## Zugang sperren oder wiederherstellen
 
 Personal und Dispo wählen unten in der Navigation bei ihrem Kontonamen **Passwort ändern**. Öffne auf dem Smartphone zuerst **Menü**. Gib das bisherige Passwort ein und bestätige das neue Passwort. Es muss sich vom bisherigen unterscheiden und 12 bis 128 Zeichen ohne Zeilenumbruch enthalten. Anschließend meldet Crew alle bisherigen Sitzungen dieses Kontos ab. Melde dich mit dem neuen Passwort wieder an.
