@@ -6,6 +6,8 @@ Schichten können im freigegebenen Pool sichtbar sein oder einen Einladungskreis
 
 Spätere Ausbaustufen sind Benachrichtigungen, Vorlagen, Zeitfreigaben, Abrechnungsbelege, Abwesenheiten für festes Personal und produktive Integrationen.
 
+Für [öffentliche Anzeigen von Crew-Schichten](anzeigenportale.md) ist ein manueller Pilot beschrieben. Die Entscheidung über einen Portaladapter folgt nach der Prüfung eines konkreten Kanals und Bewerbungswegs.
+
 ## Board-Zustände
 
 Die [Crew Roadmap](https://github.com/orgs/Vemoro/projects/3/views/1) zeigt die Issues von Crew als Board. Anforderungen, Prüfnachweise und fachliche Entscheidungen stehen am verknüpften Issue.
