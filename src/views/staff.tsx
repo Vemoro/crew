@@ -7,7 +7,7 @@ import { replyFormRevision } from '../server/forms';
 import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, money, page, valueOf, type StatusName } from './ui';
+  Submit, date, money, page, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -188,14 +188,14 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
-    <Box title="Als Nächstes"><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
+    <Box title="Als Nächstes" id="naechste-schichten"><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
       render={shift => {
         const missing = upcomingProofs.get(shift.id);
         return <>{shift.starts <= now && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
           {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
-          {shift.starts > now && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
-            <Cancellation shift={shift} revision={states.get(shift.id)!.revision} formContext={profileOptions.formContext}/></>}</>;
+          <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
+          {shift.starts > now && <Cancellation shift={shift} revision={states.get(shift.id)!.revision} formContext={profileOptions.formContext}/>}</>;
       }}/></Box>
     <Box title="Offene Schichten" id="schichten"><ShiftList shifts={open} timezone={timezone} empty="Zurzeit gibt es keine neuen Schichtangebote für dich."
       render={shift => <Offer shift={shift} missing={missingRequirementsForShift(shift, verified, timezone)
@@ -222,9 +222,26 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
 
 type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };
 
-export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, failure?: InterestFailure) {
-  const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts>$2', [id,new Date().toISOString()]);
-  if (!shift || !await canSee(db, shift, user.id)) return null;
+async function runningShiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, now: string) {
+  const shift = await first<Shift>(db, shiftQuery + `
+    WHERE s.id=$1 AND s.starts<=$2 AND s.ends>$2 AND s.cancelled_at IS NULL
+      AND (s.visibility='pool' OR (s.visibility='invite' AND EXISTS (
+        SELECT 1 FROM invitations WHERE shift=s.id AND person=$3)))
+      AND EXISTS (SELECT 1 FROM responses WHERE shift=s.id AND person=$3 AND status='assigned' AND released_by_dispo=0)`,
+  [id, now, user.id]);
+  if (!shift) return null;
+  return page({ user, formContext, title: shift.title, children: <><a href="/#naechste-schichten">Zu meinen Einteilungen</a>
+    <p className="eyebrow">{shift.event_title}</p><h1>{shift.title}</h1>
+    <p className="muted">{shift.location} · {date(shift.starts, timezone)} bis {date(shift.ends, timezone)}</p>
+    <p><Status state="running"/></p>
+    {shift.instructions.trim() && <Box title="Treffpunkt und Hinweise"><p className="preserve">{shift.instructions}</p></Box>}</> });
+}
+
+export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, failure?: InterestFailure, time = new Date()) {
+  const now = time.toISOString();
+  const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts>$2', [id, now]);
+  if (!shift) return failure ? null : runningShiftView(db, user, id, timezone, formContext, now);
+  if (!await canSee(db, shift, user.id)) return null;
   const [requirements, response] = await Promise.all([
     missingRequirements(db, shift, user.id, timezone),
     first<Reply>(db,'SELECT * FROM responses WHERE shift=$1 AND person=$2',[id,user.id]),
