@@ -4,10 +4,11 @@ import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { first, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
-import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, shiftQuery, type Reply, type Shift } from '../server/planning';
+import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, overlappingAssignments,
+  ownAssignmentConflicts, shiftQuery, type AssignmentConflict, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, money, page, valueOf, type StatusName } from './ui';
+  Submit, date, money, page, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -135,8 +136,21 @@ function ShiftList({ shifts, render, timezone, empty }: { shifts: Shift[]; rende
     <ShiftFacts shift={shift} timezone={timezone}/>{render(shift)}</li>)}</ul> : <Empty>{empty}</Empty>;
 }
 
-function Offer({ shift, missing }: { shift: Shift; missing: string[] }) {
+function AssignmentConflicts({ shifts, timezone }: { shifts: AssignmentConflict[]; timezone: string }) {
+  if (!shifts.length) return null;
+  return <div>
+    <p><strong>Du bist zeitgleich bereits eingeteilt.</strong></p>
+    <ul>{shifts.map(shift => <li key={shift.id}>{shift.event_title} · {shift.title}
+      <br/>{date(shift.starts, timezone)} bis {date(shift.ends, timezone)}</li>)}</ul>
+    <p><a href="/#einteilungen">Meine Einteilungen ansehen</a></p>
+  </div>;
+}
+
+function Offer({ shift, missing, assignments, timezone }: {
+  shift: Shift; missing: string[]; assignments: Shift[]; timezone: string;
+}) {
   return <>{missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
+    <AssignmentConflicts shifts={overlappingAssignments(shift, assignments)} timezone={timezone}/>
     <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a></>;
 }
 
@@ -188,7 +202,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
-    <Box title="Als Nächstes"><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
+    <Box title="Als Nächstes" id="einteilungen" tabIndex={-1}><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
       render={shift => {
         const missing = upcomingProofs.get(shift.id);
         return <>{shift.starts <= now && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
@@ -198,7 +212,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
             <Cancellation shift={shift} revision={states.get(shift.id)!.revision} formContext={profileOptions.formContext}/></>}</>;
       }}/></Box>
     <Box title="Offene Schichten" id="schichten"><ShiftList shifts={open} timezone={timezone} empty="Zurzeit gibt es keine neuen Schichtangebote für dich."
-      render={shift => <Offer shift={shift} missing={missingRequirementsForShift(shift, verified, timezone)
+      render={shift => <Offer shift={shift} assignments={currentAssignments} timezone={timezone} missing={missingRequirementsForShift(shift, verified, timezone)
         .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>}/></Box>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
       render={shift => <><p><Status state={state(shift)}/></p>
@@ -225,9 +239,10 @@ type InterestFailure = { message: string; form: FormData; answerIndex?: number; 
 export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, failure?: InterestFailure) {
   const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts>$2', [id,new Date().toISOString()]);
   if (!shift || !await canSee(db, shift, user.id)) return null;
-  const [requirements, response] = await Promise.all([
+  const [requirements, response, conflicts] = await Promise.all([
     missingRequirements(db, shift, user.id, timezone),
     first<Reply>(db,'SELECT * FROM responses WHERE shift=$1 AND person=$2',[id,user.id]),
+    ownAssignmentConflicts(db, shift, user.id),
   ]);
   const beforeApplication = new Set(requirements.filter(item => item.timing === 'apply').map(item => item.name));
   const beforePlacement = new Set(requirements.filter(item => item.timing !== 'apply' && !beforeApplication.has(item.name)).map(item => item.name));
@@ -244,6 +259,7 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const full = shift.filled >= shift.slots;
   return page({ user, formContext, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/>
+    <AssignmentConflicts shifts={conflicts} timezone={timezone}/>
     <Alert focus={Boolean(reopen || failure?.invalidCount)} message={answerIndex === undefined ? alert : undefined}/>
     {released && <p><Status state="released"/></p>}
     {response?.status === 'assigned' && shift.instructions.trim() && <Box title="Treffpunkt und Hinweise">
