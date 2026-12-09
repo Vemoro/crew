@@ -3,6 +3,11 @@ import './file-picker';
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-open-dialog]")) {
   const dialog = document.getElementById(button.dataset.openDialog ?? '');
   if (!(dialog instanceof HTMLDialogElement)) continue;
+  const fallback = button.parentElement?.querySelector<HTMLElement>('[data-dialog-fallback]');
+  if (fallback) {
+    fallback.hidden = true;
+    button.hidden = false;
+  }
   button.addEventListener("click", () => dialog.showModal());
   dialog.addEventListener("close", () => button.focus());
 }

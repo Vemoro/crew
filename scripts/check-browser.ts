@@ -91,6 +91,12 @@ try {
 
   const planning = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light", locale: "de-DE" });
   const admin = await planning.newPage();
+  const profile = admin.locator("#person-2");
+  async function openStaffProfile() {
+    const link = profile.locator('[data-staff-profile]');
+    if (await link.count()) await link.press("Enter");
+    await profile.locator(":scope > details[open]").waitFor();
+  }
   await admin.goto(origin + "/anmelden");
   if (engine === "chromium") await checkAccessibility(admin, "Anmeldung");
   await admin.getByLabel("E-Mail-Adresse").fill("dispo@example.test");
@@ -299,7 +305,7 @@ try {
   await staffMobile.getByText("Zurückgezogen", { exact: true }).waitFor();
   assert.match(await staffMobile.locator(".overview").innerText(), /0,00\s€/);
   await admin.reload();
-  await admin.locator("#person-2 > details > summary").click();
+  await openStaffProfile();
   const suspend = admin.getByRole("button", { name: "Zugang sperren", exact: true });
   await suspend.click();
   const suspendDialog = admin.getByRole("dialog", { name: "Zugang sperren?" });
@@ -317,7 +323,7 @@ try {
   await admin.getByText("Zugang gesperrt", { exact: true }).waitFor();
   await staff.goto(origin);
   await staff.getByRole("heading", { name: "Bei Crew anmelden" }).waitFor();
-  await admin.locator("#person-2 > details > summary").click();
+  await openStaffProfile();
   await admin.getByRole("button", { name: "Zugang wieder freigeben" }).click();
   await admin.getByRole("dialog", { name: "Zugang wieder freigeben?" })
     .getByRole("button", { name: "Zugang freigeben" }).click();
@@ -326,8 +332,6 @@ try {
   await staff.getByRole("button", { name: "Anmelden", exact: true }).click();
   await staff.getByRole("heading", { name: "Hallo, Mira Nord" }).waitFor();
 
-  const profile = admin.locator("#person-2");
-  const profileToggle = profile.locator(":scope > details > summary");
   async function openDetails(summary: Locator) {
     const details = summary.locator("..");
     if (await details.getAttribute("open") === null) await summary.press("Enter");
@@ -337,12 +341,13 @@ try {
   await staff.getByRole("button", { name: "Qualifikation einreichen" }).click();
   await staff.getByText("funkeinweisung", { exact: true }).waitFor();
   await admin.reload();
-  await openDetails(profileToggle);
+  await openStaffProfile();
   const radioProof = profile.locator("li").filter({ has: admin.getByText("funkeinweisung", { exact: true }) });
   await radioProof.getByRole("button", { name: "Als geprüft markieren" }).press("Enter");
+  await admin.waitForURL(origin + "/dispo#personal");
   const revoke = radioProof.getByRole("button", { name: "Prüfung zurücknehmen" });
+  await openStaffProfile();
   await radioProof.getByText("Geprüft", { exact: true }).waitFor({ state: "attached" });
-  await openDetails(profileToggle);
   await admin.setViewportSize({ width: 390, height: 844 });
   await revoke.press("Enter");
   const revokeDialog = admin.getByRole("dialog", { name: "Prüfung zurücknehmen?" });
@@ -352,10 +357,9 @@ try {
   await revoke.and(admin.locator(":focus")).waitFor();
   await admin.keyboard.press("Enter");
   await revokeDialog.getByRole("button", { name: "Rücknahme bestätigen" }).press("Enter");
-  await radioProof.getByText("Prüfung offen", { exact: true }).waitFor({ state: "attached" });
-
+  await admin.waitForURL(origin + "/dispo#personal");
   const requestToggle = profile.locator("summary").filter({ hasText: /^Nachweis anfordern$/ });
-  await openDetails(profileToggle);
+  await openStaffProfile();
   await radioProof.getByText("Prüfung offen", { exact: true }).waitFor();
   await openDetails(requestToggle);
   await profile.getByLabel("Bezeichnung (wie im Personalnachweis)").fill("Heben und Tragen");
@@ -364,7 +368,7 @@ try {
   await show(admin, "nachforderung-dispo-handy");
   await profile.getByRole("button", { name: "Nachweis anfordern", exact: true }).press("Enter");
   await profile.getByText("Nachweis angefordert", { exact: true }).waitFor({ state: "attached" });
-  await openDetails(profileToggle);
+  await openStaffProfile();
   await openDetails(requestToggle);
   await profile.getByLabel("Bezeichnung (wie im Personalnachweis)").fill("Heben und Tragen");
   await profile.getByLabel("Anforderung für das Personalportal").fill("Doppelter Auftrag");

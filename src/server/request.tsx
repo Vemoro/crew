@@ -219,7 +219,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
   const notice = (message: string, user?: Person, context?: string, link?: { href: string; label: string }) => noticePage(message, registrationOpen, user, context, link);
 
-  async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '', staleSession?: string) {
+  async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '', staleSession?: string, query?: URLSearchParams) {
     const { message } = error;
     if (path === '/konto/passwort' && user) return passwordView(user, context, error);
     if (error instanceof AvailabilityConflictError && user?.role === 'staff') {
@@ -234,7 +234,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined, switchingAccount: Boolean(user), staleSession });
     if (user?.role === 'admin' && form) {
       const details = await adminFailure(pool, path, form, error);
-      if (details) return adminHome(pool, user, timezone, context, secret, details);
+      if (details) return adminHome(pool, user, timezone, context, secret, details, undefined, query);
     }
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
@@ -296,14 +296,14 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         requireInput(current, 'Bitte melde dich an.');
         requireCurrentFormSession(current, path, submitted, session);
         return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone)
-          : submitPlanning(db, path, submitted, timezone, current.auth_id, secret, formSessionContext(session));
+          : submitPlanning(db, path, submitted, timezone, current.auth_id, secret, formSessionContext(session), url.searchParams);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 404);
     } catch (error) {
       if (error instanceof InputError) {
         const current = await sessionOwner(pool, session);
         return respond(await failure(path, error, current, form, formSessionContext(session),
-          current ? undefined : accounts.staleSessionProof(request)), 422);
+          current ? undefined : accounts.staleSessionProof(request), url.searchParams), 422);
       }
       console.error('Crew-Anfrage fehlgeschlagen.', error instanceof Error ? error.name : typeof error);
       return respond(notice('Die Anfrage konnte nicht abgeschlossen werden.'), 500);

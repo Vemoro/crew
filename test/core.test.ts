@@ -52,7 +52,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.doesNotMatch(await mira("/"), /Leni Süd/);
   await mira("/dispo", undefined, 303);
   const reviewContext = async (operator: typeof admin) => {
-    const form = /<form action="\/dispo\/freigabe"[^>]*>(.*?)<\/form>/s.exec(await operator("/dispo"));
+    const form = /<form action="\/dispo\/freigabe"[^>]*>(.*?)<\/form>/s.exec(await operator("/dispo?profil=2"));
     assert.ok(form);
     return profileFormContext(form[1]);
   };
@@ -210,7 +210,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(await mira("/nachweis/1"), /PDF/);
   assert.match(await admin("/nachweis/1"), /PDF/);
   await leni("/nachweis/1", undefined, 404);
-  assert.match(await admin("/dispo"), /href="\/nachweis\/1\/pruefung\/1"/);
+  assert.match(await admin("/dispo?profil=2"), /href="\/nachweis\/1\/pruefung\/1"/);
   assert.equal(await admin("/nachweis/1/pruefung/1"), "%PDF-1.7 Testnachweis");
   proof.set("qualification", "1");
   proof.set("revision", "1");
