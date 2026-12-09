@@ -22,6 +22,6 @@ export function staffProfileConfirmation(person: number, filters: URLSearchParam
   const query = staffFilters(filters);
   query.set('profil', String(person));
   query.set(parameter, value);
-  return { href: `${staffAction('/dispo', query)}#person-${person}`,
+  return { href: staffAction('/dispo', query),
     cancel: selection?.get(parameter) === value ? staffProfilePath(person, filters) : undefined };
 }

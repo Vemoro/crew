@@ -74,15 +74,16 @@ export function Confirmation({ id, title, toggle, toggleLabel, descriptionId, ac
   id: string; title: string; toggle: string; action: string; submit: string; detail: ReactNode; children: ReactNode; danger?: boolean;
   toggleLabel?: string; descriptionId?: string; fallback?: { href: string; cancel?: string };
 }) {
+  const cancelId = `${id}-cancel`;
   if (fallback?.cancel) return <section aria-labelledby={`${id}-title`}>
     <h3 id={`${id}-title`}>{title}</h3>{detail}
     <Form action={action}>{children}<div className="dialog-actions">
-      <a href={fallback.cancel} autoFocus>Abbrechen</a>
+      <a id={cancelId} href={fallback.cancel} autoFocus>Abbrechen</a>
       <button className={danger ? 'danger' : undefined} type="submit">{submit}</button>
     </div></Form>
   </section>;
   return <><div className="secondary">
-    {fallback && <a data-dialog-fallback href={fallback.href} aria-label={toggleLabel}>{toggle}</a>}
+    {fallback && <a data-dialog-fallback href={`${fallback.href}#${cancelId}`} aria-label={toggleLabel}>{toggle}</a>}
     <button type="button" data-open-dialog={id} aria-label={toggleLabel} hidden={Boolean(fallback)}>{toggle}</button></div>
     <dialog id={id} aria-labelledby={`${id}-title`} aria-describedby={descriptionId}><h3 id={`${id}-title`}>{title}</h3>{detail}
       <Form action={action}>{children}<div className="dialog-actions">
