@@ -9,6 +9,7 @@ import { submitPlanning, submitStaff } from './actions';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, id, readForm, requireFormSession } from './forms';
+import { qualificationReviewLocation } from './qualifications';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
 import { schemaReady } from './schema';
 import { ShiftTimeInputError } from './shift-time';
@@ -193,7 +194,7 @@ async function serveEvidence(db: Pool, path: string, user: Person | undefined, f
   if (review && !review.current) return respond(page({ user, formContext, title: 'Nachweisstand geändert', children:
     <div className="narrow"><h1>Nachweisstand geändert</h1>
       <p role="alert">Dieser Link gehört zu einem früheren Nachweisstand. Öffne den aktuellen Nachweis erneut.</p>
-      <a href={`/dispo?profil=${review.person}&nachweis=${review.id}#nachweis-${review.id}`}>Zum aktuellen Nachweis in der Dispo</a></div> }), 409);
+      <a href={qualificationReviewLocation(review.person, review.id)}>Zum aktuellen Nachweis in der Dispo</a></div> }), 409);
   const evidence = recordId(/^\/nachweis\/(\d+)$/.exec(path)?.[1]);
   if (evidence && user) {
     const file = await first<{ evidence: Buffer; person: number }>(db, 'SELECT person,evidence FROM qualifications WHERE id=$1', [evidence]);
