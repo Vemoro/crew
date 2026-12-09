@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { saveActualShiftTime } from '../src/server/actual-shift-time';
 import { createHttpTest, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
 
 test('Dispo speichert getrennte Ist-Zeiten nur an beendeten Einteilungen', async t => {
@@ -37,6 +38,10 @@ test('Dispo speichert getrennte Ist-Zeiten nur an beendeten Einteilungen', async
   const write = (changes: FormFields = {}, cookie = admin.cookie) => visit('/dispo/ist-zeit', cookie,
     { formContext: admin.formContext, shift: 11, person: mira.id, actualRevision: 1,
       starts: '2020-07-14T23:15', ends: '2020-07-15T00:15', ...changes });
+  const distant = new FormData();
+  for (const [field, value] of Object.entries({ shift: 11, person: mira.id, actualRevision: 1,
+    starts: '2020-07-14T23:15', ends: '9999-12-31T23:59' })) distant.set(field, String(value));
+  await assert.rejects(saveActualShiftTime(pool, distant, 'America/New_York'), { fields: { ends: 'Das tatsächliche Ende darf nicht in der Zukunft liegen.' } });
   assert.match(await (await visit('/dispo', admin.cookie)).text(), /Keine Ist-Zeit erfasst/);
   const malformed = await write({ starts: '2025-03-30T02:30' });
   assert.equal(malformed.status, 422);
@@ -58,6 +63,7 @@ test('Dispo speichert getrennte Ist-Zeiten nur an beendeten Einteilungen', async
   const show = await (await visit('/dispo', admin.cookie)).text();
   assert.match(show, /Ist-Zeit: .*23:15.*00:15/s);
   assert.match(show, /02:50 \(UTC\+02:00\).*02:10 \(UTC\+01:00\)/s);
+  assert.doesNotMatch(show, /02:(?:50|10) \(UTC[+-]\d\d:\d\d\) \(UTC/);
   assert.doesNotMatch(await (await visit('/', staff.cookie)).text(), /Ist-Zeit|23:15/);
   assert.deepEqual(await plan(), before);
 
@@ -65,7 +71,7 @@ test('Dispo speichert getrennte Ist-Zeiten nur an beendeten Einteilungen', async
   assert.equal(corrected.status, 303);
   const old = await write({ ends: '2020-07-14T23:15' });
   assert.equal(old.status, 422);
-  assert.match(await old.text(), /name="actualRevision" value="1"/);
+  assert.match(await old.text(), /Die Einteilung oder ihre Ist-Zeit hat sich geändert/);
   assert.equal((await write({ actualRevision: 1, ends: '2020-07-15T00:45' })).status, 422);
   const another = await login(dispo.email, '/dispo');
   assert.equal((await write({ actualRevision: 3 }, another.cookie)).status, 422);
@@ -87,4 +93,7 @@ test('Dispo speichert getrennte Ist-Zeiten nur an beendeten Einteilungen', async
   assert.deepEqual(affected, [{ person: lena.id, actual_ended: '2025-10-26T01:10:00.000Z' }]);
   assert.equal((await pool.query('SELECT anonymous_assigned FROM shifts WHERE id=11')).rows[0].anonymous_assigned, 1);
   assert.equal((await write({ formContext: another.formContext, actualRevision: 3 }, another.cookie)).status, 422);
+  const erased = await write({ formContext: another.formContext, actualRevision: 3, ends: '' }, another.cookie);
+  assert.equal(erased.status, 422);
+  assert.match(await erased.text(), /Die Einteilung oder ihre Ist-Zeit hat sich geändert/);
 });

@@ -1,5 +1,5 @@
 import { actualTimePath, type ActualShiftTime } from '../server/actual-shift-time';
-import { localTimeInput, repeatedTimeOffset, type ShiftTimeErrors } from '../server/shift-time';
+import { localTimeInput, type ShiftTimeErrors } from '../server/shift-time';
 import { ShiftTimeField } from './shift-time';
 import { date, Form, Hidden, Submit, valueOf } from './ui';
 
@@ -14,11 +14,6 @@ function currentForm(start: string, end: string, timezone: string) {
   return form;
 }
 
-function displayedTime(value: string, timezone: string) {
-  const offset = repeatedTimeOffset(value, timezone);
-  return date(value, timezone) + (offset ? ` (UTC${offset})` : '');
-}
-
 export function ActualShiftTimeForm({ shift, person, personLabel, actual, timezone, formContext, failure }: {
   shift: number; person: number; personLabel: string; actual: ActualShiftTime; timezone: string;
   formContext: string; failure?: ActualTimeFailure;
@@ -28,7 +23,7 @@ export function ActualShiftTimeForm({ shift, person, personLabel, actual, timezo
   const errors = failure?.errors;
   return <section id={`istzeit-${shift}-${person}`} tabIndex={-1}>
     {start && end
-      ? <p>Ist-Zeit: {displayedTime(start, timezone)} bis {displayedTime(end, timezone)}</p>
+      ? <p>Ist-Zeit: {date(start, timezone)} bis {date(end, timezone)}</p>
       : <p>Keine Ist-Zeit erfasst.</p>}
     <details open={Boolean(failure)}>
       <summary aria-label={`Ist-Zeiten bearbeiten: ${personLabel}`}>Ist-Zeiten bearbeiten</summary>

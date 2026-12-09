@@ -10,6 +10,7 @@ import { checkEvidence } from "./browser-evidence";
 import { checkMobilePlanning } from "./browser-mobile";
 import { checkDisconnection, checkInstallability } from "./browser-pwa";
 import { checkAccessibility, checkMobileNavigation } from "./browser-accessibility";
+import { checkActualShiftTime } from "./browser-actual-time";
 
 export type ShowScreenshot = (page: Page, name: string, fullPage?: boolean) => Promise<void>;
 
@@ -408,6 +409,7 @@ try {
   await pausedPortal.getByRole("button", { name: "Anmelden", exact: true }).click();
   await pausedPortal.getByRole("heading", { name: "Hallo, Mira Nord" }).waitFor();
   await pausedPortal.close();
+  await checkActualShiftTime(browser, planning, origin, database.pool, show);
   console.log("Browser: Kernablauf, PDF, schmale Dispo, PWA, Verbindungsabbruch und pausierte Registrierung geprüft.");
 } finally {
   try { await browser?.close(); } finally {
