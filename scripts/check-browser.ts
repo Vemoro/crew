@@ -274,7 +274,7 @@ try {
   await staff.reload();
   assert.match(await staff.locator(".overview").innerText(), /80,00\s€/);
   await staff.getByText("Durch die Dispo freigegeben", { exact: true }).waitFor();
-  await secondShift.getByRole("button", { name: "Schicht zurücknehmen", exact: true }).click();
+  await secondShift.getByRole("button", { name: /^Schicht zurücknehmen:/ }).click();
   await admin.getByRole("dialog", { name: "Schicht zurücknehmen?" }).getByRole("button", { name: "Rücknahme bestätigen" }).click();
   await secondShift.getByText("Schicht zurückgenommen", { exact: true }).waitFor();
   await staff.reload();
