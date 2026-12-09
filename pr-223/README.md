@@ -1,6 +1,6 @@
 # Profildetails in der Dispo
 
-Basis `129801240f5f3d960928b0cbfa10bfdd4dff1254`, Head `7ecb0a6b52a566d1d938d9c2ea8f8bb35c18128c`. Chromium 159, Deutsch, 1280 × 900 und 360 × 800 CSS-Pixel. Synthetische Profile unter `example.test`. Name Luise plus aktive Poolmitglieder sind in allen Ansichten gefiltert. JavaScript ist deaktiviert. Der geöffnete Stand zeigt dasselbe Profil mit seiner Nachforderung. Die Rückfrage und die Rückkehr über einen Link sind neue Bedienzustände.
+Basis `129801240f5f3d960928b0cbfa10bfdd4dff1254`, Head `0784bbc3c28be35ccaa1cd9099e77c6c83926104`. Chromium 159, Deutsch, 1280 × 900 und 360 × 800 CSS-Pixel. Synthetische Profile unter `example.test`. Name Luise plus aktive Poolmitglieder sind in allen Ansichten gefiltert. JavaScript ist deaktiviert. Der geöffnete Stand zeigt dasselbe Profil mit seiner Nachforderung. Die Rückfrage und die Rückkehr über einen Link sind neue Bedienzustände.
 
 | Ansicht | Desktop hell | Desktop dunkel | Smartphone hell | Smartphone dunkel |
 | --- | --- | --- | --- | --- |
