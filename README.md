@@ -28,7 +28,7 @@ Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und be
 
 Wenn die Verfügbarkeit seit dem Öffnen des Personalprofils erneut gespeichert wurde, zeigt Crew beim Speichern den aktuellen Stand und den eigenen Entwurf. Das Personal kann den Entwurf übernehmen oder verwerfen.
 
-Im Personalprofil kannst du unter „Nicht verfügbare Tage“ einzelne Daten ab heute ergänzen und wieder entfernen. Crew verwendet die Zeitzone der Instanz. Bei einer betroffenen Schicht sieht die Dispo den Tag an deiner Rückmeldung. Eine Einteilung bleibt möglich.
+Unter „Profil“ kannst du in „Nicht verfügbare Tage“ einzelne Daten ab heute ergänzen und wieder entfernen. Crew verwendet die Zeitzone der Instanz. Bei einer betroffenen bevorstehenden Schicht sieht die Dispo den Tag an deiner Bewerbung oder Einteilung. Sie kann nach den üblichen Regeln einteilen.
 
 Öffne unter „Als Nächstes“ bei deiner bestätigten, noch nicht begonnenen Schicht „Schicht ansehen“. Wenn die Dispo einen Treffpunkt oder Hinweise hinterlegt hat, findest du den Text im Abschnitt „Treffpunkt und Hinweise“.
 
