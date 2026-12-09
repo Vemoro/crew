@@ -19,7 +19,7 @@ const responseReturn = { href: '/#bewerbungen', label: 'Zu meinen Rückmeldungen
 const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
 
 function staffFormReturn(path: string) {
-  if (path === '/absagen') return responseReturn;
+  if (path === '/absagen' || path === '/einladung-ablehnen') return responseReturn;
   if (profileFormPath(path)) return profileReturn;
 }
 
@@ -27,7 +27,7 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
   if (user.role === 'staff' && profileFormPath(path)) requireFormSession(form, formSessionContext(session));
   if (user.role === 'staff' && path === '/interesse') requireFormSession(form, formSessionContext(session),
     'Das Formular gehört zu einer früheren Sitzung. Bitte öffne die Schichtdetails erneut.');
-  if (user.role === 'staff' && path === '/absagen') requireFormSession(form, formSessionContext(session),
+  if (user.role === 'staff' && (path === '/absagen' || path === '/einladung-ablehnen')) requireFormSession(form, formSessionContext(session),
     'Das Formular gehört zu einer früheren Sitzung. Bitte öffne deine aktuellen Rückmeldungen.');
   if (user.role === 'admin' && path === '/dispo/sichtbarkeit') {
     requireFormSession(form, formSessionContext(session),
@@ -94,7 +94,7 @@ async function checkReadiness(pool: Pool, method: string, respond: ReturnType<ty
   await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
     (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
     (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
-    (SELECT attempt FROM invitations LIMIT 1)`);
+    (SELECT attempt FROM invitations LIMIT 1), (SELECT declined_at FROM invitations LIMIT 1)`);
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 

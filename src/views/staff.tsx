@@ -7,7 +7,7 @@ import { replyFormRevision } from '../server/forms';
 import { changedInterest, missingRequirements, missingRequirementsForShift, shiftAccess, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, money, page, valueOf, type StatusName } from './ui';
+  Submit, date, money, page, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -158,20 +158,24 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       {user.review_note && <p>{user.review_note}</p>}</Box>
       <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
   const now = time.toISOString();
-  const [responses, relations, cancelledInvites, offers, requests] = await Promise.all([
+  const [responses, relations, closedInvites, offers, requests] = await Promise.all([
     rows<Shift>(db, shiftQuery + ' JOIN responses r ON r.shift=s.id WHERE r.person=$1 ORDER BY s.starts', [user.id]),
     rows<Reply>(db, 'SELECT * FROM responses WHERE person=$1', [user.id]),
-    rows<Shift>(db, shiftQuery + ` JOIN invitations i ON i.shift=s.id WHERE i.person=$1 AND s.cancelled_at IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.shift=s.id AND r.person=i.person) ORDER BY s.starts`, [user.id]),
+    rows<Shift & { declined: boolean }>(db, `SELECT offered.*,i.declined_at IS NOT NULL AS declined FROM (${shiftQuery}) offered
+      JOIN invitations i ON i.shift=offered.id WHERE i.person=$1 AND (offered.cancelled_at IS NOT NULL OR i.declined_at IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.shift=i.shift AND r.person=i.person)`, [user.id]),
     rows<Shift>(db, shiftQuery + ` WHERE s.starts>$1 AND s.cancelled_at IS NULL AND (s.visibility='pool' OR
-      (s.visibility='invite' AND EXISTS (SELECT 1 FROM invitations i WHERE i.shift=s.id AND i.person=$2))) ORDER BY s.starts`, [now, user.id]),
+      (s.visibility='invite' AND EXISTS (SELECT 1 FROM invitations i WHERE i.shift=s.id AND i.person=$2 AND i.declined_at IS NULL))) ORDER BY s.starts`, [now, user.id]),
     loadRequests(db, user.id),
   ]);
   const states = new Map(relations.map(item => [item.shift,item]));
+  const declined = new Set(closedInvites.filter(shift => shift.declined).map(shift => shift.id));
   const requestName = requestKey ? requests.find(request => request.state === 'open' &&
     requestedNameKey(profileOptions.formContext, request) === requestKey)?.name : undefined;
   const state = (shift: Shift): StatusName => shift.cancelled_at ? 'cancelled'
-    : states.get(shift.id)?.released_by_dispo ? 'released' : states.get(shift.id)?.status ?? 'interested';
+    : declined.has(shift.id) ? 'declined' : states.get(shift.id)?.released_by_dispo ? 'released' : states.get(shift.id)?.status ?? 'interested';
+  const replyStatus = (shift: Shift) => <p><Status state={state(shift)}/>
+    {shift.cancelled_at && declined.has(shift.id) && <> <Status state="declined"/></>}</p>;
   const currentAssignments = responses.filter(shift => shift.ends > now && state(shift) === 'assigned');
   const upcoming = currentAssignments.filter(shift => shift.starts > now);
   const visibleOffers = new Set(offers.map(shift => shift.id));
@@ -182,7 +186,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
   const tasks = responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
     .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
-  const responsesByStart = [...responses, ...cancelledInvites].sort((a, b) => a.starts.localeCompare(b.starts));
+  const responsesByStart = [...responses, ...closedInvites].sort((a, b) => a.starts.localeCompare(b.starts));
   const current = responsesByStart.filter(shift => shift.ends > now);
   const history = responsesByStart.filter(shift => shift.ends <= now).reverse();
   return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
@@ -201,8 +205,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       render={shift => <Offer shift={shift} missing={missingRequirementsForShift(shift, verified, timezone)
         .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>}/></Box>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
-      render={shift => <><p><Status state={state(shift)}/></p>
-        {visibleOffers.has(shift.id) && ['interested', 'assigned'].includes(state(shift)) &&
+      render={shift => <>{replyStatus(shift)}
+        {((visibleOffers.has(shift.id) && ['interested', 'assigned'].includes(state(shift))) || (state(shift) === 'declined' && shift.starts > now)) &&
           <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
         {state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
         <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={states.get(shift.id)!.revision}/>
@@ -210,7 +214,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         <Submit>Interesse zurückziehen</Submit></Form>}</>}/>
       {history.length > 0 && <details><summary>Vergangene Rückmeldungen</summary>
         <ShiftList shifts={history} timezone={timezone} empty="Du hast keine vergangenen Rückmeldungen."
-          render={shift => <p><Status state={state(shift)}/></p>}/>
+          render={replyStatus}/>
       </details>}</Box>
     <Box title="Aufgaben" id="aufgaben"><Requests entries={requests} actions={request => request.state === 'open' &&
       <a href={`/?nachforderung=${requestedNameKey(profileOptions.formContext, request)}#qualifikation-einreichen`}
@@ -226,6 +230,9 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts>$2', [id,new Date().toISOString()]);
   const access = shift && await shiftAccess(db, shift, user.id);
   if (!shift || !access) return null;
+  if (access.declined) return page({ user, formContext, title: shift.title, children: <>
+    <h1>{shift.title}</h1><p><Status state="declined"/></p>
+    <Alert focus={Boolean(failure)} message={failure?.message}/><p><a href="/#bewerbungen">Zu meinen Rückmeldungen</a></p></> });
   const [requirements, response] = await Promise.all([
     missingRequirements(db, shift, user.id, timezone),
     first<Reply>(db,'SELECT * FROM responses WHERE shift=$1 AND person=$2',[id,user.id]),
@@ -267,5 +274,10 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
         {access.invitation && <Hidden name="invitation" value={access.invitation}/>}
         {questions.map((question, index) => <Field title={question} key={index} error={answerIndex === index ? failure?.message : undefined}>{control => <textarea {...control} name="answer" maxLength={2000} required autoFocus={answerIndex === index}
           defaultValue={typeof answers[index] === 'string' ? answers[index].slice(0,2000) : ''}/>}</Field>)}
-        <Submit>{full ? 'Interesse für die Nachbesetzung melden' : 'Interesse melden'}</Submit></Form></Box>}</> });
+        <Submit>{full ? 'Interesse für die Nachbesetzung melden' : 'Interesse melden'}</Submit></Form></Box>}
+    {access.invitation && !response && <Confirmation id={`decline-invitation-${id}`} toggle="Einladung ablehnen"
+      title="Schichteinladung ablehnen?" action="/einladung-ablehnen" submit="Ablehnung bestätigen"
+      detail={<p>„{shift.title}“ am {date(shift.starts, timezone)} erscheint anschließend unter deinen Rückmeldungen. Die Dispo sieht deine Ablehnung.</p>}>
+      <Hidden name="shift" value={id}/><Hidden name="invitation" value={access.invitation}/>
+      <Hidden name="formContext" value={formContext}/></Confirmation>}</> });
 }

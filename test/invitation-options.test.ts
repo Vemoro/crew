@@ -58,7 +58,7 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   [{ placement_revision: 2, invites: 1, places: 1 }]);
   assert.equal((await invite(second.id, admin, 2)).status, 303);
   const full = panel(await (await visit('/dispo', admin)).text(), 11);
-  assert.match(full, /Eingeladen: Mira Nord, Mira Nord/);
+  assert.match(full, /Eingeladen: Mira Nord \(mira\.1@example\.test\), Mira Nord \(mira\.2@example\.test\)/);
   assert.match(full, /Alle einladbaren Poolmitglieder sind bereits eingeladen/);
   assert.doesNotMatch(full, /action="\/dispo\/einladen"/);
   await pool.query("UPDATE people SET access_suspended=1 WHERE role='staff'");
