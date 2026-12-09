@@ -131,14 +131,19 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
 test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar', async t => {
   const { pool, close } = await createTestDatabase();
   t.after(close);
-  await pool.query(`ALTER TABLE shifts DROP COLUMN draft_request;
-    DELETE FROM crew_schema WHERE version=5;
+  await pool.query(`ALTER TABLE shifts DROP COLUMN draft_request, DROP COLUMN calendar_uid, DROP COLUMN calendar_updated_at;
+    DELETE FROM crew_schema WHERE version>=5;
     INSERT INTO events (title,location,revision) VALUES ('Synthetischer Einsatz','Musterhalle',7);
     INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility)
       VALUES (1,'Alter Entwurf','2099-05-09T10:00:00.000Z','2099-05-09T12:00:00.000Z',2,1800,'[]','[]','draft');`);
   const previous = (await pool.query('SELECT * FROM shifts')).rows;
   await migrate(pool);
   await migrate(pool);
-  assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows, previous.map(row => ({ ...row, draft_request: null })));
+  const updated = (await pool.query('SELECT * FROM shifts')).rows.map(({ calendar_uid, calendar_updated_at, ...row }) => {
+    assert.ok(calendar_updated_at instanceof Date);
+    assert.match(calendar_uid, /^[0-9a-f-]{36}$/);
+    return row;
+  });
+  assert.deepEqual(updated, previous.map(row => ({ ...row, draft_request: null })));
   assert.equal((await pool.query('SELECT revision FROM events')).rows[0].revision, 7);
 });

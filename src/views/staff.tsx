@@ -192,6 +192,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       render={shift => {
         const missing = upcomingProofs.get(shift.id);
         return <>{shift.starts <= now && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
+          {shift.visibility !== 'draft' && <p><a href={`/schichten/${shift.id}/kalender.ics`}
+            aria-label={`In Kalender übernehmen: ${shift.event_title} · ${shift.title}`}>In Kalender übernehmen (.ics)</a></p>}
           {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
           {shift.starts > now && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>

@@ -11,6 +11,7 @@ import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, id, readForm, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
 import { schemaReady } from './schema';
+import { calendarAssignment, shiftCalendar } from './shift-calendar';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
 
@@ -93,7 +94,8 @@ async function checkReadiness(pool: Pool, method: string, respond: ReturnType<ty
   }
   await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
     (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
-    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1)`);
+    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
+    (SELECT calendar_uid FROM shifts LIMIT 1), (SELECT calendar_updated_at FROM shifts LIMIT 1)`);
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 
@@ -202,6 +204,8 @@ async function serveEvidence(db: Pool, path: string, user: Person | undefined, f
 }
 
 async function serveShift(db: Pool, path: string, user: Person | undefined, timezone: string, context: string, respond: ReturnType<typeof createResponder>) {
+  const calendar = await serveCalendar(db, path, user, respond);
+  if (calendar) return calendar;
   const shift = recordId(/^\/schichten\/(\d+)$/.exec(path)?.[1]);
   if (!shift) return undefined;
   if (!user) return respond(null, 303, { Location: `/anmelden?schicht=${shift}` });
@@ -209,6 +213,16 @@ async function serveShift(db: Pool, path: string, user: Person | undefined, time
     const body = await shiftView(db, user, shift, timezone, context);
     if (body) return respond(body, 200);
   }
+}
+
+async function serveCalendar(db: Pool, path: string, user: Person | undefined, respond: ReturnType<typeof createResponder>) {
+  const shift = recordId(/^\/schichten\/(\d+)\/kalender\.ics$/.exec(path)?.[1]);
+  if (!shift || user?.role !== 'staff' || user.status !== 'active') return undefined;
+  const now = new Date();
+  const calendar = await calendarAssignment(db, shift, user.id, now);
+  if (calendar) return respond(shiftCalendar(calendar), 200, {
+    'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="crew-schicht-${shift}.ics"`,
+  });
 }
 
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {

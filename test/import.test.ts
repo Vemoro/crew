@@ -69,6 +69,7 @@ test('SQLite-Import erhält Konten, Freigaben, Revisionen, Links, Zähler und PD
   assert.equal((await first<{ n: number }>(target.pool, 'SELECT count(*)::int AS n FROM auth_sessions'))?.n, 0);
   assert.deepEqual(await first(target.pool, 'SELECT status,revision,answers FROM responses WHERE shift=11 AND person=5'),
     { status: 'assigned', revision: 3, answers: '["Tor 4"]' });
+  assert.match((await first<{ calendar_uid: string }>(target.pool, 'SELECT calendar_uid FROM shifts WHERE id=11'))?.calendar_uid ?? '', /^[0-9a-f-]{36}$/);
   assert.deepEqual(await first(target.pool, 'SELECT evidence,revision FROM qualifications WHERE id=12'), { evidence: proof, revision: 7 });
   assert.equal((await seedPerson(target.pool, 'neu@example.test', 'Neu', password)).id, 41);
   assert.deepEqual(await first(target.pool, "INSERT INTO events (title,location) VALUES ('Neu','Halle') RETURNING id"), { id: 11 });
