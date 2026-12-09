@@ -19,7 +19,8 @@ type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_sus
   & { application_revision: number };
 type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
 
-async function staffReview(db: Query, person: Staff, formContext: string, today: string, failure?: Failure, selected = false, reviewTarget?: string) {
+async function staffReview(db: Query, person: Staff, personLabel: string, formContext: string, today: string, failure?: Failure,
+  selected = false, reviewTarget?: string) {
   const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const nameError = failure?.type === 'request' && failure.field === 'name' ? failure.message : undefined;
@@ -28,7 +29,7 @@ async function staffReview(db: Query, person: Staff, formContext: string, today:
   const accessTitle = suspended ? 'Zugang wieder freigeben?' : 'Zugang sperren?';
   const focusQualification = reviewTarget ? qualifications.find(entry => String(entry.id) === reviewTarget)?.id : undefined;
   return <li id={`person-${person.id}`} tabIndex={-1} key={person.id} data-entry-focus={Boolean(reviewTarget && !focusQualification) || undefined}>
-    <details open={selected || Boolean(failure)}><summary>{person.name}{' '}
+    <details open={selected || Boolean(failure)}><summary>{personLabel}{' '}
     {suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}</summary>
     <Alert message={nameError || noteError ? undefined : failure?.message}/><p>{person.email}</p>
     <p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
@@ -37,7 +38,8 @@ async function staffReview(db: Query, person: Staff, formContext: string, today:
     <Qualifications entries={qualifications} today={today} reviewContext={formContext} focusId={focusQualification}/><Requests entries={requests} actions={(request,index) => request.state === 'open' &&
       <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
         action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
-        detail={<><p><strong>{request.name}</strong> · {person.name}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
+        toggleLabel={personLabel === person.name ? undefined : `Nachforderung zurücknehmen: ${request.name} · ${personLabel}`}
+        detail={<><p><strong>{request.name}</strong> · {personLabel}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
         <Hidden name="person" value={person.id}/><Hidden name="name" value={request.name}/><Hidden name="revision" value={request.revision}/>
         <Hidden name="formContext" value={formContext}/>
       </Confirmation>}/>
@@ -48,16 +50,17 @@ async function staffReview(db: Query, person: Staff, formContext: string, today:
           maxLength={100} required autoFocus={Boolean(nameError)} defaultValue={valueOf(values,'name')}/>}</Field>
         <Field title="Anforderung für das Personalportal" error={noteError}>{control => <textarea {...control} name="note"
           maxLength={1000} required autoFocus={Boolean(noteError)} defaultValue={valueOf(values,'note')}/>}</Field>
-        <Submit>Nachweis anfordern</Submit></Form></details>}
+      <Submit label={personLabel === person.name ? undefined : `Nachweis anfordern: ${personLabel}`}>Nachweis anfordern</Submit></Form></details>}
     {person.status !== 'active' ? <Form action="/dispo/freigabe"><Hidden name="person" value={person.id}/>
       <Hidden name="revision" value={person.application_revision}/><Hidden name="formContext" value={formContext}/>
       <Field title="Rückmeldung an die Person (optional)">{control => <textarea {...control} name="note" maxLength={1000} defaultValue={person.review_note}/>}</Field>
       <Field title="Entscheidung">{control => <select {...control} name="status" defaultValue={person.status}><option value="pending">In Prüfung belassen</option>
         <option value="active">In den Pool aufnehmen</option><option value="rejected">Ablehnen</option></select>}</Field>
-      <Submit>Entscheidung speichern</Submit></Form>
+      <Submit label={personLabel === person.name ? undefined : `Entscheidung speichern: ${personLabel}`}>Entscheidung speichern</Submit></Form>
       : <Confirmation id={`access-${person.id}`} title={accessTitle} toggle={accessTitle.slice(0,-1)} action="/dispo/kontozugang"
+        toggleLabel={personLabel === person.name ? undefined : `${accessTitle.slice(0,-1)}: ${personLabel}`}
         submit={suspended ? 'Zugang freigeben' : 'Sperre bestätigen'} danger={!suspended}
-        detail={<><p><strong>{person.name}</strong></p><p>{suspended ? 'Die Person kann sich wieder anmelden. Frühere Sitzungen bleiben ungültig.'
+        detail={<><p><strong>{personLabel}</strong></p><p>{suspended ? 'Die Person kann sich wieder anmelden. Frühere Sitzungen bleiben ungültig.'
           : 'Die Person wird abgemeldet. Bestätigte Schichten bleiben reserviert, bis die Dispo sie prüft.'}</p></>}>
         <Hidden name="person" value={person.id}/><Hidden name="revision" value={person.access_revision}/>
         <Hidden name="action" value={suspended ? 'resume' : 'suspend'}/><Hidden name="formContext" value={formContext}/>
@@ -178,6 +181,17 @@ function shiftLabel(shift: Shift, timezone: string, title = shift.title) {
 
 function visibleText(value: string) {
   return value.normalize().replace(/\s+/g, ' ').trim();
+}
+
+function ambiguousStaffNames(staff: Staff[]) {
+  const seen = new Set<string>();
+  const ambiguous = new Set<string>();
+  for (const person of staff) {
+    const name = visibleText(person.name);
+    if (seen.has(name)) ambiguous.add(name);
+    else seen.add(name);
+  }
+  return ambiguous;
 }
 
 function ambiguousShifts(shifts: Shift[], timezone: string) {
@@ -312,7 +326,9 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const reviewTarget = filters?.get('nachweis') ?? undefined;
   const time = new Date();
   const today = localCalendarDate(time, timezone);
-  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,
+  const sharedNames = ambiguousStaffNames(staff);
+  const personLabel = (person: Staff) => sharedNames.has(visibleText(person.name)) ? `${person.name} (${person.email})` : person.name;
+  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,personLabel(person),formContext,today,
     failure?.person === person.id ? failure : undefined, person.id === openPerson,
     person.id === openPerson ? reviewTarget : undefined)));
   const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
