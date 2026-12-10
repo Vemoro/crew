@@ -159,12 +159,12 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
   const now = time.toISOString();
   const [responses, relations, cancelledInvites, offers, requests] = await Promise.all([
-    rows<Shift>(db, shiftQuery + ' JOIN responses r ON r.shift=s.id WHERE r.person=$1 ORDER BY s.starts', [user.id]),
+    rows<Shift>(db, shiftQuery + ' JOIN responses r ON r.shift=s.id WHERE r.person=$1 ORDER BY s.starts,s.id', [user.id]),
     rows<Reply>(db, 'SELECT * FROM responses WHERE person=$1', [user.id]),
     rows<Shift>(db, shiftQuery + ` JOIN invitations i ON i.shift=s.id WHERE i.person=$1 AND s.cancelled_at IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.shift=s.id AND r.person=i.person) ORDER BY s.starts`, [user.id]),
+      AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.shift=s.id AND r.person=i.person)`, [user.id]),
     rows<Shift>(db, shiftQuery + ` WHERE s.starts>$1 AND s.cancelled_at IS NULL AND (s.visibility='pool' OR
-      (s.visibility='invite' AND EXISTS (SELECT 1 FROM invitations i WHERE i.shift=s.id AND i.person=$2))) ORDER BY s.starts`, [now, user.id]),
+      (s.visibility='invite' AND EXISTS (SELECT 1 FROM invitations i WHERE i.shift=s.id AND i.person=$2))) ORDER BY s.starts,s.id`, [now, user.id]),
     loadRequests(db, user.id),
   ]);
   const states = new Map(relations.map(item => [item.shift,item]));
@@ -182,9 +182,9 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
   const tasks = responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
     .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
-  const responsesByStart = [...responses, ...cancelledInvites].sort((a, b) => a.starts.localeCompare(b.starts));
-  const current = responsesByStart.filter(shift => shift.ends > now);
-  const history = responsesByStart.filter(shift => shift.ends <= now).reverse();
+  const responsesByStart = [...responses, ...cancelledInvites];
+  const current = responsesByStart.filter(shift => shift.ends > now).sort((a, b) => a.starts.localeCompare(b.starts) || a.id-b.id);
+  const history = responsesByStart.filter(shift => shift.ends <= now).sort((a, b) => b.starts.localeCompare(a.starts) || a.id-b.id);
   return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
