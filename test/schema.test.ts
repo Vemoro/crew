@@ -14,6 +14,13 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
     INSERT INTO crew_schema VALUES (1);
     CREATE TABLE events (id integer PRIMARY KEY);
     CREATE TABLE shifts (id integer PRIMARY KEY);
+    CREATE TABLE responses (
+      shift integer, person integer, status text, answers text, revision integer, released_by_dispo smallint
+    );
+    CREATE TABLE auth_sessions (
+      id uuid, "userId" uuid, token text, "expiresAt" timestamptz, "createdAt" timestamptz, "updatedAt" timestamptz,
+      "ipAddress" text, "userAgent" text
+    );
     CREATE TABLE people (
       id integer PRIMARY KEY,
       auth_id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),

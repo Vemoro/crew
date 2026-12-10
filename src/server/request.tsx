@@ -86,14 +86,20 @@ function returnShift(value: unknown) {
   return typeof value === 'string' && /^\d{1,10}$/.test(value) ? recordId(value) : undefined;
 }
 
-async function checkReadiness(pool: Pool, method: string, respond: ReturnType<typeof createResponder>) {
+async function checkReadiness(pool: Pool, authPool: Pool, method: string, respond: ReturnType<typeof createResponder>) {
   const headers = { 'Content-Type': 'text/plain' };
   if (!await schemaReady(pool)) {
     return respond(method === 'HEAD' ? null : 'Crew benötigt die aktuelle Datenbankmigration.', 503, headers);
   }
-  await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
-    (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
-    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1)`);
+  const sessionFields = 'id, "userId", token, "expiresAt", "createdAt", "updatedAt", "ipAddress", "userAgent"';
+  await Promise.all([
+    pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
+      (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
+      (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
+      (SELECT ROW(shift,person,status,answers,revision,released_by_dispo) FROM responses LIMIT 0),
+      (SELECT ROW(${sessionFields}) FROM auth_sessions LIMIT 0)`),
+    authPool.query(`SELECT ${sessionFields} FROM auth_sessions LIMIT 0`),
+  ]);
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 
@@ -263,7 +269,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     let session: string | undefined;
     let form: FormData | undefined;
     try {
-      if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) return await checkReadiness(pool, request.method, respond);
+      if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) return await checkReadiness(pool, authPool, request.method, respond);
       if (path === '/api/auth' || path.startsWith('/api/auth/')) return respond(notice('Die Seite ist nicht verfügbar.'), 404);
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);
