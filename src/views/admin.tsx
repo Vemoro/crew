@@ -1,7 +1,7 @@
 import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
-import { rows, type Query } from '../server/db';
+import { databaseTime, rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
@@ -199,7 +199,7 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
-async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
+async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, now: string, repeated: boolean, failure?: Failure) {
   const [responses, invited] = await Promise.all([
     rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended,
       CASE WHEN r.status='interested' THEN
@@ -211,7 +211,6 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     rows<{id:number;name:string}>(db,
       'SELECT p.id,p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id', [shift.id]),
   ]);
-  const now = new Date().toISOString();
   const upcoming = shift.starts > now && !shift.cancelled_at;
   const needsQualification = shift.ends > now && !shift.cancelled_at;
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
@@ -298,6 +297,7 @@ function StaffFilters({ query, status }: { query: string; status: string }) {
 }
 
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams) {
+  const time = await databaseTime(db);
   const [staff,events,shifts] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
@@ -310,7 +310,6 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
     (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
   const reviewTarget = filters?.get('nachweis') ?? undefined;
-  const time = new Date();
   const today = localCalendarDate(time, timezone);
   const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,
     failure?.person === person.id ? failure : undefined, person.id === openPerson,
@@ -322,7 +321,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     const selected = shifts.filter(shift => shift.event === event.id);
     const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
     const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
-    const renderShift = (shift: Shift) => planningShift(db,shift,staff,timezone,formContext,
+    const renderShift = (shift: Shift) => planningShift(db,shift,staff,timezone,formContext,now,
       ambiguous.has(shift.id),
       failure?.shift === shift.id ? failure : undefined);
     const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
