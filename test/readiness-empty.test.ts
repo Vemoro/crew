@@ -43,6 +43,12 @@ test('Readiness unterscheidet leere, migrationsbedürftige und fehlerhafte Postg
   await pool.query('CREATE TABLE auth_sessions (synthetic integer)');
   await check(handle,500);
   await pool.query('DROP TABLE auth_sessions');
+  await pool.query('CREATE VIEW auth_users AS SELECT 1 AS id');
+  await check(handle,500);
+  await pool.query('DROP VIEW auth_users');
+  await pool.query('CREATE INDEX responses_person_status ON tester_note(message)');
+  await check(handle,500);
+  await pool.query('DROP INDEX responses_person_status');
 
   await migrate(pool);
   await check(handle,200);
