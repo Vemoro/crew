@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { createPool } from '../src/server/db';
+import { createCrewHandler } from '../src/server/request';
+import { migrate } from '../src/server/schema';
+import { webConfig } from '../src/server/web-config';
+import { createTestDatabase } from './runtime';
+
+test('Readiness unterscheidet leere, migrationsbedürftige und fehlerhafte PostgreSQL-Bestände', async t => {
+  const { pool, url, close } = await createTestDatabase({ initialize:false });
+  t.after(close);
+  const origin = 'http://localhost:8080';
+  const config = webConfig({ CREW_ORIGIN:origin });
+  const secret = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = 'synthetic-readiness-empty-secret';
+  t.after(() => {
+    if (secret === undefined) delete process.env.CREW_AUTH_SECRET;
+    else process.env.CREW_AUTH_SECRET = secret;
+  });
+  const handle = createCrewHandler(pool,pool,config);
+  async function check(handler: typeof handle, status: number) {
+    const get = await handler(new Request(origin + '/ready'));
+    const head = await handler(new Request(origin + '/ready',{method:'HEAD'}));
+    assert.equal(get.status,status);
+    assert.equal(head.status,status);
+    const body = await get.text();
+    if (status === 503) assert.match(body,/aktuelle Datenbankmigration/);
+    if (status === 500) {
+      assert.match(body,/Die Anfrage konnte nicht abgeschlossen werden/);
+      assert.doesNotMatch(body,/crew_schema|42501|draft_request|postgresql:|permission denied/i);
+    } else {
+      assert.equal(await head.text(),'');
+    }
+  }
+  const tables = `SELECT tablename FROM pg_tables WHERE schemaname=current_schema() ORDER BY tablename`;
+  assert.deepEqual((await pool.query(tables)).rows,[]);
+  await check(handle,503);
+  assert.deepEqual((await pool.query(tables)).rows,[]);
+  await pool.query('CREATE TABLE tester_note (message text)');
+  await check(handle,503);
+  assert.deepEqual((await pool.query(tables)).rows,[{tablename:'tester_note'}]);
+  await pool.query('CREATE TABLE auth_sessions (synthetic integer)');
+  await check(handle,500);
+  await pool.query('DROP TABLE auth_sessions');
+
+  await migrate(pool);
+  await check(handle,200);
+  await pool.query('ALTER TABLE crew_schema RENAME TO renamed_history');
+  await check(handle,500);
+  await pool.query('ALTER TABLE renamed_history RENAME TO crew_schema');
+  await pool.query('ALTER TABLE shifts DROP COLUMN draft_request');
+  await check(handle,500);
+  await pool.query('DELETE FROM crew_schema WHERE version=5');
+  await check(handle,503);
+  await migrate(pool);
+  await check(handle,200);
+
+  await pool.query('CREATE SCHEMA crew_synthetic_empty');
+  const separateUrl = new URL(url);
+  separateUrl.searchParams.set('options','-c search_path=crew_synthetic_empty');
+  const separate = createPool(separateUrl.toString());
+  try {
+    await check(createCrewHandler(separate,separate,config),503);
+    assert.deepEqual((await separate.query(tables)).rows,[]);
+  } finally {
+    await separate.end();
+  }
+
+  const role = `ready_${randomUUID().replaceAll('-','')}`;
+  const password = 'synthetic-readiness-role-password';
+  await pool.query(`CREATE ROLE ${role} LOGIN PASSWORD '${password}'`);
+  const restrictedUrl = new URL(url);
+  restrictedUrl.username = role;
+  restrictedUrl.password = password;
+  const restricted = createPool(restrictedUrl.toString());
+  try {
+    await check(createCrewHandler(restricted,restricted,config),500);
+    restrictedUrl.searchParams.set('options','-c search_path=crew_synthetic_empty');
+    const inaccessible = createPool(restrictedUrl.toString());
+    try {
+      await check(createCrewHandler(inaccessible,inaccessible,config),500);
+    } finally {
+      await inaccessible.end();
+    }
+  } finally {
+    await restricted.end();
+    await pool.query(`DROP ROLE ${role}`);
+  }
+});

@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import { writeTransaction, type Query } from './db';
+import { first, writeTransaction, type Query } from './db';
 
 const schema = `
 CREATE TABLE people (
@@ -99,6 +99,18 @@ const migrations = [schema,
 ];
 
 export async function schemaReady(db: Query) {
+  const found = await first<{ history: boolean; empty: boolean }>(db, `SELECT
+    to_regclass('crew_schema') IS NOT NULL AS history,
+    current_schema() IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM pg_class WHERE relnamespace IN (
+        SELECT oid FROM pg_namespace WHERE nspname=ANY(current_schemas(true))
+      ) AND relname IN ('people','qualifications','qualification_requests','events','shifts','invitations',
+        'responses','erased_ids','sqlite_import','auth_sessions','auth_accounts','auth_verifications')
+    ) AS empty`);
+  if (!found?.history) {
+    if (found?.empty) return false;
+    throw new Error('Das Crew-Datenbankschema ist nicht lesbar oder seine Versionsrelation fehlt.');
+  }
   const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
   return rows.length === migrations.length && rows.every(({ version }, index) => version === index + 1);
 }
