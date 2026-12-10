@@ -231,7 +231,9 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const access = shift && await shiftAccess(db, shift, user.id);
   if (!shift || !access) return null;
   if (access.declined) return page({ user, formContext, title: shift.title, children: <>
-    <h1>{shift.title}</h1><p><Status state="declined"/></p>
+    <p className="eyebrow">{shift.event_title}</p><h1>{shift.title}</h1>
+    <p className="muted">{date(shift.starts, timezone)} bis {date(shift.ends, timezone)}</p>
+    <p><Status state="declined"/></p>
     <Alert focus={Boolean(failure)} message={failure?.message}/><p><a href="/#bewerbungen">Zu meinen Rückmeldungen</a></p></> });
   const [requirements, response] = await Promise.all([
     missingRequirements(db, shift, user.id, timezone),
