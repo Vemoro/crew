@@ -11,15 +11,18 @@ test('Persönliche Ablehnung bindet Einladung und Sitzung und bleibt nach Neusta
   const adminUser = await seedPerson(pool, 'dispo@example.test', 'Dispo Nord', password, 'admin');
   const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
   const leni = await seedPerson(pool, 'leni@example.test', 'Mira Nord', password);
+  const noa = await seedPerson(pool, 'noa@example.test', 'Noa West', password);
   await pool.query(`ALTER TABLE invitations DROP COLUMN declined_at;
     DELETE FROM crew_schema WHERE version=7;
-    INSERT INTO events (id,title,location) VALUES (10,'Stadtfest West','Musterhalle');
+    INSERT INTO events (id,title,location,instructions) VALUES
+    (10,'Stadtfest West','Musterhalle','Treffpunkt Tor 4'),(20,'Markt Nord','Marktplatz','Interner Einlass');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     VALUES (11,10,'Aufbau','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',2,8000,'[]','["Welche Aufgabe?"]','invite'),
     (12,10,'Einlass','2099-01-04T11:00:00.000Z','2099-01-04T13:00:00.000Z',2,8000,'[]','[]','invite'),
     (13,10,'Abbau','2099-01-05T11:00:00.000Z','2099-01-05T13:00:00.000Z',2,8000,'[]','[]','invite'),
-    (14,10,'Schichtbeginn','2099-01-06T11:00:00.000Z','2099-01-06T13:00:00.000Z',2,8000,'[]','[]','invite')`);
-  await pool.query('INSERT INTO invitations (shift,person) VALUES (11,$1),(11,$2),(12,$1),(13,$1),(14,$1)', [mira.id, leni.id]);
+    (14,10,'Schichtbeginn','2099-01-06T11:00:00.000Z','2099-01-06T13:00:00.000Z',2,8000,'[]','[]','invite'),
+    (15,20,'Aufbau','2099-01-07T14:00:00.000Z','2099-01-07T16:00:00.000Z',2,8000,'[]','[]','invite')`);
+  await pool.query('INSERT INTO invitations (shift,person) VALUES (11,$1),(11,$2),(12,$1),(13,$1),(14,$1),(15,$1)', [mira.id, leni.id]);
   await migrate(pool);
   server = await startDynamicTestServer(url);
   const decline = '/einladung-ablehnen';
@@ -65,7 +68,17 @@ test('Persönliche Ablehnung bindet Einladung und Sitzung und bleibt nach Neusta
   const obsoleteReply = await visit('/interesse', 422, staff, { ...fresh, replyRevision: 0, answer: 'Alte Eingabe' });
   assert.match(obsoleteReply.html, /Einladung abgelehnt[^]*Zu meinen Rückmeldungen/);
   assert.doesNotMatch(obsoleteReply.html, /Alte Eingabe|action="\/interesse"/);
-  assert.match((await visit(offer(11), 200, staff)).html, /Einladung abgelehnt/);
+  await visit(decline, 303, staff, await fields(15));
+  const firstDetails = (await visit(offer(11), 200, staff)).html;
+  const secondDetails = (await visit(offer(15), 200, staff)).html;
+  assert.match(firstDetails, /Stadtfest West[^]*<h1>Aufbau<\/h1>[^]*03\.01\.2099, 12:00 bis 03\.01\.2099, 14:00[^]*Einladung abgelehnt/);
+  assert.match(secondDetails, /Markt Nord[^]*<h1>Aufbau<\/h1>[^]*07\.01\.2099, 15:00 bis 07\.01\.2099, 17:00[^]*Einladung abgelehnt/);
+  for (const html of [firstDetails,secondDetails]) {
+    assert.match(html, /href="\/#bewerbungen">Zu meinen Rückmeldungen/);
+    assert.doesNotMatch(html, /Treffpunkt Tor 4|Interner Einlass|action="\/(?:interesse|absagen|einladung-ablehnen)"/);
+  }
+  await visit(offer(11), 404, await login(noa.email));
+  assert.match((await visit(offer(11), 303)).location ?? '', /\/anmelden.*11/);
   assert.doesNotMatch((await visit(offer(11), 200, another)).html, /Einladung abgelehnt/);
   assert.equal((await pool.query('SELECT * FROM responses WHERE shift=11')).rowCount, 0);
   assert.deepEqual((await pool.query('SELECT slots,cents,anonymous_assigned FROM shifts WHERE id=11')).rows[0],
@@ -112,11 +125,14 @@ test('Persönliche Ablehnung bindet Einladung und Sitzung und bleibt nach Neusta
   assert.match(dispo, /Noch keine Bewerbungen/);
   await visit('/dispo/schicht-zuruecknehmen', 303, admin, { shift: 11, revision: 2,
     formContext: profileFormContext((await visit('/dispo', 200, admin)).html) });
+  await visit(offer(11), 404, staff);
   const afterCancellation = (await visit('/', 200, staff)).html;
   assert.match(afterCancellation, /Aufbau[^]*Schicht zurückgenommen[^]*Einladung abgelehnt/);
   assert.equal(afterCancellation.match(/Stadtfest West · Aufbau/g)?.length, 1);
   await visit(decline, 422, another, otherFields);
   assert.deepEqual(await invitationRow(11), declinedFirst);
   await pool.query("UPDATE shifts SET starts='2020-01-03T11:00:00.000Z',ends='2020-01-03T13:00:00.000Z' WHERE id=11");
+  await pool.query("UPDATE shifts SET starts='2020-01-07T14:00:00.000Z',ends='2020-01-07T16:00:00.000Z' WHERE id=15");
+  await visit(offer(15), 404, staff);
   assert.match((await visit('/', 200, staff)).html, /Vergangene Rückmeldungen[^]*Aufbau[^]*Schicht zurückgenommen[^]*Einladung abgelehnt/);
 });
