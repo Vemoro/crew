@@ -32,7 +32,7 @@ HOST=127.0.0.1 PORT=8080 TZ=Europe/Berlin bun run start
 
 Die Beispiele verwenden eine POSIX-Shell. In PowerShell entfernst du das Initialpasswort mit `Remove-Item Env:CREW_ADMIN_PASSWORD`. Starte für Entwicklungsänderungen nach der Schemaeinrichtung `bun run dev --host 127.0.0.1 --port 8080`.
 
-Ein laufender Crew-Dienst meldet über `/ready` bei einem erreichbaren, noch leeren Datenbankschema HTTP 503 mit einem Migrationshinweis. Führe die Migration wie oben für deine Betriebsart beschrieben aus und prüfe anschließend auf HTTP 200. Wenn in einer bestehenden Installation die Versionsrelation fehlt oder die für Crew nötigen Leserechte fehlen, meldet der Endpunkt HTTP 500. Prüfe dann vor weiteren Schritten die konfigurierte Verbindung und den Datenbankbestand.
+Ein laufender Crew-Dienst meldet über `/ready` bei einem erreichbaren, noch leeren Datenbankschema HTTP 503 mit einem Migrationshinweis. Führe die Migration wie oben für deine Betriebsart beschrieben aus und prüfe anschließend auf HTTP 200. Wenn in einer bestehenden Installation die Versionsrelation fehlt oder die Bereitschaftsabfrage wegen fehlender Leserechte scheitert, meldet der Endpunkt HTTP 500. Prüfe dann vor weiteren Schritten die konfigurierte Verbindung und den Datenbankbestand.
 
 ## Bestehende PostgreSQL-Installation aktualisieren
 
