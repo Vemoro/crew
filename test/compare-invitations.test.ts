@@ -92,6 +92,10 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   assert.equal(aliases.exitCode,1);
   assert.match(aliases.stderr.toString(),/getrennte Datenbanken/);
   assert.equal(output(aliases),'');
+  const encodedHost=duplicate.href.replace(duplicate.host,'%'+duplicate.hostname.charCodeAt(0).toString(16)+duplicate.host.slice(1));
+  const encoded=command(sourceUrl,encodedHost);
+  assert.equal(encoded.exitCode,1);
+  assert.match(encoded.stderr.toString(),/getrennte Datenbanken/);
   assert.match(command(sourceUrl,targetUrl,false).stderr.toString(),/gemeinsamen Dump und die unveränderte Fachkopie/);
   await target.pool.query('DELETE FROM crew_schema WHERE version=6');
   const wrongVersion=command(sourceUrl,targetUrl);
