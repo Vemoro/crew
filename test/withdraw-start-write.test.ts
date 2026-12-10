@@ -32,31 +32,39 @@ test('Rücknahmen und Absagen warten bis über den Beginn und lassen Bestand und
   t.after(close);
   const mira = await seed(pool);
   const before = await state(pool);
-  const fixtures: { shift: number; sql: string; submit: (db: Query) => Promise<void> }[] = [
-    { shift:11, sql:'WITH decision AS', submit:db => cancelShift(db,11,1) },
-    { shift:12, sql:"UPDATE responses SET status='withdrawn'", submit:db => releasePlace(db,12,mira.id,1) },
-    { shift:13, sql:"UPDATE responses SET status='withdrawn'", submit:db => withdraw(db,13,mira.id,1,'assigned') },
-    { shift:14, sql:"UPDATE responses SET status='withdrawn'", submit:db => withdraw(db,14,mira.id,1,'interested') },
+  const fixtures: { shift: number; lock: string; submit: (db: Query) => Promise<void> }[] = [
+    { shift:11, lock:'SELECT id FROM shifts WHERE id=$1 FOR UPDATE', submit:db => cancelShift(db,11,1) },
+    { shift:12, lock:'SELECT shift FROM responses WHERE shift=$1 FOR UPDATE', submit:db => releasePlace(db,12,mira.id,1) },
+    { shift:13, lock:'SELECT shift FROM responses WHERE shift=$1 FOR UPDATE', submit:db => withdraw(db,13,mira.id,1,'assigned') },
+    { shift:14, lock:'SELECT id FROM shifts WHERE id=$1 FOR UPDATE', submit:db => withdraw(db,14,mira.id,1,'interested') },
   ];
-  for (const {shift, sql, submit} of fixtures) {
-    const start = new Date(Date.now() + 1500).toISOString();
-    await pool.query('UPDATE shifts SET starts=$2 WHERE id=$1', [shift,start]);
-    let reachedWrite = false;
-    await assert.rejects(writeTransaction(pool, db => {
-      const query = async (statement: string, values?: unknown[]) => {
-        if (statement.startsWith(sql)) {
-          const time = await first<{ remaining: number }>(db,
-            'SELECT extract(epoch from ($1::timestamptz-clock_timestamp()))::float AS remaining', [start]);
-          assert.ok(time && time.remaining > 0);
-          await db.query('SELECT pg_sleep($1)', [time.remaining + 0.05]);
-          assert.equal((await first<{ started: boolean }>(db, 'SELECT clock_timestamp() >= $1::timestamptz AS started', [start]))?.started,true);
-          reachedWrite = true;
-        }
-        return db.query(statement,values);
-      };
-      return submit({query} as Query);
-    }), /begonnen|nicht mehr offen/);
-    assert.ok(reachedWrite);
+  for (const {shift, lock, submit} of fixtures) {
+    const locker = await pool.connect();
+    try {
+      await pool.query(`UPDATE shifts SET starts=to_char((clock_timestamp()+interval '2 seconds') AT TIME ZONE 'UTC',
+        'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') WHERE id=$1`, [shift]);
+      await locker.query('BEGIN');
+      await locker.query(lock, [shift]);
+      const saved = assert.rejects(writeTransaction(pool, submit), /begonnen|nicht mehr offen/);
+      void saved.catch(() => {});
+      const deadline = Date.now() + 1500;
+      while (!(await first<{ blocked: boolean }>(locker, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+        WHERE wait_event_type='Lock' AND pg_backend_pid()=ANY(pg_blocking_pids(pid))) AS blocked`))?.blocked) {
+        assert.ok(Date.now() < deadline, 'Der Schreibvorgang muss vor Schichtbeginn an der Zeilensperre warten.');
+        await Bun.sleep(20);
+      }
+      const time = await first<{ remaining: number }>(locker,
+        'SELECT extract(epoch from (starts::timestamptz-clock_timestamp()))::float AS remaining FROM shifts WHERE id=$1', [shift]);
+      assert.ok(time && time.remaining > 0);
+      await locker.query('SELECT pg_sleep($1)', [time.remaining + 0.05]);
+      assert.equal((await first<{ started: boolean }>(locker,
+        'SELECT clock_timestamp()>=starts::timestamptz AS started FROM shifts WHERE id=$1', [shift]))?.started,true);
+      await locker.query('COMMIT');
+      await saved;
+    } finally {
+      await locker.query('ROLLBACK');
+      locker.release();
+    }
     assert.deepEqual(await state(pool),before);
   }
 });

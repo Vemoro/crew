@@ -146,6 +146,8 @@ export async function correctEvent(db: Query, event: number, revision: number, l
 }
 
 export async function cancelShift(db: Query, shift: number, revision: number) {
+  // Prüfe die Uhr erst nach einer möglichen Wartezeit auf die Zeilensperre.
+  await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
   const result = await db.query(`WITH decision AS MATERIALIZED (SELECT clock_timestamp() AS at)
     UPDATE shifts SET cancelled_at=to_char(decision.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
       placement_revision=placement_revision+1 FROM decision
@@ -206,6 +208,8 @@ export async function declineInvitation(db: Query, shift: number, person: number
 }
 
 export async function releasePlace(db: Query, shift: number, person: number, revision: number) {
+  await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
+  await db.query('SELECT shift FROM responses WHERE shift=$1 AND person=$2 FOR UPDATE', [shift, person]);
   const result = await db.query(`UPDATE responses SET status='withdrawn',released_by_dispo=1,revision=revision+1
     WHERE shift=$1 AND person=$2 AND revision=$3 AND status='assigned'
     AND EXISTS (SELECT 1 FROM shifts WHERE id=$1 AND starts::timestamptz>clock_timestamp() AND cancelled_at IS NULL)`,
@@ -221,6 +225,8 @@ export async function releasePlace(db: Query, shift: number, person: number, rev
 
 export async function withdraw(db: Query, shift: number, person: number, revision: number, status: string) {
   requireInput(status === 'assigned' || status === 'interested', 'Antwortstatus prüfen.');
+  await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
+  await db.query('SELECT shift FROM responses WHERE shift=$1 AND person=$2 FOR UPDATE', [shift, person]);
   const updated = await db.query(`UPDATE responses SET status='withdrawn',withdrawn_from=status
     WHERE shift=$1 AND person=$2 AND revision=$3 AND status=$4
     AND EXISTS (SELECT 1 FROM shifts WHERE id=responses.shift AND starts::timestamptz>clock_timestamp() AND cancelled_at IS NULL)`,
