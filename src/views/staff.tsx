@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
-import { first, rows, type Query } from '../server/db';
+import { databaseTime, first, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
 import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, shiftQuery, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
@@ -148,7 +148,8 @@ function Cancellation({ shift, revision, formContext }: { shift: Shift; revision
   </Confirmation>;
 }
 
-export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string }, time = new Date()) {
+export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string }, time?: Date) {
+  time ??= await databaseTime(db);
   const { requestKey } = profileOptions;
   const qualifications = await loadQualifications(db, user.id);
   const today = localCalendarDate(time, timezone);
