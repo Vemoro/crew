@@ -14,6 +14,7 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
     INSERT INTO crew_schema VALUES (1);
     CREATE TABLE events (id integer PRIMARY KEY);
     CREATE TABLE shifts (id integer PRIMARY KEY);
+    CREATE TABLE responses (status text NOT NULL, released_by_dispo smallint NOT NULL DEFAULT 0);
     CREATE TABLE invitations (shift integer NOT NULL, person integer NOT NULL, PRIMARY KEY(shift,person));
     CREATE TABLE people (
       id integer PRIMARY KEY,
@@ -52,7 +53,7 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
   await assert.rejects(db.query("SELECT application_revision FROM people"), { code: "42703" });
   await assert.rejects(db.query("SELECT revision FROM qualification_requests"), { code: "42703" });
   await Promise.all([migrate(db), migrate(db)]);
-  assert.deepEqual(await versions(), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(await versions(), [1, 2, 3, 4, 5, 6, 7, 8]);
   assert.deepEqual((await db.query(profiles)).rows, old);
   assert.deepEqual((await db.query(requests)).rows, oldRequests);
   assert.deepEqual((await db.query("SELECT DISTINCT revision FROM qualification_requests")).rows, [{ revision: 1 }]);
@@ -71,6 +72,7 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
   await db.query(`ALTER TABLE events DROP COLUMN creation_request, DROP COLUMN creator_auth_id;
     ALTER TABLE shifts DROP COLUMN draft_request;
     ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
+    ALTER TABLE responses DROP COLUMN withdrawn_from;
     DELETE FROM crew_schema WHERE version >= 3`);
   assert.equal((await readiness()).status, 503);
   await migrate(db);

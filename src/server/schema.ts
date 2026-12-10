@@ -98,6 +98,8 @@ const migrations = [schema,
   'ALTER TABLE shifts ADD COLUMN draft_request uuid UNIQUE',
   'ALTER TABLE invitations ADD COLUMN attempt uuid NOT NULL UNIQUE DEFAULT gen_random_uuid()',
   'ALTER TABLE invitations ADD COLUMN declined_at timestamptz',
+  `ALTER TABLE responses ADD COLUMN withdrawn_from text
+    CHECK (withdrawn_from IS NULL OR (status='withdrawn' AND released_by_dispo=0 AND withdrawn_from IN ('assigned','interested')))`,
 ];
 
 export async function schemaReady(db: Query) {
