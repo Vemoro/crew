@@ -17,6 +17,7 @@
     "migrate": "bun src/cli/migrate.ts",
     "admin": "bun src/cli/admin.ts",
     "people": "bun src/cli/people.ts",
+    "compare-invitations": "bun src/cli/compare-invitations.ts",
     "typecheck": "tsc --noEmit",
     "check:fields": "bun scripts/check-fields.ts",
     "lint": "bun scripts/check-source.ts && biome lint --diagnostic-level=info",
