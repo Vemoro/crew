@@ -145,9 +145,10 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   assert.doesNotMatch((await visit("/", mira)).html, /Fehlende geprüfte Nachweise:/);
   await db.query("UPDATE shifts SET cancelled_at=NULL WHERE id=1");
   await db.query("UPDATE shifts SET starts=$1 WHERE id=1", [new Date(Date.now() - 3600000).toISOString()]);
-  assert.doesNotMatch((await visit("/", mira)).html, /Fehlende geprüfte Nachweise:/);
+  assert.match((await visit("/", mira)).html, /Läuft[^]*Fehlende geprüfte Nachweise: funk/);
   assert.match((await visit("/dispo", admin)).html, /Besetzung prüfen\. Fehlende geprüfte Nachweise: funk/);
   await db.query("UPDATE shifts SET ends=$1 WHERE id=1", [new Date(Date.now() - 10000).toISOString()]);
+  assert.doesNotMatch((await visit("/", mira)).html, /Fehlende geprüfte Nachweise:/);
   assert.doesNotMatch((await visit("/dispo", admin)).html, /Besetzung prüfen\. Fehlende geprüfte Nachweise/);
   await db.query("UPDATE shifts SET starts='2099-01-01T10:00:00.000Z',ends='2099-01-01T12:00:00.000Z' WHERE id=1");
   const replacement = new FormData();

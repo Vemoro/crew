@@ -178,7 +178,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const open = offers.filter(shift => !states.has(shift.id) || !['assigned','interested'].includes(state(shift)));
   const verified = qualifications.filter(qualification => qualification.verified === 1);
   const missingNames = (shift: Shift) => missingRequirementsForShift(shift, verified, timezone).map(requirement => requirement.name);
-  const upcomingProofs = new Map(upcoming
+  const assignmentProofs = new Map(currentAssignments
     .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
   const tasks = responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
     .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
@@ -190,7 +190,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
     <Box title="Als Nächstes"><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
       render={shift => {
-        const missing = upcomingProofs.get(shift.id);
+        const missing = assignmentProofs.get(shift.id);
         return <>{shift.starts <= now && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
           {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
