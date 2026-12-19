@@ -30,7 +30,10 @@ test('Ein Schichtentwurf speichert zehn vollständige Pflichtfragen mit LF und C
 
   await draft({ questions: questions.join('\n'), apply:'Funk' });
   await draft({ questions: questions.join('\r\n') });
+  const separated = [questions[0], '', ...questions.slice(1)];
+  await draft({ questions: separated.join('\n') });
+  await draft({ questions: separated.join('\r\n') });
   const result = await pool.query('SELECT questions,requirements FROM shifts ORDER BY id');
-  assert.deepEqual(result.rows.map(row => JSON.parse(row.questions)),[questions,questions]);
+  assert.deepEqual(result.rows.map(row => JSON.parse(row.questions)),[questions,questions,questions,questions]);
   assert.deepEqual(JSON.parse(result.rows[0].requirements),[{name:'funk',timing:'apply'}]);
 });

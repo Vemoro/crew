@@ -44,8 +44,8 @@ export function eventCreationRequest(form?: FormData) {
 }
 
 export function lines(form: FormData, key: string) {
-  // Ein nativer Formular-POST kann pro Zeilenumbruch zwei Zeichen übermitteln.
-  const max = key === 'questions' ? maxListContentLength + 2 * (maxListLines - 1) : maxListContentLength;
+  // Pflichtfragen werden nach dem Aufteilen begrenzt. Für das Rohformat gilt die Formulargrößengrenze.
+  const max = key === 'questions' ? maxBody : maxListContentLength;
   const values = field(form, key, max, false).split(/\r?\n/).map(value => value.trim()).filter(Boolean);
   if (values.length > maxListLines || values.some(value => value.length > maxListLineLength)) {
     throw new FormFieldError("Bis zu zehn Zeilen mit je 200 Zeichen sind möglich.", key);
