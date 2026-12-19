@@ -108,7 +108,9 @@ async function verify(base: string, taskStatus = "Ersatz erforderlich") {
     assert.match(html, /staplerschein<\/strong><span[^>]*><span>Geprüft<\/span>/);
     assertTask(html, taskStatus);
   }
-  assert.ok(!(await view(base, "/", other)).includes(requestNote));
+  const otherPortal = await view(base, "/", other);
+  assert.doesNotMatch(otherPortal, /<strong>staplerschein<\/strong>/);
+  assert.ok(!otherPortal.includes(requestNote));
   assert.match(personal, /Erwartete Vergütung<\/span><strong>80,00\s€/);
   const pdf = await fetch(base + "/nachweis/1", { headers: { Cookie: staff } });
   assert.equal(pdf.status, 200);
