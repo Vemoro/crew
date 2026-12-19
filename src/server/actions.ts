@@ -2,7 +2,7 @@ import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
-import { assign, cancelShift, changedInterest, correctEvent, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement } from './planning';
+import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement } from './planning';
 import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
 import { shiftTimes } from './shift-time';
@@ -36,7 +36,7 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
     } else await submitQualification(db, user.id, qualificationName(field(form, 'name', 100)), validUntil, evidence);
     return '/#profil';
   }
-  if (path !== '/interesse' && path !== '/absagen') return null;
+  if (path !== '/interesse' && path !== '/absagen' && path !== '/einladung-ablehnen') return null;
   requireInput(user.status === 'active', 'Die Dispo muss deine Bewerbung zuerst freigeben.');
   const shift = id(form, 'shift');
   if (path === '/interesse') {
@@ -44,6 +44,8 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
     requireInput(revision !== undefined, changedInterest);
     const answers = form.getAll('answer').map(value => typeof value === 'string' ? value.trim() : '');
     await respond(db, shift, user.id, revision, answers, timezone, form.get('invitation'));
+  } else if (path === '/einladung-ablehnen') {
+    await declineInvitation(db, shift, user.id, form.get('invitation'));
   } else {
     const status = field(form, 'status', 10);
     requireInput(status === 'interested' || status === 'assigned', 'Antwortstatus prüfen.');

@@ -9,7 +9,7 @@ import { Sidebar } from './navigation';
 const labels = {
   pending: 'In Prüfung', active: 'Im Pool', rejected: 'Abgelehnt', interested: 'Interesse gemeldet',
   assigned: 'Eingeteilt', withdrawn: 'Zurückgezogen', draft: 'Entwurf', pool: 'Im Pool sichtbar',
-  invite: 'Nur auf Einladung', cancelled: 'Schicht zurückgenommen', released: 'Durch die Dispo freigegeben',
+  invite: 'Nur auf Einladung', declined: 'Einladung abgelehnt', cancelled: 'Schicht zurückgenommen', released: 'Durch die Dispo freigegeben',
   open: 'Nachweis angefordert', submitted: 'In Prüfung', done: 'Erledigt', request_withdrawn: 'Nachforderung zurückgenommen', running: 'Läuft', expired: 'Abgelaufen',
 };
 const tones: Partial<Record<keyof typeof labels, string>> = {
