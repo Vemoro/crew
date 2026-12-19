@@ -32,6 +32,10 @@ HOST=127.0.0.1 PORT=8080 TZ=Europe/Berlin bun run start
 
 Die Beispiele verwenden eine POSIX-Shell. In PowerShell entfernst du das Initialpasswort mit `Remove-Item Env:CREW_ADMIN_PASSWORD`. Starte für Entwicklungsänderungen nach der Schemaeinrichtung `bun run dev --host 127.0.0.1 --port 8080`.
 
+Ein laufender Crew-Dienst meldet über `/ready` bei einem erreichbaren, noch leeren Datenbankschema HTTP 503 mit einem Migrationshinweis. Führe die Migration wie oben für deine Betriebsart beschrieben aus und prüfe anschließend auf HTTP 200. Wenn in einer bestehenden Installation die Versionsrelation fehlt oder die Bereitschaftsabfrage wegen fehlender Leserechte scheitert, meldet der Endpunkt HTTP 500. Prüfe dann vor weiteren Schritten die konfigurierte Verbindung und den Datenbankbestand.
+
+Bei passendem Schema prüft `/ready` zusätzlich die Sitzungsrelation über beide Laufzeitverbindungen und die Rückmeldungsrelation über die Fachverbindung. Die Prüfung liest aus diesen Relationen keine Datensätze. Führe nach einem Restore weiterhin die funktionale Abnahme für Anmeldung und Planung durch. [Sicherung und Wiederherstellung](sicherung.md)
+
 ## Bestehende PostgreSQL-Installation aktualisieren
 
 Halte den bisherigen Webdienst an und erstelle dann die letzte [Sicherung](sicherung.md). Unter Compose hält `docker compose stop crew` den Webdienst an. Führe nach erfolgreicher Sicherung die Migration mit dem neuen Crew-Stand aus. Der Migrationsbefehl kann nach einem Fehler erneut ausgeführt werden. Im nativen Betrieb installierst du aus dem neuen Stand die Abhängigkeiten mit `bun install --frozen-lockfile` und erzeugst das Laufzeitartefakt mit `bun run build`. Führe dann `bun run migrate` mit der vorgesehenen PostgreSQL-Verbindung aus. Starte den Webdienst mit dem neu gebauten Artefakt nach erfolgreicher Migration.
@@ -59,6 +63,8 @@ Schema 6 versieht vorhandene und neu importierte Einladungen mit eigenen Kennung
 Schema 7 speichert persönliche Ablehnungen an der Einladung. Ältere und aus SQLite importierte Einladungen behalten ihren bisherigen Status. Prüfe mit einer synthetischen Schicht nach `/ready`, ob eine Ablehnung bei Personal und Dispo nach einem Neustart weiter sichtbar ist.
 
 Beim Rückweg zu Schema 6 kann eine frühere Sicherung eine inzwischen abgelehnte Einladung wieder öffnen. Halte den Zugriff geschlossen und sichere den aktuellen Stand. Exportiere die betroffenen Profile mit der Schema-7-CLI aus dem aktuellen Schema-7-Bestand, bevor du auf Schema 6 umschaltest. Gleiche `invitations[].declined_at`, Schicht und Profil aus `profil.json` mit der getrennten Wiederanlaufkopie ab. Dort kann die Dispo eine wieder aufgetauchte unbeantwortete Einladung einzeln zurücknehmen. Prüfe die betroffenen Schichtlinks vor der Freigabe. Halte den Rückweg geschlossen, falls sich die Ablehnungen im alten Stand nicht zuverlässig berücksichtigen lassen. [Profilexport](personendaten.md#ein-profil-exportieren) · [Sicherung und Wiederherstellung](sicherung.md)
+
+Schema 8 merkt bei neu gespeicherten Personalabsagen und Interessenrückzügen den bisherigen Antwortstatus. Eine identische Wiederholung kann dadurch den gespeicherten Vorgang bestätigen. Frühere Rückzüge und aus SQLite importierte Rückzüge behalten ihren Status. Bei erneuter Übermittlung für diese Altdaten zeigt Crew eine Konfliktmeldung mit einem Link zur aktuellen Rückmeldungsübersicht. Prüfe nach `/ready` mit synthetischen Konten einen neuen Rückzug, dessen Wiederholung und den Altbestand. Für einen Rückweg verwende den passenden Anwendungsstand und einen getrennten Restore der Vorupdate-Sicherung. Gleiche zwischenzeitliche Rücknahmen und Platzfreigaben mit der Dispo vor Freigabe ab. [Sicherung und Wiederherstellung](sicherung.md)
 
 ## Zugang sperren oder wiederherstellen
 

@@ -36,6 +36,8 @@ docker compose -p crew-restore up -d crew
 
 Für einen nativen Restore verwende `psql` mit denselben Optionen und der Verbindungsadresse der leeren Zieldatenbank. Führe `bun run migrate` mit dem Crew-Stand des neuen Webdienstes aus, damit auch ältere PostgreSQL-Dumps das passende Schema erhalten. Beende alle aus dem Dump übernommenen Sitzungen mit `bun run admin invalidate-sessions`, bevor der Webdienst erreichbar wird. Prüfe die Anmeldung, Planung und stichprobenartig PDF-Nachweise. Führe zwischen Sicherung und Wiederanlauf erfolgte Profilbereinigungen erneut aus. [Profilbereinigung](personendaten.md)
 
+Prüfe vor der Freigabe `/ready`. Die lesende Prüfung kontrolliert unter anderem, ob PostgreSQL Einladungen über das Paar aus Schicht und Person unmittelbar und für alle Zeilen eindeutig hält. Fehlt diese Zuordnung, antwortet der Endpunkt trotz vollständiger Versionshistorie mit HTTP 500. Zur Abnahme gehören weiterhin die Anmeldung und ein praktischer Planungstest.
+
 `bun scripts/check-restore.ts` erzeugt in der CI und lokal synthetische Daten in getrennten Compose-Projekten. Die Probe prüft einen beschädigten Dump, den Wiederanlauf und den Sitzungswiderruf. Sie entfernt danach die Container und Volumes der Prüfprojekte.
 
 Für die Rückkehr zu einem älteren PostgreSQL-Stand stelle die Sicherung von vor dem Update in einer separaten Datenbank wieder her. Sichere bei Schreibzugriffen nach der Vorupdate-Sicherung zuerst auch den aktuellen Stand. Kläre vor der Umschaltung, wie die späteren Änderungen übernommen werden. Verwende zum Wiederanlauf den Anwendungscode, der zur Vorupdate-Sicherung gehört, auch für den Image-Build, die Migration und den Sitzungswiderruf. Das Zurücksetzen des Anwendungscodes allein rollt das Datenbankschema nicht zurück.

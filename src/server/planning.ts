@@ -42,6 +42,7 @@ export interface Reply {
   answers: string;
   revision: number;
   released_by_dispo: number;
+  withdrawn_from: 'assigned' | 'interested' | null;
 }
 
 export interface Requirement { name: string; timing: Timing }
@@ -110,7 +111,7 @@ export async function respond(db: Query, shiftId: number, person: number, revisi
   if (invalid >= 0) throw new InterestAnswerError(answerError, invalid);
   if (replay) return;
   const updated = await db.query(`INSERT INTO responses (shift,person,status,answers) VALUES ($1,$2,'interested',$3)
-    ON CONFLICT (shift,person) DO UPDATE SET status='interested',answers=excluded.answers,revision=responses.revision+1,released_by_dispo=0
+    ON CONFLICT (shift,person) DO UPDATE SET status='interested',answers=excluded.answers,revision=responses.revision+1,released_by_dispo=0,withdrawn_from=NULL
     WHERE responses.status='withdrawn' AND responses.revision=$4`, [shiftId, person, submittedAnswers, revision]);
   requireInput(updated.rowCount === 1, changedInterest);
 }
@@ -136,17 +137,23 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
 }
 
 export async function correctEvent(db: Query, event: number, revision: number, location: string, instructions: string) {
-  const previous = await first<CrewEvent>(db, 'SELECT * FROM events WHERE id=$1', [event]);
+  const previous = await first<CrewEvent>(db, 'SELECT * FROM events WHERE id=$1 FOR UPDATE', [event]);
   requireInput(previous?.revision === revision, 'Der Einsatz hat sich geändert. Bitte öffne die aktuellen Angaben.');
-  await db.query(`UPDATE shifts SET locked_location=$1,locked_instructions=$2
-    WHERE event=$3 AND locked_location IS NULL AND (starts<=$4 OR cancelled_at IS NOT NULL)`,
-  [previous.location, previous.instructions, event, new Date().toISOString()]);
+  await db.query('SELECT id FROM shifts WHERE event=$1 AND locked_location IS NULL ORDER BY id FOR UPDATE', [event]);
+  await db.query(`WITH correction AS MATERIALIZED (SELECT clock_timestamp() AS at)
+    UPDATE shifts SET locked_location=$1,locked_instructions=$2 FROM correction
+    WHERE event=$3 AND locked_location IS NULL AND (starts::timestamptz<=correction.at OR cancelled_at IS NOT NULL)`,
+  [previous.location, previous.instructions, event]);
   await db.query('UPDATE events SET location=$1,instructions=$2,revision=revision+1 WHERE id=$3', [location, instructions, event]);
 }
 
 export async function cancelShift(db: Query, shift: number, revision: number) {
-  const result = await db.query(`UPDATE shifts SET cancelled_at=$1,placement_revision=placement_revision+1
-    WHERE id=$2 AND placement_revision=$3 AND starts>$1 AND cancelled_at IS NULL`, [new Date().toISOString(), shift, revision]);
+  // Prüfe die Uhr erst nach einer möglichen Wartezeit auf die Zeilensperre.
+  await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
+  const result = await db.query(`WITH decision AS MATERIALIZED (SELECT clock_timestamp() AS at)
+    UPDATE shifts SET cancelled_at=to_char(decision.at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+      placement_revision=placement_revision+1 FROM decision
+    WHERE id=$1 AND placement_revision=$2 AND starts::timestamptz>decision.at AND cancelled_at IS NULL`, [shift, revision]);
   if (result.rowCount === 1) {
     await db.query('UPDATE events SET revision=revision+1 WHERE id=(SELECT event FROM shifts WHERE id=$1)', [shift]);
     return;
@@ -157,12 +164,16 @@ export async function cancelShift(db: Query, shift: number, revision: number) {
 }
 
 export async function inviteToShift(db: Query, shift: number, person: number, revision: number) {
+  const unavailable = 'Eine Einladung benötigt eine offene Einladungsschicht und ein aktives Poolmitglied.';
+  const locked = await first(db, `SELECT s.id FROM shifts s CROSS JOIN people p
+    WHERE s.id=$1 AND p.id=$2 FOR UPDATE OF s FOR SHARE OF p`, [shift, person]);
+  requireInput(locked, unavailable);
   const open = await first<{ placement_revision: number; invited: boolean }>(db, `SELECT placement_revision,
-    EXISTS (SELECT 1 FROM invitations WHERE shift=$1 AND person=$3) AS invited
-    FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL AND starts>$2
-    AND EXISTS (SELECT 1 FROM people WHERE id=$3 AND role='staff' AND status='active' AND access_suspended=0)`,
-  [shift, new Date().toISOString(), person]);
-  requireInput(open, 'Eine Einladung benötigt eine offene Einladungsschicht und ein aktives Poolmitglied.');
+    EXISTS (SELECT 1 FROM invitations WHERE shift=$1 AND person=$2) AS invited
+    FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL AND starts::timestamptz>clock_timestamp()
+    AND EXISTS (SELECT 1 FROM people WHERE id=$2 AND role='staff' AND status='active' AND access_suspended=0)`,
+  [shift, person]);
+  requireInput(open, unavailable);
   if (open.invited) return;
   requireInput(open.placement_revision === revision, 'Die Schicht hat sich geändert. Öffne den Einladungsdialog erneut.');
   const result = await db.query(`INSERT INTO invitations (shift,person)
@@ -172,10 +183,11 @@ export async function inviteToShift(db: Query, shift: number, person: number, re
 }
 
 export async function withdrawInvitation(db: Query, shift: number, person: number, attempt: FormDataEntryValue | null) {
-  const open = await first(db, `SELECT 1 FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL AND starts>$2`,
-    [shift, new Date().toISOString()]);
+  await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
+  const current = await first<{ attempt: string }>(db, 'SELECT attempt FROM invitations WHERE shift=$1 AND person=$2 FOR UPDATE', [shift, person]);
+  const open = await first(db, `SELECT 1 FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL
+    AND starts::timestamptz>clock_timestamp()`, [shift]);
   requireInput(open, 'Die Einladungsschicht ist nicht mehr offen.');
-  const current = await first<{ attempt: string }>(db, 'SELECT attempt FROM invitations WHERE shift=$1 AND person=$2', [shift, person]);
   const conflict = 'Die Einladung hat sich geändert oder wurde bereits beantwortet oder abgelehnt. Prüfe den aktuellen Stand an der Schicht.';
   requireInput(typeof attempt === 'string' && invitationAttempt.test(attempt), conflict);
   if (!current) return;
@@ -189,6 +201,9 @@ export async function withdrawInvitation(db: Query, shift: number, person: numbe
 
 export async function declineInvitation(db: Query, shift: number, person: number, attempt: FormDataEntryValue | null) {
   requireInput(typeof attempt === 'string' && invitationAttempt.test(attempt), changedInvitation);
+  const locked = await first(db, `SELECT i.attempt FROM shifts s JOIN invitations i ON i.shift=s.id
+    WHERE s.id=$1 AND i.person=$2 AND i.attempt=$3 FOR UPDATE OF s,i`, [shift, person, attempt]);
+  requireInput(locked, changedInvitation);
   const current = await first<{ declined: boolean }>(db, `SELECT declined_at IS NOT NULL AS declined FROM invitations i
     JOIN shifts s ON s.id=i.shift WHERE i.shift=$1 AND i.person=$2 AND i.attempt=$3
     AND s.visibility='invite' AND s.cancelled_at IS NULL AND s.starts::timestamptz>clock_timestamp()`, [shift, person, attempt]);
@@ -203,10 +218,12 @@ export async function declineInvitation(db: Query, shift: number, person: number
 }
 
 export async function releasePlace(db: Query, shift: number, person: number, revision: number) {
+  await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
+  await db.query('SELECT shift FROM responses WHERE shift=$1 AND person=$2 FOR UPDATE', [shift, person]);
   const result = await db.query(`UPDATE responses SET status='withdrawn',released_by_dispo=1,revision=revision+1
     WHERE shift=$1 AND person=$2 AND revision=$3 AND status='assigned'
-    AND EXISTS (SELECT 1 FROM shifts WHERE id=$1 AND starts>$4 AND cancelled_at IS NULL)`,
-  [shift, person, revision, new Date().toISOString()]);
+    AND EXISTS (SELECT 1 FROM shifts WHERE id=$1 AND starts::timestamptz>clock_timestamp() AND cancelled_at IS NULL)`,
+  [shift, person, revision]);
   if (result.rowCount === 1) {
     await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shift]);
     return;
@@ -218,15 +235,17 @@ export async function releasePlace(db: Query, shift: number, person: number, rev
 
 export async function withdraw(db: Query, shift: number, person: number, revision: number, status: string) {
   requireInput(status === 'assigned' || status === 'interested', 'Antwortstatus prüfen.');
-  const updated = await db.query(`UPDATE responses SET status='withdrawn'
+  await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
+  await db.query('SELECT shift FROM responses WHERE shift=$1 AND person=$2 FOR UPDATE', [shift, person]);
+  const updated = await db.query(`UPDATE responses SET status='withdrawn',withdrawn_from=status
     WHERE shift=$1 AND person=$2 AND revision=$3 AND status=$4
-    AND EXISTS (SELECT 1 FROM shifts WHERE id=responses.shift AND starts>$5 AND cancelled_at IS NULL)`,
-  [shift, person, revision, status, new Date().toISOString()]);
+    AND EXISTS (SELECT 1 FROM shifts WHERE id=responses.shift AND starts::timestamptz>clock_timestamp() AND cancelled_at IS NULL)`,
+  [shift, person, revision, status]);
   if (updated.rowCount === 1) {
     await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shift]);
     return;
   }
   const current = await first<Reply>(db, 'SELECT * FROM responses WHERE shift=$1 AND person=$2', [shift, person]);
-  requireInput(current?.status === 'withdrawn' && current.revision === revision,
+  requireInput(current?.status === 'withdrawn' && current.revision === revision && current.withdrawn_from === status,
     'Die Rückmeldung hat sich geändert oder die Schicht hat begonnen. Bitte prüfe den aktuellen Stand.');
 }
