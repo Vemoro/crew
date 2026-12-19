@@ -14,7 +14,6 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
     INSERT INTO crew_schema VALUES (1);
     CREATE TABLE events (id integer PRIMARY KEY);
     CREATE TABLE shifts (id integer PRIMARY KEY);
-    CREATE TABLE invitations (shift integer NOT NULL, person integer NOT NULL, PRIMARY KEY(shift,person));
     CREATE TABLE people (
       id integer PRIMARY KEY,
       auth_id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
@@ -26,6 +25,10 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
       access_revision integer NOT NULL DEFAULT 1,
       "createdAt" timestamptz NOT NULL DEFAULT now(),
       "updatedAt" timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE invitations (
+      shift integer NOT NULL REFERENCES shifts(id), person integer NOT NULL REFERENCES people(id),
+      PRIMARY KEY (shift,person)
     );
     INSERT INTO people (id,email,name,role,status,review_note,access_suspended,access_revision) VALUES
       (1,'mira@example.test','Mira Nord','staff','pending','Offene Altentscheidung',0,1),
