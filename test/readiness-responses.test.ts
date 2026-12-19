@@ -58,6 +58,13 @@ test('Bereitschaft verlangt einen wirksamen PostgreSQL-Konfliktschlüssel für R
   await apply();
   assert.equal((await snapshot()).responses[0].status, 'interested');
 
+  await pool.query(`DROP INDEX response_immediate;
+    CREATE UNIQUE INDEX response_repeated_key ON responses(shift,person,shift) INCLUDE (status);
+    DELETE FROM responses WHERE shift=11`);
+  await ready(200);
+  await apply();
+  assert.equal((await snapshot()).responses[0].status, 'interested');
+
   await pool.query('ALTER TABLE responses DROP COLUMN withdrawn_from; DELETE FROM crew_schema WHERE version=8');
   await ready(503);
 });
