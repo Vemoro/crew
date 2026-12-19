@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Pool } from 'pg';
 import { createCrewHandler } from '../src/server/request';
 import { webConfig } from '../src/server/web-config';
-import { createTestDatabase, encodeForm, seedPerson, type FormFields } from './runtime';
+import { createTestDatabase, encodeForm, seedPerson, waitForTestPoolClosure, type FormFields } from './runtime';
 
 test('Kontowechsel legt die neue Sitzung und den Widerruf gemeinsam fest', async t => {
   const { pool, close } = await createTestDatabase();
@@ -102,7 +102,10 @@ test('Kontowechsel legt die neue Sitzung und den Widerruf gemeinsam fest', async
 test('Ein in der datenbankseitigen Sitzungsabfrage wartender Wechsel überschreibt keine neue Sitzung', async t => {
   const { pool, url, close } = await createTestDatabase();
   const delayedPool = new Pool({ connectionString: url, max: 1, allowExitOnIdle: true });
-  t.after(async () => { await delayedPool.end(); await close(); });
+  const endDelayedPool = waitForTestPoolClosure(delayedPool);
+  t.after(async () => {
+    try { await endDelayedPool(); } finally { await close(); }
+  });
   const origin = 'http://127.0.0.1:8080';
   const config = webConfig({ CREW_ORIGIN: origin });
   const secret = process.env.CREW_AUTH_SECRET;
@@ -125,6 +128,7 @@ test('Ein in der datenbankseitigen Sitzungsabfrage wartender Wechsel überschrei
   const before = cookie(await signIn(handle, 'mira@example.test'));
   const busy = await delayedPool.connect();
   let winner: Response;
+  let loser: Response;
   const waiting = signIn(delayed, 'andi@example.test', before);
   try {
     for (let attempt = 0; delayedPool.waitingCount < 1 && attempt < 100; attempt++) await Bun.sleep(20);
@@ -132,8 +136,10 @@ test('Ein in der datenbankseitigen Sitzungsabfrage wartender Wechsel überschrei
     assert.match(await (await visit(handle, '/', before)).text(), /Mira Nord/);
     winner = await signIn(handle, 'leni@example.test', before);
     assert.equal(winner.status, 303);
-  } finally { busy.release(); }
-  const loser = await waiting;
+  } finally {
+    busy.release();
+    loser = await waiting;
+  }
   assert.equal(loser.status, 422);
   assert.equal(cookie(loser), '');
   assert.match(await loser.text(), /Öffne Crew erneut/);
