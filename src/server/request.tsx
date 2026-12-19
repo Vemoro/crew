@@ -158,7 +158,7 @@ async function reviewPublication(pool: Pool, session: string, form: FormData) {
   const audience = publishAudience(form.get('audience'));
   const draft = await first<{ title: string; event_title: string }>(pool,
     `SELECT s.title,e.title AS event_title FROM shifts s JOIN events e ON e.id=s.event
-     WHERE s.id=$1 AND s.visibility='draft' AND s.starts>$2 AND s.cancelled_at IS NULL`, [shift, new Date().toISOString()]);
+     WHERE s.id=$1 AND s.visibility='draft' AND s.starts::timestamptz>statement_timestamp() AND s.cancelled_at IS NULL`, [shift]);
   requireInput(draft, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
   return publishShiftPreview(current, shift, draft, audience, formSessionContext(session));
 }
