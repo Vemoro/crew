@@ -83,12 +83,21 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   assert.deepEqual(await Promise.all([stored(source.pool),stored(target.pool)]),original);
   assert.doesNotMatch(output(success),/mira@example.test|Mira Nord|Noa West|attempt|declined_at/);
 
+  const schemaEight = 'DROP TABLE event_desk_projects; DELETE FROM crew_schema WHERE version=9';
   const schemaSeven = 'ALTER TABLE responses DROP COLUMN withdrawn_from; DELETE FROM crew_schema WHERE version=8';
+  await source.pool.query(schemaEight);
+  const targetNine=command(sourceUrl,targetUrl);
+  assert.equal(targetNine.exitCode,1);
+  assert.equal(output(targetNine),'');
+  assert.match(targetNine.stderr.toString(),/Schema 6 bis 8/);
+  await target.pool.query(schemaEight);
+  assert.equal(output(command(sourceUrl,targetUrl)),output(success));
+
   await source.pool.query(schemaSeven);
   const newerTarget=command(sourceUrl,targetUrl);
   assert.equal(newerTarget.exitCode,1);
   assert.equal(output(newerTarget),'');
-  assert.match(newerTarget.stderr.toString(),/Schema 6 oder 7/);
+  assert.match(newerTarget.stderr.toString(),/Schema 6 bis 7/);
 
   await target.pool.query(schemaSeven);
   assert.equal(output(command(sourceUrl,targetUrl)),output(success));
@@ -101,14 +110,15 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   assert.equal(older.exitCode,0,older.stderr.toString());
   assert.deepEqual(JSON.parse(output(older)),expected);
   const olderSnapshot=await stored(target.pool);
+  await source.pool.query(schemaEight);
   await source.pool.query(schemaSeven);
   assert.equal(output(command(sourceUrl,targetUrl)),output(success));
-  await source.pool.query('INSERT INTO crew_schema VALUES(9)');
+  await source.pool.query('INSERT INTO crew_schema VALUES(10)');
   const unknownSource=command(sourceUrl,targetUrl);
   assert.equal(unknownSource.exitCode,1);
   assert.equal(output(unknownSource),'');
-  assert.match(unknownSource.stderr.toString(),/Crew-Schema 7 oder 8/);
-  await source.pool.query('DELETE FROM crew_schema WHERE version=9');
+  assert.match(unknownSource.stderr.toString(),/Crew-Schema 7 bis 9/);
+  await source.pool.query('DELETE FROM crew_schema WHERE version=10');
 
   const duplicate=new URL(source.url);
   duplicate.searchParams.set('application_name','comparison');
@@ -125,7 +135,7 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   const wrongVersion=command(sourceUrl,targetUrl);
   assert.equal(wrongVersion.exitCode,1);
   assert.equal(output(wrongVersion),'');
-  assert.match(wrongVersion.stderr.toString(),/Schema 6 oder 7/);
+  assert.match(wrongVersion.stderr.toString(),/Schema 6 bis 7/);
   await target.pool.query('INSERT INTO crew_schema VALUES (6)');
   await target.pool.query(`REVOKE SELECT ON invitations FROM ${role}`);
   const denied=command(sourceUrl,targetUrl);
