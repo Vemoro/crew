@@ -10,7 +10,7 @@ test('Migration 9 ergänzt den Desk-Bezug und erhält Einladungen, Rücknahmen u
   t.after(close);
   const person = await seedPerson(pool, 'mira@example.test', 'Mira Muster', 'synthetic-desk-migration-password');
   await pool.query(`DROP TABLE event_desk_projects;
-    DELETE FROM crew_schema WHERE version=9;
+    DELETE FROM crew_schema WHERE version>=9;
     INSERT INTO events(id,title,location,reference) VALUES (10,'Aufbau','Halle','Alt-10');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     VALUES (11,10,'Aufbau','2099-01-03T11:00:00.000Z','2099-01-03T12:00:00.000Z',2,8000,'[]','[]','invite'),
@@ -23,7 +23,7 @@ test('Migration 9 ergänzt den Desk-Bezug und erhält Einladungen, Rücknahmen u
   await migrate(pool);
   await migrate(pool);
   assert.deepEqual((await pool.query('SELECT version FROM crew_schema ORDER BY version')).rows.map(row => row.version),
-    [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   assert.deepEqual((await pool.query('SELECT * FROM invitations')).rows, invitations);
   assert.deepEqual((await pool.query('SELECT * FROM responses')).rows, replies);
   assert.deepEqual((await pool.query('SELECT reference FROM events WHERE id=10')).rows, [{ reference: 'Alt-10' }]);

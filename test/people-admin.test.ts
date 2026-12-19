@@ -46,11 +46,12 @@ test("Der Betreiber exportiert und bereinigt genau ein Profil und erhält histor
     INSERT INTO invitations (shift,person,declined_at) VALUES (4,3,'2026-01-01T10:00:00.000Z');
     INSERT INTO auth_sessions ("userId",token,"expiresAt")
       SELECT auth_id,CASE WHEN id=3 THEN 'mira-session' ELSE 'leni-session' END,now()+interval '1 day' FROM people WHERE id IN (2,3);
-    INSERT INTO qualification_requests (person,name,note,state) VALUES (3,'stufe 2','Miras Nachforderung','submitted'),
+    INSERT INTO qualification_requests (person,name,note,state) VALUES (3,'stufe 2','Miras Nachforderung','replacement_required'),
       (3,'stufe 4','Miras zurückgenommene Nachforderung','withdrawn'),(2,'stufe 3','Lenis Nachforderung','open');`);
   const pdf = Buffer.from("%PDF-1.4\nMiras synthetischer Inhalt\n%%EOF\n");
   const qualification = (...values: [id: number, person: number, name: string, evidence: Buffer]) => db.query("INSERT INTO qualifications (id,person,name,evidence) VALUES ($1,$2,$3,$4)", values);
   await qualification(19, 3, "stufe 2", pdf);
+  await db.query("UPDATE qualifications SET verified=1,valid_until='2000-01-01' WHERE id=19");
   await qualification(18, 2, "stufe 3", Buffer.from("%PDF-1.4\nLenis synthetischer Inhalt\n%%EOF\n"));
 
   const exported = call("export", mira, output);
@@ -64,7 +65,7 @@ test("Der Betreiber exportiert und bereinigt genau ein Profil und erhält histor
   assert.equal(manifest.invitations.find((entry: { shift_id: number }) => entry.shift_id === 4).declined_at, "2026-01-01T10:00:00.000Z");
   assert.equal(manifest.responses[0].status, "assigned");
   assert.deepEqual(manifest.responses[0].answers, ["Miras Antwort"]);
-  assert.equal(manifest.qualification_requests[0].state, "submitted");
+  assert.equal(manifest.qualification_requests[0].state, "replacement_required");
   assert.equal(manifest.qualification_requests[1].state, "withdrawn");
   assert.doesNotMatch(json, /leni|mira-hash|mira-session|secret/i);
   assert.equal(call("export", mira, output).status, 1);

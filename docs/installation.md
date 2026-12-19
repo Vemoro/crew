@@ -74,6 +74,10 @@ Schema 8 merkt bei neu gespeicherten Personalabsagen und Interessenrückzügen d
 
 Schema 9 ergänzt den gespeicherten Desk-Projektbezug. Bestehende Einsätze behalten ihre bisherigen Referenzen. Halte beim Rückweg den Dienst geschlossen und verwende die zum Stand mit Schema 8 passende Vorupdate-Sicherung. Prüfe im Zuge des Wiederanlaufs die seit der Sicherung erfassten Einsätze und Projektzuordnungen. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 10 ergänzt den Aufgabenstatus „Ersatz erforderlich“. Vorhandene Nachforderungen behalten ihren Status. Fordere nach erfolgreichem `/ready` als Dispo einen Nachweis von einem aktiven synthetischen Poolmitglied an. Reiche als Personal einen gleichnamigen abgelaufenen Nachweis ein und markiere ihn als Dispo als geprüft. Beide Rollen sehen danach den offenen Ersatzbedarf. Prüfe an einer Aufgabe die Einreichung und Prüfung eines gültigen Ersatzes. Verwende für die Probe der Rücknahme eine zweite Aufgabe mit offenem Ersatzbedarf.
+
+Für den Rückweg verwende den passenden Anwendungsstand und einen getrennten Restore der Vorupdate-Sicherung aus Schema 9. Schema 9 bildet den Status „Ersatz erforderlich“ nicht ab. Sichere vor der Umschaltung den Überblick über offene Ersatzfälle aus dem aktuellen Stand und gleiche seit der Sicherung erfasste oder bearbeitete Nachweise und Aufgaben mit der Dispo ab. [Sicherung und Wiederherstellung](sicherung.md)
+
 ## Zugang sperren oder wiederherstellen
 
 Personal und Dispo wählen unten in der Navigation bei ihrem Kontonamen **Passwort ändern**. Öffne auf dem Smartphone zuerst **Menü**. Gib das bisherige Passwort ein und bestätige das neue Passwort. Es muss sich vom bisherigen unterscheiden und 12 bis 128 Zeichen ohne Zeilenumbruch enthalten. Anschließend meldet Crew alle bisherigen Sitzungen dieses Kontos ab. Melde dich mit dem neuen Passwort wieder an.
