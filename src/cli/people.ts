@@ -53,7 +53,7 @@ async function erasePerson(db: Query, email: string, confirmedId: number) {
   requireInput(person.id === confirmedId, 'Die Profil-ID stimmt nicht mit dem derzeitigen Konto überein.');
   const blocked = await rows<{ id: number; starts: string; ends: string }>(db, `SELECT s.id,s.starts,s.ends FROM shifts s
     JOIN responses r ON r.shift=s.id WHERE r.person=$1 AND r.status='assigned'
-      AND s.cancelled_at IS NULL AND s.ends>$2 ORDER BY s.starts,s.id`, [person.id, new Date().toISOString()]);
+      AND s.cancelled_at IS NULL AND s.ends::timestamptz>statement_timestamp() ORDER BY s.starts,s.id`, [person.id]);
   requireInput(blocked.length === 0, 'Offene Einteilungen zuerst klären. ' + blocked
     .map(shift => `Schicht #${shift.id} (${shift.starts} bis ${shift.ends})`).join(', '));
   await db.query(`UPDATE shifts SET anonymous_assigned=anonymous_assigned+1 WHERE id IN
