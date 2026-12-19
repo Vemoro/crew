@@ -2,6 +2,10 @@ import { createHash } from 'node:crypto';
 import { EvidenceInputError, FormFieldError, FormSessionError, InputError, requireInput } from './inputs';
 
 const maxBody = 2_200_000;
+const maxListLines = 10;
+const maxListLineLength = 200;
+const maxListContentLength = maxListLines * maxListLineLength;
+export const maxQuestionInputLength = maxListContentLength + maxListLines - 1;
 
 export function formSessionContext(session?: string) {
   return session ? createHash('sha256').update('crew-form-session\0').update(session).digest('hex') : '';
@@ -41,8 +45,10 @@ export function eventCreationRequest(form?: FormData) {
 }
 
 export function lines(form: FormData, key: string) {
-  const values = field(form, key, 2000, false).split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-  if (values.length > 10 || values.some(value => value.length > 200)) {
+  // Ein nativer Formular-POST kann pro Zeilenumbruch zwei Zeichen übermitteln.
+  const max = key === 'questions' ? maxListContentLength + 2 * (maxListLines - 1) : maxListContentLength;
+  const values = field(form, key, max, false).split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+  if (values.length > maxListLines || values.some(value => value.length > maxListLineLength)) {
     throw new FormFieldError("Bis zu zehn Zeilen mit je 200 Zeichen sind möglich.", key);
   }
   return values;

@@ -2,7 +2,7 @@ import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { rows, type Query } from '../server/db';
-import { eventCreationRequest } from '../server/forms';
+import { eventCreationRequest, maxQuestionInputLength } from '../server/forms';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import type { ShiftTimeErrors } from '../server/shift-time';
@@ -94,8 +94,9 @@ function ShiftForm({ event, timezone, attempt, formContext, failure }: {
         name="apply" maxLength={2000} autoFocus={Boolean(error('apply'))} defaultValue={valueOf(form,'apply')}/>}</Field>
       <Field title="Vor Einteilung nötig (eine Qualifikation pro Zeile)" error={error('assign')}>{control => <textarea {...control}
         name="assign" maxLength={2000} autoFocus={Boolean(error('assign'))} defaultValue={valueOf(form,'assign')}/>}</Field>
-      <Field title="Pflichtfragen (eine Frage pro Zeile)" error={error('questions')}>{control => <textarea {...control} name="questions"
-        maxLength={2000} autoFocus={Boolean(error('questions'))} defaultValue={valueOf(form,'questions')}/>}</Field>
+      <Field title="Pflichtfragen (eine Frage pro Zeile)" hint="Bis zu zehn Fragen mit je 200 Zeichen." error={error('questions')}>
+        {control => <textarea {...control} name="questions" maxLength={maxQuestionInputLength}
+          autoFocus={Boolean(error('questions'))} defaultValue={valueOf(form,'questions')}/>}</Field>
       <Submit>Schichtentwurf speichern</Submit></Form></details>;
 }
 
