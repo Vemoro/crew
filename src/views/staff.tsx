@@ -171,6 +171,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       <Profile user={user} qualifications={await loadQualifications(db, user.id)} today={today} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
   const now = time.toISOString();
   const [shifts, { qualifications, requests }] = await Promise.all([portalShifts(db, user.id, now), loadPortalProofs(db, user.id)]);
+  const completedRequests = requests.filter(request => request.state === 'done');
   const openQualificationTasks = requests.filter(request => request.state === 'open' || request.state === 'replacement_required').length;
   const responses = shifts.filter(shift => shift.reply_status !== null);
   const requestName = requestKey ? requests.find(request => request.state === 'open' &&
@@ -220,11 +221,12 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         <ShiftList shifts={history} timezone={timezone} empty="Du hast keine vergangenen Rückmeldungen."
           render={replyStatus}/>
       </details>}</Box>
-    <Box title="Aufgaben" id="aufgaben" tabIndex={-1}><Requests entries={requests} actions={request => request.state === 'open' &&
+    <Box title="Aufgaben" id="aufgaben" tabIndex={-1}><Requests entries={requests.filter(request => request.state !== 'done')} actions={request => request.state === 'open' &&
       <a href={`/?nachforderung=${requestedNameKey(profileOptions.formContext, request)}#qualifikation-einreichen`}
         aria-label={`Bezeichnung übernehmen: ${request.name}`} tabIndex={0}>Bezeichnung übernehmen</a>}/>{user.review_note && <p>{user.review_note}</p>}
       {tasks.length ? <><ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul>
-        <p><a href="/#profil">Qualifikationen ansehen</a></p></> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}</Box>
+        <p><a href="/#profil">Qualifikationen ansehen</a></p></> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}
+      {completedRequests.length > 0 && <details><summary>Erledigte Nachweisaufgaben</summary><Requests entries={completedRequests}/></details>}</Box>
     <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
 }
 
