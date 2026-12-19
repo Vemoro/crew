@@ -32,6 +32,10 @@ HOST=127.0.0.1 PORT=8080 TZ=Europe/Berlin bun run start
 
 Die Beispiele verwenden eine POSIX-Shell. In PowerShell entfernst du das Initialpasswort mit `Remove-Item Env:CREW_ADMIN_PASSWORD`. Starte für Entwicklungsänderungen nach der Schemaeinrichtung `bun run dev --host 127.0.0.1 --port 8080`.
 
+Ein laufender Crew-Dienst meldet über `/ready` bei einem erreichbaren, noch leeren Datenbankschema HTTP 503 mit einem Migrationshinweis. Führe die Migration wie oben für deine Betriebsart beschrieben aus und prüfe anschließend auf HTTP 200. Wenn in einer bestehenden Installation die Versionsrelation fehlt oder die Bereitschaftsabfrage wegen fehlender Leserechte scheitert, meldet der Endpunkt HTTP 500. Prüfe dann vor weiteren Schritten die konfigurierte Verbindung und den Datenbankbestand.
+
+Bei passendem Schema prüft `/ready` zusätzlich die Sitzungsrelation über beide Laufzeitverbindungen und die Rückmeldungsrelation über die Fachverbindung. Die Prüfung liest aus diesen Relationen keine Datensätze. Führe nach einem Restore weiterhin die funktionale Abnahme für Anmeldung und Planung durch. [Sicherung und Wiederherstellung](sicherung.md)
+
 ## Desk-Projekt beim Anlegen eines Einsatzes übernehmen
 
 Setze optional `CREW_DESK_ORIGIN` auf die HTTPS-Adresse deiner Desk-Installation ohne Pfad und `CREW_DESK_READ_TOKEN` auf einen Desk-Lesetoken. Unter Compose hinterlegst du beide Werte in der geschützten `.env`. Im nativen Betrieb setzt du sie in der geschützten Umgebung des Crew-Webdienstes. Der Lesetoken kann alle über die Desk-Lese-API freigegebenen Projekte lesen. Halte den Wert von Benutzeroberflächen, Protokollen und Versionsverwaltung fern.
