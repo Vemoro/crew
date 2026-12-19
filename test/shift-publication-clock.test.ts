@@ -134,6 +134,11 @@ test('Entwurfsänderung prüft die alte und die vorgeschlagene Startzeit in Post
     `SELECT to_char((clock_timestamp()+interval '30 minutes') AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI') AS minute`);
   try {
     globalThis.Date = SkewedDate as DateConstructor;
+    const invalid = await edit({ ...fields, shift: 11, pay: 'ungültig' });
+    assert.equal(invalid.status, 422);
+    const invalidForm = await invalid.text();
+    assert.match(invalidForm, /Gib die Vergütung in Euro mit höchstens zwei Nachkommastellen ein/);
+    assert.match(invalidForm, /name="pay"[^>]*value="ungültig"/);
     assert.equal((await edit({ ...fields, shift: 11, starts: minute })).status, 303);
   } finally { globalThis.Date = RealDate; }
   assert.deepEqual(await state(), [
