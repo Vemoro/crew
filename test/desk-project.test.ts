@@ -40,6 +40,7 @@ test('Dispo übernimmt einen geprüften Desk-Bezug über die wiederholbare Einsa
     else process.env.CREW_AUTH_SECRET=old;
   });
   const id='9e3dc115-8c95-4b2f-a248-83d0c2d7adce';
+  const missingId='9e3dc115-8c95-4b2f-a248-83d0c2d7adcf';
   const token='synthetic-desk-read-token';
   const origin='http://127.0.0.1:41768';
   const password='synthetic-desk-project-login';
@@ -54,8 +55,10 @@ test('Dispo übernimmt einen geprüften Desk-Bezug über die wiederholbare Einsa
   const desk=Bun.serve({hostname:'127.0.0.1',port:0,fetch(request) {
     calls++;
     assert.equal(request.method,'GET');
-    assert.equal(new URL(request.url).pathname,'/api/v1/projects/'+id);
     assert.equal(request.headers.get('authorization'),'Bearer '+token);
+    const path=new URL(request.url).pathname;
+    if (path==='/api/v1/projects/'+missingId) return new Response(null,{status:503});
+    assert.equal(path,'/api/v1/projects/'+id);
     if (mode==='redirect') return Response.redirect(other.url.href);
     if (mode==='missing') return new Response(null,{status:404});
     if (mode==='unauthorized') return new Response(null,{status:403});
@@ -118,9 +121,31 @@ test('Dispo übernimmt einen geprüften Desk-Bezug über die wiederholbare Einsa
   assert.equal(first.status,200);
   const firstHtml=await first.text();
   assert.match(firstHtml,/data-entry-focus="true">Desk-Projekt <strong>Büroinstallation/);
+  assert.match(firstHtml,/<input\b(?=[^>]*\bname="title")(?=[^>]*\bvalue="Büroinstallation")[^>]*>/);
   assert.doesNotMatch(firstHtml,/Nicht übernehmen|2032-05-17|synthetic-desk-read-token/);
-  const form=formFrom(firstHtml);
-  const data={...form,title:'Einsatz vor Ort',location:'Musterhalle',reference:'Lokal-17'};
+  const draftInput={title:'Einsatz vor Ort',location:'Musterhalle',reference:'Lokal-17',instructions:'Treffpunkt Tor 4\nMaterial liegt bereit.'};
+  const filledPreview=await visit('/dispo/desk-projekt',admin,{...draftInput,deskLink:link,formContext:initial.formContext});
+  assert.equal(filledPreview.status,200);
+  function assertDraft(html: string) {
+    assert.match(html,/<input\b(?=[^>]*\bname="title")(?=[^>]*\bvalue="Einsatz vor Ort")[^>]*>/);
+    assert.match(html,/<input\b(?=[^>]*\bname="location")(?=[^>]*\bvalue="Musterhalle")[^>]*>/);
+    assert.match(html,/<input\b(?=[^>]*\bname="reference")(?=[^>]*\bvalue="Lokal-17")[^>]*>/);
+    assert.match(html,/<textarea\b[^>]*\bname="instructions"[^>]*>Treffpunkt Tor 4\nMaterial liegt bereit\.<\/textarea>/);
+  }
+  const filledHtml=await filledPreview.text();
+  assertDraft(filledHtml);
+  const form=formFrom(filledHtml);
+  const data={...form,...draftInput};
+  const failedPreview=await visit('/dispo/desk-projekt',admin,{...data,deskLink:desk.url.origin+'/#projects/'+missingId});
+  assert.equal(failedPreview.status,422);
+  const failedHtml=await failedPreview.text();
+  assertDraft(failedHtml);
+  assert.match(failedHtml,/Das Desk-Projekt konnte nicht abgerufen werden/);
+  const manual=formFrom(failedHtml);
+  assert.equal(manual.deskProof,undefined);
+  assert.equal(manual.deskProject,undefined);
+  assert.notEqual(manual.creationRequest,form.creationRequest);
+  assert.equal((await pool.query('SELECT id FROM events')).rowCount,0);
   assert.equal((await visit('/dispo/einsatz',admin,{...data,deskProject:'0'.repeat(36)})).status,422);
   const invalid=await visit('/dispo/einsatz',admin,{...data,location:''});
   assert.equal(invalid.status,422);
@@ -144,8 +169,10 @@ test('Dispo übernimmt einen geprüften Desk-Bezug über die wiederholbare Einsa
   assert.match(secondHtml,/Bereits verknüpft mit/);
   assert.equal((await visit('/dispo/einsatz',admin,{...formFrom(secondHtml),title:'Zweiter Einsatz',location:'Musterhalle'})).status,303);
   mode='offline';
-  const manual=formFrom(await (await visit('/dispo',admin)).text());
-  assert.equal((await visit('/dispo/einsatz',admin,{...manual,title:'Manueller Einsatz',location:'Musterhalle'})).status,303);
+  const manualStored=await visit('/dispo/einsatz',admin,{...manual,...draftInput});
+  assert.equal(manualStored.status,303);
+  assert.notEqual(manualStored.headers.get('location'),stored.headers.get('location'));
+  assert.equal((await visit('/dispo/einsatz',admin,{...manual,...draftInput})).headers.get('location'),manualStored.headers.get('location'));
   assert.equal((await pool.query('SELECT id FROM events')).rowCount,3);
   assert.equal((await pool.query('SELECT event FROM event_desk_projects')).rowCount,2);
   assert.equal((await pool.query('SELECT id FROM shifts')).rowCount,0);
