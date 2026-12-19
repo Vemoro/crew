@@ -105,11 +105,11 @@ export async function respond(db: Query, shiftId: number, person: number, revisi
   const current = await first<Reply>(db, 'SELECT * FROM responses WHERE shift=$1 AND person=$2', [shiftId, person]);
   const submittedAnswers = JSON.stringify(answers);
   const replay = current?.status === 'interested' && current.revision === revision + 1 && current.answers === submittedAnswers;
-  if (replay) return;
-  if (shift.started) throw new ShiftStartedError();
-  requireInput(current ? current.status === 'withdrawn' && current.revision === revision : revision === 0, changedInterest);
+  if (!replay && shift.started) throw new ShiftStartedError();
+  requireInput(replay || (current ? current.status === 'withdrawn' && current.revision === revision : revision === 0), changedInterest);
   requireInput((await missingQualifications(db, shift, person, 'apply', timezone)).length === 0,
     'Für diese Bewerbung fehlen geprüfte Qualifikationen.');
+  if (replay) return;
   const questions = JSON.parse(shift.questions) as string[];
   const answerError = 'Bitte beantworte alle Fragen mit höchstens 2.000 Zeichen pro Antwort.';
   if (answers.length !== questions.length) throw new InterestAnswerCountError(answerError);

@@ -105,6 +105,25 @@ test('Wartende Wiederbewerbung und Einteilung prüfen den Beginn nach der Zeilen
   }
 });
 
+test('Eine wiederholte Bewerbung benötigt weiterhin die geprüfte Pflichtqualifikation', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const person = await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
+  await seedShifts(pool);
+  await pool.query(`UPDATE shifts SET requirements='[{"name":"funk","timing":"apply"}]' WHERE id=11`);
+  await pool.query("INSERT INTO qualifications (id,person,name,verified) VALUES (1,$1,'funk',1)", [person.id]);
+  const apply = () => writeTransaction(pool, db => respond(db, 11, person.id, 0, ['Synthetische Antwort'], timezone, null));
+  await apply();
+  const saved = (await pool.query('SELECT * FROM responses')).rows;
+  await pool.query('UPDATE qualifications SET verified=0 WHERE id=1');
+  await assert.rejects(apply, /fehlen geprüfte Qualifikationen/);
+  await pool.query("UPDATE shifts SET starts='2020-01-01T10:00:00.000Z' WHERE id=11");
+  await assert.rejects(apply, /fehlen geprüfte Qualifikationen/);
+  await pool.query('UPDATE qualifications SET verified=1 WHERE id=1');
+  await apply();
+  assert.deepEqual((await pool.query('SELECT * FROM responses')).rows, saved);
+});
+
 test('Portale bestätigen nach Schichtbeginn ausschließlich gültige bereits gespeicherte Aktionen', async t => {
   const database = await createTestDatabase();
   const db = database.pool;
