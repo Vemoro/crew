@@ -96,7 +96,7 @@ async function checkReadiness(pool: Pool, authPool: Pool, method: string, respon
     first<{ invitation_key: boolean }>(pool, `SELECT (SELECT application_revision FROM people LIMIT 1),
       (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
       (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
-      (SELECT ROW(shift,person,status,answers,revision,released_by_dispo) FROM responses LIMIT 0),
+      (SELECT ROW(shift,person,status,answers,revision,released_by_dispo,withdrawn_from) FROM responses LIMIT 0),
       (SELECT ROW(${sessionFields}) FROM auth_sessions LIMIT 0),
       (SELECT attempt FROM invitations LIMIT 1), (SELECT declined_at FROM invitations LIMIT 1),
       EXISTS (
