@@ -10,15 +10,20 @@ export interface ShiftFormFailure {
   timeErrors?: ShiftTimeErrors;
 }
 
-export function ShiftForm({ event, timezone, attempt, formContext, failure }: {
-  event: CrewEvent; timezone: string; attempt: string; formContext: string; failure?: ShiftFormFailure;
+export function ShiftForm({ event, timezone, attempt, formContext, failure, template }: {
+  event: CrewEvent; timezone: string; attempt: string; formContext: string; failure?: ShiftFormFailure; template?: Shift | null;
 }) {
-  return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary>
+  const prepared = template !== undefined;
+  const form = failure?.form ?? (template ? copyDraftFields(template) : undefined);
+  return <details open={Boolean(failure) || prepared}>
+    <summary id={`schicht-anlegen-${event.id}`} data-entry-focus={prepared || undefined}>Schicht hinzufügen</summary>
     <Alert message={failure?.field || failure?.timeErrors ? undefined : failure?.message} focus={!failure?.form}/>
+    {template === null && <Alert message="Die Schichtvorlage ist in diesem Einsatz nicht verfügbar."/>}
+    {template && <p>Vorlage „{template.title}“ übernommen. Gib Beginn und Ende des neuen Entwurfs ein.</p>}
     <Form action="/dispo/schicht"><Hidden name="event" value={event.id}/>
       <Hidden name="shiftAttempt" value={valueOf(failure?.form, 'shiftAttempt', attempt)}/>
       <Hidden name="formContext" value={formContext}/>
-      <ShiftFields timezone={timezone} form={failure?.form} failure={failure}/>
+      <ShiftFields timezone={timezone} form={form} failure={failure}/>
       <Submit>Schichtentwurf speichern</Submit></Form></details>;
 }
 
@@ -49,7 +54,7 @@ function ShiftFields({ timezone, form, failure }: { timezone: string; form?: For
     </>;
 }
 
-function storedDraftValues(shift: Shift, timezone: string) {
+function copyDraftFields(shift: Shift) {
   const form = new FormData();
   form.set('title', shift.title);
   form.set('slots', String(shift.slots));
@@ -59,6 +64,11 @@ function storedDraftValues(shift: Shift, timezone: string) {
     form.set(timing, requirements.filter(requirement => requirement.timing === timing).map(requirement => requirement.name).join('\n'));
   }
   form.set('questions', (JSON.parse(shift.questions) as string[]).join('\n'));
+  return form;
+}
+
+function storedDraftValues(shift: Shift, timezone: string) {
+  const form = copyDraftFields(shift);
   for (const field of ['starts', 'ends'] as const) {
     const stored = storedLocalTime(shift[field], timezone);
     form.set(field, stored.minute);
