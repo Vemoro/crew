@@ -19,7 +19,7 @@ const responseReturn = { href: '/#bewerbungen', label: 'Zu meinen Rückmeldungen
 const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
 
 function staffFormReturn(path: string) {
-  if (path === '/absagen' || path === '/interesse') return responseReturn;
+  if (path === '/absagen' || path === '/interesse' || path === '/einladung-ablehnen') return responseReturn;
   if (profileFormPath(path)) return profileReturn;
 }
 
@@ -27,7 +27,7 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
   if (user.role === 'staff' && profileFormPath(path)) requireFormSession(form, formSessionContext(session));
   if (user.role === 'staff' && path === '/interesse') requireFormSession(form, formSessionContext(session),
     'Das Formular gehört zu einer früheren Sitzung. Bitte öffne die Schichtdetails erneut.');
-  if (user.role === 'staff' && path === '/absagen') requireFormSession(form, formSessionContext(session),
+  if (user.role === 'staff' && (path === '/absagen' || path === '/einladung-ablehnen')) requireFormSession(form, formSessionContext(session),
     'Das Formular gehört zu einer früheren Sitzung. Bitte öffne deine aktuellen Rückmeldungen.');
   if (user.role === 'admin' && path === '/dispo/sichtbarkeit') {
     requireFormSession(form, formSessionContext(session),
@@ -51,7 +51,7 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Prüfe die Rückmeldungen erneut an der aktuellen Schicht.');
   }
-  if (user.role === 'admin' && path === '/dispo/einladen') {
+  if (user.role === 'admin' && (path === '/dispo/einladen' || path === '/dispo/einladung-zuruecknehmen')) {
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Öffne den Einladungsdialog erneut an der aktuellen Schicht.');
   }
@@ -86,14 +86,34 @@ function returnShift(value: unknown) {
   return typeof value === 'string' && /^\d{1,10}$/.test(value) ? recordId(value) : undefined;
 }
 
-async function checkReadiness(pool: Pool, method: string, respond: ReturnType<typeof createResponder>) {
+async function checkReadiness(pool: Pool, authPool: Pool, method: string, respond: ReturnType<typeof createResponder>) {
   const headers = { 'Content-Type': 'text/plain' };
   if (!await schemaReady(pool)) {
     return respond(method === 'HEAD' ? null : 'Crew benötigt die aktuelle Datenbankmigration.', 503, headers);
   }
-  await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
-    (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
-    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1)`);
+  const sessionFields = 'id, "userId", token, "expiresAt", "createdAt", "updatedAt", "ipAddress", "userAgent"';
+  const [checks] = await Promise.all([
+    first<{ invitation_key: boolean }>(pool, `SELECT (SELECT application_revision FROM people LIMIT 1),
+      (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
+      (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
+      (SELECT ROW(shift,person,status,answers,revision,released_by_dispo,withdrawn_from) FROM responses LIMIT 0),
+      (SELECT ROW(${sessionFields}) FROM auth_sessions LIMIT 0),
+      (SELECT attempt FROM invitations LIMIT 1), (SELECT declined_at FROM invitations LIMIT 1),
+      EXISTS (
+        SELECT 1 FROM pg_catalog.pg_index i
+        JOIN pg_catalog.pg_attribute shift_column ON shift_column.attrelid=i.indrelid AND shift_column.attname='shift'
+        JOIN pg_catalog.pg_attribute person_column ON person_column.attrelid=i.indrelid AND person_column.attname='person'
+        WHERE i.indrelid=pg_catalog.to_regclass('invitations')
+          AND i.indisunique AND i.indimmediate AND i.indisvalid AND i.indisready AND i.indislive
+          AND i.indpred IS NULL AND i.indnkeyatts=2
+          AND shift_column.attnum IN (i.indkey[0],i.indkey[1])
+          AND person_column.attnum IN (i.indkey[0],i.indkey[1])
+      ) AS invitation_key`),
+    authPool.query(`SELECT ${sessionFields} FROM auth_sessions LIMIT 0`),
+  ]);
+  if (!checks?.invitation_key) {
+    return respond(method === 'HEAD' ? null : 'Die Anfrage konnte nicht abgeschlossen werden.', 500, headers);
+  }
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 
@@ -131,7 +151,8 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
       form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined,
       timeErrors: error instanceof ShiftTimeInputError ? error.fields : undefined };
   }
-  if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen','/dispo/sichtbarkeit'].includes(path)
+  if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen',
+    '/dispo/einladung-zuruecknehmen','/dispo/sichtbarkeit'].includes(path)
     && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
     return { shift, message, audienceError: error instanceof VisibilityInputError, shiftStarted: error instanceof ShiftStartedError };
   }
@@ -158,7 +179,7 @@ async function reviewPublication(pool: Pool, session: string, form: FormData) {
   const audience = publishAudience(form.get('audience'));
   const draft = await first<{ title: string; event_title: string }>(pool,
     `SELECT s.title,e.title AS event_title FROM shifts s JOIN events e ON e.id=s.event
-     WHERE s.id=$1 AND s.visibility='draft' AND s.starts>$2 AND s.cancelled_at IS NULL`, [shift, new Date().toISOString()]);
+     WHERE s.id=$1 AND s.visibility='draft' AND s.starts::timestamptz>statement_timestamp() AND s.cancelled_at IS NULL`, [shift]);
   requireInput(draft, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
   return publishShiftPreview(current, shift, draft, audience, formSessionContext(session));
 }
@@ -263,7 +284,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     let session: string | undefined;
     let form: FormData | undefined;
     try {
-      if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) return await checkReadiness(pool, request.method, respond);
+      if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) return await checkReadiness(pool, authPool, request.method, respond);
       if (path === '/api/auth' || path.startsWith('/api/auth/')) return respond(notice('Die Seite ist nicht verfügbar.'), 404);
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);

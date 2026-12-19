@@ -24,6 +24,7 @@ test('Startgrenze gilt noch im INSERT, bei erneuter Bewerbung und im UPDATE zur 
   const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
   await seedShifts(pool);
   await pool.query(`INSERT INTO invitations (shift,person) VALUES (12,$1),(14,$1)`, [mira.id]);
+  const invitation = (await pool.query<{ attempt: string }>('SELECT attempt FROM invitations WHERE shift=12')).rows[0].attempt;
   await pool.query(`INSERT INTO responses (shift,person,status,answers,revision,released_by_dispo) VALUES
     (12,$1,'withdrawn','["Frühere Antwort"]',3,1),(13,$1,'interested','["Offene Antwort"]',4,0),
     (14,$1,'interested','["Weitere Antwort"]',2,0)`, [mira.id]);
@@ -32,8 +33,8 @@ test('Startgrenze gilt noch im INSERT, bei erneuter Bewerbung und im UPDATE zur 
     shift: await first(pool, 'SELECT placement_revision,anonymous_assigned,slots FROM shifts WHERE id=$1', [id]),
   });
   const cases: { shift: number; write: string; submit: (db: Query) => Promise<void> }[] = [
-    { shift: 11, write: 'INSERT INTO responses', submit: db => respond(db, 11, mira.id, 0, ['Neue Antwort'], timezone) },
-    { shift: 12, write: 'INSERT INTO responses', submit: db => respond(db, 12, mira.id, 3, ['Erneute Antwort'], timezone) },
+    { shift: 11, write: 'INSERT INTO responses', submit: db => respond(db, 11, mira.id, 0, ['Neue Antwort'], timezone, null) },
+    { shift: 12, write: 'INSERT INTO responses', submit: db => respond(db, 12, mira.id, 3, ['Erneute Antwort'], timezone, invitation) },
     { shift: 13, write: "UPDATE responses SET status='assigned'", submit: db => assign(db, 13, mira.id, 4, timezone) },
     { shift: 14, write: "UPDATE responses SET status='assigned'", submit: db => assign(db, 14, mira.id, 2, timezone) },
   ];
@@ -58,6 +59,49 @@ test('Startgrenze gilt noch im INSERT, bei erneuter Bewerbung und im UPDATE zur 
     }), started);
     assert.ok(reachedWrite);
     assert.deepEqual(await snapshot(shift), before);
+  }
+});
+
+test('Wartende Wiederbewerbung und Einteilung prüfen den Beginn nach der Zeilensperre', { timeout: 15_000 }, async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
+  await seedShifts(pool);
+  await pool.query(`INSERT INTO responses (shift,person,status,answers,revision,withdrawn_from) VALUES
+    (11,$1,'withdrawn','["Frühere Antwort"]',1,'interested'),(13,$1,'interested','["Offene Antwort"]',1,NULL)`, [mira.id]);
+
+  const cases = [
+    { shift: 11, submit: (db: Query) => respond(db, 11, mira.id, 1, ['Erneute Antwort'], timezone, null) },
+    { shift: 13, submit: (db: Query) => assign(db, 13, mira.id, 1, timezone) },
+  ];
+  for (const { shift, submit } of cases) {
+    await pool.query(`UPDATE shifts SET starts=to_char((clock_timestamp()+interval '2 seconds') AT TIME ZONE 'UTC',
+      'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') WHERE id=$1`, [shift]);
+    const snapshot = () => pool.query(`SELECT r.*,s.placement_revision FROM responses r
+      JOIN shifts s ON s.id=r.shift WHERE r.shift=$1`, [shift]);
+    const before = (await snapshot()).rows;
+    const locker = await pool.connect();
+    try {
+      await locker.query('BEGIN');
+      await locker.query('SELECT shift FROM responses WHERE shift=$1 FOR UPDATE', [shift]);
+      const completion = assert.rejects(writeTransaction(pool, submit), started);
+      void completion.catch(() => {});
+      try {
+        const deadline = Date.now() + 1200;
+        let waiting = false;
+        while (!waiting && Date.now() < deadline) {
+          const activity = await first<{ waiting: boolean }>(pool, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+            WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%responses%') AS waiting`);
+          waiting = Boolean(activity?.waiting);
+          if (!waiting) await Bun.sleep(20);
+        }
+        assert.ok(waiting, 'Die Schreibtransaktion wartet nachweisbar auf die Zeilensperre.');
+        await pool.query(`SELECT pg_sleep(greatest(0,extract(epoch FROM (starts::timestamptz-clock_timestamp())))+0.05)
+          FROM shifts WHERE id=$1`, [shift]);
+      } finally { await locker.query('ROLLBACK'); }
+      await completion;
+      assert.deepEqual((await snapshot()).rows,before);
+    } finally { locker.release(); }
   }
 });
 
@@ -95,7 +139,10 @@ test('Portale bestätigen nach Schichtbeginn ausschließlich gültige bereits ge
   async function interest(shift: number, cookie: string) {
     const detail = await visit(`/schichten/${shift}`, cookie);
     assert.equal(detail.status, 200);
-    return { shift, formContext: profileFormContext(detail.html), replyRevision: 0, answer: 'Synthetische Antwort' };
+    const form: FormFields = { shift, formContext: profileFormContext(detail.html), replyRevision: 0, answer: 'Synthetische Antwort' };
+    const invitation = /name="invitation" value="([a-f0-9-]+)"/.exec(detail.html)?.[1];
+    if (invitation) form.invitation = invitation;
+    return form;
   }
   const staff = await login(mira.email);
   const other = await login(leni.email);

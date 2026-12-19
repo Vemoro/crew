@@ -17,7 +17,7 @@ async function exportPerson(db: Query, email: string, destination: string) {
   requireInput(person, 'Kein Poolprofil für diese Adresse vorhanden.');
   const qualifications = await rows<{ id: number; name: string; valid_until: string; verified: number; evidence: Buffer | null }>(db,
     'SELECT id,name,valid_until,verified,evidence FROM qualifications WHERE person=$1 ORDER BY id', [person.id]);
-  const invitations = await rows(db, `SELECT ${context} FROM invitations i
+  const invitations = await rows(db, `SELECT ${context},i.declined_at FROM invitations i
     JOIN shifts s ON s.id=i.shift JOIN events e ON e.id=s.event WHERE i.person=$1 ORDER BY s.starts,s.id`, [person.id]);
   const responses = await rows<{ questions: string; answers: string }>(db, `SELECT ${context},s.questions,r.status,r.answers,r.released_by_dispo,s.cents AS shift_cents
     FROM responses r JOIN shifts s ON s.id=r.shift JOIN events e ON e.id=s.event WHERE r.person=$1 ORDER BY s.starts,s.id`, [person.id]);
@@ -53,7 +53,7 @@ async function erasePerson(db: Query, email: string, confirmedId: number) {
   requireInput(person.id === confirmedId, 'Die Profil-ID stimmt nicht mit dem derzeitigen Konto überein.');
   const blocked = await rows<{ id: number; starts: string; ends: string }>(db, `SELECT s.id,s.starts,s.ends FROM shifts s
     JOIN responses r ON r.shift=s.id WHERE r.person=$1 AND r.status='assigned'
-      AND s.cancelled_at IS NULL AND s.ends>$2 ORDER BY s.starts,s.id`, [person.id, new Date().toISOString()]);
+      AND s.cancelled_at IS NULL AND s.ends::timestamptz>statement_timestamp() ORDER BY s.starts,s.id`, [person.id]);
   requireInput(blocked.length === 0, 'Offene Einteilungen zuerst klären. ' + blocked
     .map(shift => `Schicht #${shift.id} (${shift.starts} bis ${shift.ends})`).join(', '));
   await db.query(`UPDATE shifts SET anonymous_assigned=anonymous_assigned+1 WHERE id IN

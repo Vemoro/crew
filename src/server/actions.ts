@@ -2,7 +2,7 @@ import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
-import { assign, cancelShift, changedInterest, correctEvent, inviteToShift, releasePlace, respond, withdraw, type Requirement } from './planning';
+import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement } from './planning';
 import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
 import { shiftTimes } from './shift-time';
@@ -36,14 +36,16 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
     } else await submitQualification(db, user.id, qualificationName(field(form, 'name', 100)), validUntil, evidence);
     return '/#profil';
   }
-  if (path !== '/interesse' && path !== '/absagen') return null;
+  if (path !== '/interesse' && path !== '/absagen' && path !== '/einladung-ablehnen') return null;
   requireInput(user.status === 'active', 'Die Dispo muss deine Bewerbung zuerst freigeben.');
   const shift = id(form, 'shift');
   if (path === '/interesse') {
     const revision = replyFormRevision(form);
     requireInput(revision !== undefined, changedInterest);
     const answers = form.getAll('answer').map(value => typeof value === 'string' ? value.trim() : '');
-    await respond(db, shift, user.id, revision, answers, timezone);
+    await respond(db, shift, user.id, revision, answers, timezone, form.get('invitation'));
+  } else if (path === '/einladung-ablehnen') {
+    await declineInvitation(db, shift, user.id, form.get('invitation'));
   } else {
     const status = field(form, 'status', 10);
     requireInput(status === 'interested' || status === 'assigned', 'Antwortstatus prüfen.');
@@ -59,10 +61,10 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE event=$1 AND draft_request=$2', [event, attempt]);
   if (previous) return `/dispo#shift-${previous.id}`;
   requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Schichtentwurf erneut am aktuellen Einsatz ein.');
-  requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1', [event]), 'Einsatz nicht gefunden.');
   const title = field(form, 'title', 120);
   const { starts, ends } = shiftTimes(form, timezone);
-  requireInput(starts < ends && starts > new Date().toISOString(), 'Die Schicht muss in der Zukunft starten und danach enden.');
+  const invalidTime = 'Die Schicht muss in der Zukunft starten und danach enden.';
+  requireInput(starts < ends, invalidTime);
   const slots = Number(form.get('slots'));
   if (!Number.isInteger(slots) || slots < 1 || slots > 999) {
     throw new FormFieldError('Gib eine Platzanzahl von 1 bis 999 ein.', 'slots');
@@ -84,21 +86,24 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
       if (!requirements.has(name)) requirements.set(name, { name, timing });
     }
   }
-  const created = await db.query<{ id: number }>(`INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9) RETURNING id`,
+  requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1 FOR UPDATE', [event]), 'Einsatz nicht gefunden.');
+  const created = await first<{ id: number }>(db, `INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request)
+    SELECT $1,$2,$3,$4,$5,$6,$7,$8,'draft',$9 WHERE $3::text::timestamptz>clock_timestamp() RETURNING id`,
   [event, title, starts, ends, slots, cents,
     JSON.stringify([...requirements.values()]), JSON.stringify(lines(form, 'questions')), attempt]);
+  requireInput(created, invalidTime);
   await db.query('UPDATE events SET revision=revision+1 WHERE id=$1', [event]);
-  return `/dispo#shift-${created.rows[0].id}`;
+  return `/dispo#shift-${created.id}`;
 }
 
 async function changeShift(db: Query, shift: number, path: string, form: FormData, timezone: string) {
   if (path === '/dispo/sichtbarkeit') {
     const visibility = publishAudience(form.get('publishAudience'));
+    await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
     const published = await db.query(`UPDATE shifts SET visibility=$1,placement_revision=placement_revision+1
-      WHERE id=$2 AND visibility='draft' AND starts>$3 AND cancelled_at IS NULL`, [visibility, shift, new Date().toISOString()]);
+      WHERE id=$2 AND visibility='draft' AND starts::timestamptz>clock_timestamp() AND cancelled_at IS NULL`, [visibility, shift]);
     requireInput(published.rowCount === 1, 'Diese Schicht ist bereits veröffentlicht oder hat begonnen.');
-  } else if (path === '/dispo/einladen') await inviteToShift(db, shift, id(form, 'person'));
+  } else if (path === '/dispo/einladen') await inviteToShift(db, shift, id(form, 'person'), id(form, 'revision'));
   else await assign(db, shift, id(form, 'person'), id(form, 'revision'), timezone);
   return `/dispo#shift-${shift}`;
 }
@@ -180,6 +185,11 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     }
     case '/dispo/einsatz': return addEvent(db, form, creator, formContext);
     case '/dispo/schicht': return addShift(db, form, creator, shiftSecret, formContext, timezone);
+    case '/dispo/einladung-zuruecknehmen': {
+      const shift = id(form, 'shift');
+      await withdrawInvitation(db, shift, id(form, 'person'), form.get('invitation'));
+      return `/dispo#shift-${shift}`;
+    }
     case '/dispo/sichtbarkeit':
     case '/dispo/einladen':
     case '/dispo/einteilen': {
