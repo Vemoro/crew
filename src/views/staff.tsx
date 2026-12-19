@@ -35,13 +35,26 @@ export function authView(path: string, registrationOpen: boolean, details?: {
     </Form></div> });
 }
 
+const ownQualifications = `SELECT id,person,name,valid_until,verified,revision,evidence IS NOT NULL AS has_evidence
+  FROM qualifications WHERE person=$1`;
+const ownRequests = 'SELECT name,note,state,revision FROM qualification_requests WHERE person=$1';
+
 export async function loadQualifications(db: Query, person: number) {
-  return rows<Qualification>(db, 'SELECT id,person,name,valid_until,verified,revision,evidence IS NOT NULL AS has_evidence FROM qualifications WHERE person=$1 ORDER BY name', [person]);
+  return rows<Qualification>(db, `${ownQualifications} ORDER BY name`, [person]);
 }
 
 export async function loadRequests(db: Query, person: number, includeWithdrawn = false) {
-  return rows<QualificationRequest>(db, `SELECT name,note,state,revision FROM qualification_requests
-    WHERE person=$1 AND ($2=1 OR state<>'withdrawn') ORDER BY state IN ('done','withdrawn'),name`, [person, includeWithdrawn ? 1 : 0]);
+  return rows<QualificationRequest>(db, `${ownRequests}
+    AND ($2=1 OR state<>'withdrawn') ORDER BY state IN ('done','withdrawn'),name`, [person, includeWithdrawn ? 1 : 0]);
+}
+
+async function loadPortalProofs(db: Query, person: number) {
+  // Both lists must see the same commit when Dispo reviews a proof.
+  const [snapshot] = await rows<{ qualifications: Qualification[]; requests: QualificationRequest[] }>(db, `SELECT
+    ARRAY(SELECT to_json(q) FROM (${ownQualifications}) q ORDER BY q.name) AS qualifications,
+    ARRAY(SELECT to_json(r) FROM (${ownRequests} AND state<>'withdrawn') r
+      ORDER BY r.state='done',r.name) AS requests`, [person]);
+  return snapshot;
 }
 
 type EvidenceFailure = { message: string; form: FormData; field: 'evidence' | 'validUntil' };
@@ -150,15 +163,14 @@ function Cancellation({ shift, revision, formContext }: { shift: Shift; revision
 
 export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string }, time = new Date()) {
   const { requestKey } = profileOptions;
-  const qualifications = await loadQualifications(db, user.id);
   const today = localCalendarDate(time, timezone);
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, formContext: profileOptions.formContext, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
       {user.review_note && <p>{user.review_note}</p>}</Box>
-      <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
+      <Profile user={user} qualifications={await loadQualifications(db, user.id)} today={today} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
   const now = time.toISOString();
-  const [shifts, requests] = await Promise.all([portalShifts(db, user.id, now), loadRequests(db, user.id)]);
+  const [shifts, { qualifications, requests }] = await Promise.all([portalShifts(db, user.id, now), loadPortalProofs(db, user.id)]);
   const openQualificationTasks = requests.filter(request => request.state === 'open' || request.state === 'replacement_required').length;
   const responses = shifts.filter(shift => shift.reply_status !== null);
   const requestName = requestKey ? requests.find(request => request.state === 'open' &&
