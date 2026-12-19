@@ -44,7 +44,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   }
   const secondDispo = client();
   await admin("/anmelden", { email: "dispo@example.test", password }, 303);
-  await mira("/registrieren", { email: "mira=abend@example.test", name: "Mira <Nord>", availability: "Abends", password }, 303);
+  await mira("/registrieren", { email: "mira=abend@example.test", name: "Mira <Nord>", availability: "Abends\nSamstags", password }, 303);
   await leni("/registrieren", { email: "leni@example.test", name: "Leni Süd", password }, 303);
   await pending("/registrieren", { email: "offen@example.test", name: "Offen", password }, 303);
   await seedPerson(db, "dispo-sued@example.test", "Dispo Süd", password, "admin");
@@ -89,7 +89,24 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.doesNotMatch(conflict, /Zweite Rückmeldung/);
   assert.match(await mira("/"), /Erste Rückmeldung/);
   assert.doesNotMatch(await leni("/"), /Erste Rückmeldung/);
-  const approval = { ...firstReview, status: "active", revision: 2 };
+  const displayedApproval = { ...firstReview, status: "active", revision: 2 };
+  async function changeAvailability(availability: string) {
+    const profile = await mira("/");
+    const availabilityVersion = /name="availabilityVersion" value="([^"]+)"/.exec(profile)?.[1];
+    assert.ok(availabilityVersion);
+    await mira("/verfuegbarkeit", { availability, availabilityVersion, formContext: profileFormContext(profile) }, 303);
+  }
+  await changeAvailability("Abends\r\nSamstags");
+  assert.equal((await pendingDecision()).application_revision, 2);
+  await changeAvailability("Abends\rSamstags");
+  assert.equal((await pendingDecision()).application_revision, 2);
+  await changeAvailability("Morgens");
+  const outdatedAvailability = await admin("/dispo/freigabe", displayedApproval, 422);
+  assert.match(outdatedAvailability, /Zum Personalprofil mit der Fehlermeldung/);
+  assert.match(outdatedAvailability, /Die Bewerbung ist nicht mehr auf dem Stand des Formulars/);
+  assert.match(outdatedAvailability, /Morgens/);
+  assert.deepEqual(await pendingDecision(), { status: "pending", review_note: "Erste Rückmeldung", application_revision: 3 });
+  const approval = { ...displayedApproval, revision: 3, formContext: await reviewContext(admin) };
   await admin("/dispo/freigabe", approval, 303);
   const accessFormContext = profileFormContext(await admin("/dispo"));
   await admin("/dispo/kontozugang", { person: 2, revision: 1, action: "suspend", formContext: accessFormContext }, 303);
