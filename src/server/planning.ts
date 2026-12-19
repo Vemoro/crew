@@ -169,10 +169,11 @@ export async function inviteToShift(db: Query, shift: number, person: number, re
 }
 
 export async function withdrawInvitation(db: Query, shift: number, person: number, attempt: FormDataEntryValue | null) {
-  const open = await first(db, `SELECT 1 FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL AND starts>$2`,
-    [shift, new Date().toISOString()]);
+  await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
+  const current = await first<{ attempt: string }>(db, 'SELECT attempt FROM invitations WHERE shift=$1 AND person=$2 FOR UPDATE', [shift, person]);
+  const open = await first(db, `SELECT 1 FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL
+    AND starts::timestamptz>clock_timestamp()`, [shift]);
   requireInput(open, 'Die Einladungsschicht ist nicht mehr offen.');
-  const current = await first<{ attempt: string }>(db, 'SELECT attempt FROM invitations WHERE shift=$1 AND person=$2', [shift, person]);
   const conflict = 'Die Einladung hat sich geändert oder wurde bereits beantwortet. Prüfe den aktuellen Stand an der Schicht.';
   requireInput(typeof attempt === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(attempt), conflict);
   if (!current) return;
