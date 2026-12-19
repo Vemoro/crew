@@ -102,7 +102,11 @@ const migrations = [schema,
     CHECK (withdrawn_from IS NULL OR (status='withdrawn' AND released_by_dispo=0 AND withdrawn_from IN ('assigned','interested')))`,
 ];
 
-export async function schemaReady(db: Query) {
+function validMigrationHistory(rows: { version: number }[]) {
+  return rows.length <= migrations.length && rows.every(({ version }, index) => version === index + 1);
+}
+
+export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | 'ready'> {
   // Berücksichtige auch Sequenzen und die impliziten Indizes der Crew-Constraints.
   const found = await first<{ history: boolean; empty: boolean }>(db, `SELECT
     to_regclass('crew_schema') IS NOT NULL AS history,
@@ -121,17 +125,18 @@ export async function schemaReady(db: Query) {
         'auth_accounts_providerId_accountId_key','auth_verifications_pkey')
     ) AS empty`);
   if (!found?.history) {
-    if (found?.empty) return false;
+    if (found?.empty) return 'pending';
     throw new Error('Das Crew-Datenbankschema ist nicht lesbar oder seine Versionsrelation fehlt.');
   }
   const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
-  return rows.length === migrations.length && rows.every(({ version }, index) => version === index + 1);
+  if (!validMigrationHistory(rows)) return 'invalid';
+  return rows.length === migrations.length ? 'ready' : 'pending';
 }
 
 export async function ensureSchema(db: Query) {
   await db.query('CREATE TABLE IF NOT EXISTS crew_schema (version integer PRIMARY KEY)');
   const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
-  if (rows.length > migrations.length || rows.some(({ version }, index) => version !== index + 1)) {
+  if (!validMigrationHistory(rows)) {
     throw new Error('Unbekannte Version des Crew-Datenbankschemas.');
   }
   for (let index = rows.length; index < migrations.length; index++) {

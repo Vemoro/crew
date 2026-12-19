@@ -10,7 +10,7 @@ import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { formSessionContext, id, readForm, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
-import { schemaReady } from './schema';
+import { schemaStatus } from './schema';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
 
@@ -88,7 +88,11 @@ function returnShift(value: unknown) {
 
 async function checkReadiness(pool: Pool, authPool: Pool, method: string, respond: ReturnType<typeof createResponder>) {
   const headers = { 'Content-Type': 'text/plain' };
-  if (!await schemaReady(pool)) {
+  const schema = await schemaStatus(pool);
+  if (schema === 'invalid') {
+    return respond(method === 'HEAD' ? null : 'Die Anfrage konnte nicht abgeschlossen werden.', 500, headers);
+  }
+  if (schema === 'pending') {
     return respond(method === 'HEAD' ? null : 'Crew benötigt die aktuelle Datenbankmigration.', 503, headers);
   }
   const sessionFields = 'id, "userId", token, "expiresAt", "createdAt", "updatedAt", "ipAddress", "userAgent"';
