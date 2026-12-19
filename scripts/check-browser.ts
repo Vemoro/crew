@@ -380,6 +380,8 @@ try {
 
   const availability = staff.getByLabel("Typische Verfügbarkeit oder Hinweis");
   const originalAvailability = await availability.inputValue();
+  const shiftPath = await staff.locator('a[href^="/schichten/"]').first().getAttribute("href");
+  assert.ok(shiftPath);
   const writer = await desktop.newPage();
   await writer.goto(origin);
   await writer.getByLabel("Typische Verfügbarkeit oder Hinweis").fill("Darf offline nicht gespeichert werden");
@@ -389,9 +391,12 @@ try {
     hostname: "127.0.0.1", port,
     socket: { open(socket) { socket.terminate(); }, data() {} },
   });
-  try { await checkDisconnection(staff, writer, origin, show); } finally { offlinePort.stop(true); }
+  try { await checkDisconnection(staff, writer, origin, shiftPath, show); } finally { offlinePort.stop(true); }
   await startBrowserServer(port, "paused");
-  await staff.getByRole("link", { name: "Crew erneut öffnen" }).click();
+  await staff.getByRole("link", { name: "Diese Seite erneut öffnen" }).click();
+  await staff.waitForURL(origin + shiftPath);
+  await staff.getByRole("link", { name: "Alle offenen Schichten" }).waitFor();
+  await staff.goto(origin);
   await staff.getByRole("heading", { name: "Hallo, Mira Nord" }).waitFor();
   assert.equal(await availability.inputValue(), originalAvailability);
   const pausedPortal = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme: "light", locale: "de-DE" });
