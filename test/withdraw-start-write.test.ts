@@ -80,7 +80,9 @@ test('Nur belegte gleichartige Wiederholungen bestätigen eine eigene Absage ode
     await authDb.end();
     await close();
   });
-  await pool.query('ALTER TABLE responses DROP COLUMN withdrawn_from; DELETE FROM crew_schema WHERE version=8;');
+  await pool.query(`DROP TABLE event_desk_projects;
+    ALTER TABLE responses DROP COLUMN withdrawn_from;
+    DELETE FROM crew_schema WHERE version>=8`);
   const mira = await seed(pool);
   await migrate(pool);
   const origin = 'http://127.0.0.1:8080';

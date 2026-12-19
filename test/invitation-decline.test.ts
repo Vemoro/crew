@@ -11,7 +11,8 @@ test('Persönliche Ablehnung bindet Einladung und Sitzung und bleibt nach Neusta
   const adminUser = await seedPerson(pool, 'dispo@example.test', 'Dispo Nord', password, 'admin');
   const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
   const leni = await seedPerson(pool, 'leni@example.test', 'Mira Nord', password);
-  await pool.query(`ALTER TABLE invitations DROP COLUMN declined_at;
+  await pool.query(`DROP TABLE event_desk_projects;
+    ALTER TABLE invitations DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     DELETE FROM crew_schema WHERE version>=7;
     INSERT INTO events (id,title,location) VALUES (10,'Stadtfest West','Musterhalle');
