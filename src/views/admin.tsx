@@ -286,22 +286,29 @@ function NewEvent({ open, formContext, failure, desk, existing }: {
       <Submit>Einsatz anlegen</Submit></Form></details>;
 }
 
-function StaffFilters({ query, status }: { query: string; status: string }) {
+function StaffFilters({ query, status, proofPending }: { query: string; status: string; proofPending: boolean }) {
   return <form method="get" action="/dispo#personal">
     <div className="form-grid">
       <Field title="Name oder E-Mail-Adresse">{control => <input {...control} type="search" name="suche" maxLength={254} defaultValue={query}/>}</Field>
       <Field title="Bewerbungsstatus">{control => <select {...control} name="status" defaultValue={status}>
         <option value="">Alle Personen</option><option value="pending">Bewerbungen in Prüfung</option><option value="active">Aktive Poolmitglieder</option>
       </select>}</Field>
+      <Field title="Nachweisaufgaben">{control => <select {...control} name="nachweisstatus" defaultValue={proofPending ? 'in-pruefung' : ''}>
+        <option value="">Alle Nachweisstände</option><option value="in-pruefung">Nachweis in Prüfung</option>
+      </select>}</Field>
     </div>
-    <Submit>Personal filtern</Submit>{(query || status) && <p><a href="/dispo#personal">Filter zurücksetzen</a></p>}
+    <Submit>Personal filtern</Submit>{(query || status || proofPending) && <p><a href="/dispo#personal">Filter zurücksetzen</a></p>}
   </form>;
 }
 
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions) {
+  const proofPending = filters?.get('nachweisstatus') === 'in-pruefung';
   const [staff,events,shifts] = await Promise.all([
-    rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision
-      FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
+    rows<Staff & { proof_pending: boolean }>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
+      CASE WHEN $1 THEN EXISTS (
+        SELECT 1 FROM qualification_requests request WHERE request.person=people.id AND request.state='submitted'
+      ) ELSE false END AS proof_pending
+      FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`, [proofPending]),
     rows<CrewEvent & { desk_origin?: string; desk_project?: string }>(db,`SELECT e.*,d.origin AS desk_origin,d.project AS desk_project
       FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id ORDER BY e.id DESC`), planningShifts(db),
   ]);
@@ -310,6 +317,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const status = requestedStatus === 'pending' || requestedStatus === 'active' ? requestedStatus : '';
   const needle = query.toLocaleLowerCase('de-DE');
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
+    (!proofPending || person.proof_pending) &&
     (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
   const reviewTarget = filters?.get('nachweis') ?? undefined;
   const time = new Date();
@@ -353,9 +361,10 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     {newEventFailure && <p><a href="#neuer-einsatz">Zum Einsatzformular mit der Fehlermeldung</a></p>}
     <div className="overview"><div><span className="muted">Bewerbungen in Prüfung</span><strong>{staff.filter(p => p.status === 'pending').length}</strong></div>
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
-    <Box title="Personal" id="personal">{staff.length > 0 && <StaffFilters query={query} status={status}/>}
+    <Box title="Personal" id="personal">{(staff.length > 0 || proofPending) && <StaffFilters query={query} status={status} proofPending={proofPending}/>}
       {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar.</p>}
-      {people.length ? <ul className="items">{people}</ul> : <Empty>{staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
+      {people.length ? <ul className="items">{people}</ul> : <Empty>{proofPending ? 'Keine Personen mit Nachweis in Prüfung passen zu den Filtern.'
+        : staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
     <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext}
       failure={newEventFailure} desk={desk} existing={events.filter(event => desk?.draft
         && event.desk_origin === desk.draft.origin && event.desk_project === desk.draft.id)}/>{eventViews}</Box></> });
