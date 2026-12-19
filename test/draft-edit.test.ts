@@ -35,6 +35,7 @@ test('Entwurfsänderungen und Veröffentlichung verwenden denselben geprüften S
   const select = { shift:1, revision:1, audience:'pool', formContext };
   const preview = (await visit('/dispo/sichtbarkeit',admin,select,200)).body;
   assert.match(preview,/name="revision" value="1"/);
+  assert.match(preview,/27\.10\.2030, 02:30 \(UTC\+01:00\) bis 27\.10\.2030, 04:00/);
   const confirmation = { shift:1, revision:1, publishAudience:'pool', formContext };
   const questions = Array.from({ length: 10 }, (_, index) => ('Treffpunkt '+(index+1)+' ').padEnd(199,'.')+'?');
   const editing = { ...fields,shift:1,revision:1,title:'Aufbau West',slots:3,pay:'91,50',questions:questions.join('\r\n') };

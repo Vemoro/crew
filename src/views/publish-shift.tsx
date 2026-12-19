@@ -1,10 +1,15 @@
 import type { Person } from '../server/auth';
-import { Form, Hidden, page, Submit } from './ui';
+import type { Shift } from '../server/planning';
+import { date, Form, Hidden, page, Submit } from './ui';
 
-export function publishShiftPreview(user: Person, shift: number, revision: number, draft: { title: string; event_title: string }, audience: 'pool' | 'invite', formContext: string) {
+export type PublishDraft = Pick<Shift, 'title' | 'event_title' | 'starts' | 'ends'>;
+
+export function publishShiftPreview(user: Person, shift: number, revision: number, draft: PublishDraft,
+  audience: 'pool' | 'invite', formContext: string, timezone: string) {
   return page({ user, formContext, title: 'Schicht veröffentlichen', children: <section className="narrow" aria-labelledby="publish-title">
     <h1 id="publish-title">Schicht veröffentlichen?</h1>
     <p>„{draft.title}“ im Einsatz „{draft.event_title}“ wird veröffentlicht.</p>
+    <p>{date(draft.starts, timezone)} bis {date(draft.ends, timezone)}</p>
     <p>{audience === 'pool' ? 'Die Schicht ist anschließend für den aktiven Pool sichtbar.'
       : 'Die Schicht wird erst für einzeln eingeladene Personen sichtbar.'}</p>
     <div className="dialog-actions">
