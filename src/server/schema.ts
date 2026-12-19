@@ -105,6 +105,10 @@ const migrations = [schema,
     origin text NOT NULL,
     project uuid NOT NULL
   )`,
+  `ALTER TABLE qualification_requests
+    DROP CONSTRAINT qualification_requests_state_check,
+    ADD CONSTRAINT qualification_requests_state_check
+      CHECK (state IN ('open','submitted','replacement_required','done','withdrawn'))`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {

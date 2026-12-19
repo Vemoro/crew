@@ -1,6 +1,7 @@
 import { readDeskDraft } from './desk-projects';
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
+import { localCalendarDate } from './calendar';
 import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement } from './planning';
@@ -211,7 +212,8 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     }
     case '/dispo/nachweis':
     case '/dispo/nachweis-zuruecknehmen':
-      await reviewQualification(db, id(form, 'qualification'), id(form, 'revision'), path === '/dispo/nachweis' ? 1 : 0);
+      await reviewQualification(db, id(form, 'qualification'), id(form, 'revision'), path === '/dispo/nachweis' ? 1 : 0,
+        localCalendarDate(new Date(), timezone));
       return '/dispo#personal';
     case '/dispo/nachforderung': {
       const person = id(form, 'person');
