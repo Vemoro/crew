@@ -50,6 +50,32 @@ test('Bereitschaft verlangt den wirksamen Nachforderungsstatus in der tatsächli
   await pool.query(`ALTER TABLE qualification_requests ADD CONSTRAINT old_state ${old}`);
   await ready(500);
   await pool.query('ALTER TABLE qualification_requests DROP CONSTRAINT old_state');
+  await pool.query(`ALTER TABLE qualification_requests ADD CONSTRAINT whole_row_state
+    CHECK ((to_jsonb(qualification_requests)->>'state') <> 'replacement_required')`);
+  await ready(500);
+  await pool.query('ALTER TABLE qualification_requests DROP CONSTRAINT whole_row_state');
+  await pool.query('ALTER TABLE qualification_requests ADD CONSTRAINT blocks_writes CHECK (false) NOT VALID');
+  await ready(500);
+  await pool.query('ALTER TABLE qualification_requests DROP CONSTRAINT blocks_writes');
+
+  if (database.version >= 180000) {
+    await pool.query(`ALTER TABLE qualification_requests ADD CONSTRAINT ineffective_old_state ${old} NOT ENFORCED`);
+    await ready(200);
+    await pool.query('ALTER TABLE qualification_requests DROP CONSTRAINT ineffective_old_state');
+    await pool.query(`CREATE COLLATION insensitive (provider=icu, locale='und-u-ks-level2', deterministic=false);
+      ALTER TABLE qualification_requests ALTER COLUMN state TYPE text COLLATE insensitive`);
+    await ready(500);
+    await pool.query('ALTER TABLE qualification_requests ALTER COLUMN state TYPE text COLLATE pg_catalog."default"');
+    await ready(200);
+    await pool.query(`ALTER TABLE qualification_requests ALTER COLUMN state DROP NOT NULL;
+      INSERT INTO qualification_requests(person,name,note,state) SELECT person,'null-alt','Synthetischer Altwert',NULL
+        FROM qualification_requests WHERE name='funk';
+      ALTER TABLE qualification_requests ADD CONSTRAINT invalid_state_not_null NOT NULL state NOT VALID`);
+    await ready(500);
+    await pool.query(`DELETE FROM qualification_requests WHERE name='null-alt';
+      ALTER TABLE qualification_requests VALIDATE CONSTRAINT invalid_state_not_null`);
+    await ready(200);
+  }
 
   await drop();
   await ready(500);
@@ -58,6 +84,9 @@ test('Bereitschaft verlangt den wirksamen Nachforderungsstatus in der tatsächli
     await ready(500);
     await drop();
   }
+  await add("CHECK (state IN ('withdrawn','open','done','replacement_required','submitted'))");
+  await ready(200);
+  await drop();
   await add(current);
   await pool.query(`CREATE SCHEMA restore_probe;
     CREATE TABLE restore_probe.qualification_requests (LIKE public.qualification_requests INCLUDING CONSTRAINTS);
