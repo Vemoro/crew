@@ -203,20 +203,24 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
-async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
-  const [responses, invited] = await Promise.all([
-    rows<NamedReply>(db, `SELECT r.*,p.name,p.email,p.access_suspended,
+type PlanningShift = Shift & { replies: NamedReply[] };
+
+function planningShifts(db: Query) {
+  return rows<PlanningShift>(db, `SELECT slot.*,coalesce((
+    SELECT json_agg(reply ORDER BY CASE reply.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,reply.name)
+    FROM (SELECT r.*,p.name,p.email,p.access_suspended,
       CASE WHEN r.status='interested' THEN
-        (SELECT planned.id ${assignmentOverlapQuery} AND booked.person=r.person ORDER BY planned.starts,planned.id LIMIT 1)
+        (SELECT planned.id ${assignmentOverlapQuery('slot.ends', 'slot.starts')} AND booked.person=r.person ORDER BY planned.starts,planned.id LIMIT 1)
       END AS conflicting_shift
-      FROM responses r JOIN people p ON p.id=r.person
-      WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`,
-    [shift.id, shift.ends, shift.starts]),
-    rows<{ id: number; name: string; email: string; invitation: string; declined: boolean }>(db,
-      `SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
-      FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id`,
-      [shift.id]),
-  ]);
+      FROM responses r JOIN people p ON p.id=r.person WHERE r.shift=slot.id) reply
+    ),'[]'::json) AS replies FROM (${shiftQuery}) slot ORDER BY slot.starts`);
+}
+
+async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
+  const responses = shift.replies;
+  const invited = await rows<{ id: number; name: string; email: string; invitation: string; declined: boolean }>(db,
+    `SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
+    FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id`, [shift.id]);
   const now = new Date().toISOString();
   const upcoming = shift.starts > now && !shift.cancelled_at && !failure?.shiftStarted;
   const needsQualification = shift.ends > now && !shift.cancelled_at;
@@ -322,7 +326,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
     rows<CrewEvent & { desk_origin?: string; desk_project?: string }>(db,`SELECT e.*,d.origin AS desk_origin,d.project AS desk_project
-      FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id ORDER BY e.id DESC`), rows<Shift>(db,shiftQuery+' ORDER BY s.starts'),
+      FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id ORDER BY e.id DESC`), planningShifts(db),
   ]);
   const query = filters?.get('suche')?.trim().slice(0,254) ?? '';
   const requestedStatus = filters?.get('status');
@@ -343,7 +347,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     const selected = shifts.filter(shift => shift.event === event.id);
     const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
     const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
-    const renderShift = (shift: Shift) => planningShift(db,shift,staff,timezone,formContext,
+    const renderShift = (shift: PlanningShift) => planningShift(db,shift,staff,timezone,formContext,
       ambiguous.has(shift.id),
       failure?.shift === shift.id ? failure : undefined);
     const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
