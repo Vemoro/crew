@@ -55,6 +55,30 @@ export const shiftQuery = `
   FROM shifts s JOIN events e ON e.id=s.event
 `;
 
+export interface PortalShift extends Shift {
+  reply_status: ReplyStatus | null;
+  reply_revision: number | null;
+  released_by_dispo: number | null;
+  offered: boolean;
+  closed_invitation: boolean;
+  declined: boolean;
+}
+
+export function portalShifts(db: Query, person: number, now: string) {
+  return rows<PortalShift>(db, `SELECT s.*,r.status AS reply_status,r.revision AS reply_revision,r.released_by_dispo,
+    membership.offered,membership.closed_invitation,r.shift IS NULL AND i.declined_at IS NOT NULL AS declined
+    FROM (${shiftQuery}) s
+    LEFT JOIN responses r ON r.shift=s.id AND r.person=$1
+    LEFT JOIN invitations i ON i.shift=s.id AND i.person=$1
+    CROSS JOIN LATERAL (SELECT
+      s.starts>$2 AND s.cancelled_at IS NULL AND (s.visibility='pool' OR
+        (s.visibility='invite' AND i.shift IS NOT NULL AND i.declined_at IS NULL)) AS offered,
+      r.shift IS NULL AND i.shift IS NOT NULL AND (s.cancelled_at IS NOT NULL OR i.declined_at IS NOT NULL) AS closed_invitation
+    ) membership
+    WHERE r.shift IS NOT NULL OR membership.offered OR membership.closed_invitation
+    ORDER BY s.starts,r.shift IS NULL`, [person,now]);
+}
+
 export const assignmentOverlapQuery = (endExpression: string, startExpression: string) => `FROM responses booked JOIN shifts planned ON planned.id=booked.shift
   WHERE booked.status='assigned' AND planned.cancelled_at IS NULL AND planned.starts<${endExpression} AND planned.ends>${startExpression}`;
 export const assignmentOverlapNotice = 'Die Person ist zeitgleich bereits eingeteilt.';
