@@ -34,9 +34,11 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   const mira = client();
   const leni = client();
   const pending = client();
-  async function interest(person: ReturnType<typeof client>, shift: number, status: number, answers: string[] = [], revision = 0) {
+  async function interest(person: ReturnType<typeof client>, shift: number, status: number, answers: string[] = [], revision = 0,
+    invitation?: string) {
     const formContext = profileFormContext(await person("/"));
     const fields = encodeForm({ shift, formContext, replyRevision: revision });
+    if (invitation) fields.set("invitation", invitation);
     for (const answer of answers) fields.append("answer", answer);
     return person("/interesse", fields, status);
   }
@@ -192,7 +194,10 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.doesNotMatch(await mira("/"), /Treffpunkt Tor 4/);
   assert.match(await mira("/"), /Vor der Bewerbung fehlen geprüfte Nachweise: staplerschein/);
   assert.doesNotMatch(await mira("/"), /Vor der Bewerbung fehlen geprüfte Nachweise: sicherheitsfreigabe/);
-  await admin("/dispo/einladen", { shift: 2, person: 2, formContext: profileFormContext(await admin("/dispo")) }, 303);
+  const invitationForm = /<dialog id="invite-2"[^>]*>.*?<form action="\/dispo\/einladen"[^>]*>(.*?)<\/form>/s.exec(await admin("/dispo"));
+  assert.ok(invitationForm);
+  const invitationRevision = Number(/name="revision" value="(\d+)"/.exec(invitationForm[1])?.[1]);
+  await admin("/dispo/einladen", { shift: 2, person: 2, revision: invitationRevision, formContext: profileFormContext(invitationForm[1]) }, 303);
   assert.match(await mira("/schichten/2"), /Abbau/);
   const requirements = await mira("/schichten/1");
   assert.match(requirements, /Vor der Bewerbung erforderlich<\/h2><p>staplerschein<\/p>/);
@@ -280,7 +285,9 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.match(await mira("/"), /Treffpunkt Tor 4/);
   assert.match(await mira("/"), /Meine Rückmeldungen[\s\S]+<a href="\/schichten\/1">Schicht ansehen<\/a>/);
   assert.match(await mira("/schichten/1"), /Meine Antworten[\s\S]+Tor 6[\s\S]+13:30/);
-  await interest(mira, 2, 303);
+  const invitation = /name="invitation" value="([^"]+)"/.exec(await mira("/schichten/2"))?.[1];
+  assert.ok(invitation);
+  await interest(mira, 2, 303, [], 0, invitation);
   assert.doesNotMatch(await mira("/schichten/2"), /Meine Antworten/);
   assert.match(await mira("/"), /Erwartete Vergütung<\/span><strong>80,00\s€/);
   await admin("/dispo/einteilen", { shift: 2, person: 2, revision: 1, formContext: placementContext }, 303);
