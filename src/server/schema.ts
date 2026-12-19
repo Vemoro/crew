@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import { first, writeTransaction, type Query } from './db';
+import { first, rows, writeTransaction, type Query } from './db';
 
 const schema = `
 CREATE TABLE people (
@@ -88,6 +88,10 @@ const eventCreationSchema = `
 ALTER TABLE events ADD COLUMN creation_request uuid UNIQUE, ADD COLUMN creator_auth_id uuid,
   ADD CONSTRAINT event_creation_owner CHECK ((creation_request IS NULL) = (creator_auth_id IS NULL));
 `;
+const schema10RequestStates = ['open', 'submitted', 'replacement_required', 'done', 'withdrawn'];
+const schema10RequestStateSql = schema10RequestStates.map(state => "'" + state + "'");
+const sortedStateLiterals = schema10RequestStateSql.map(value => value + '::text').sort().join(', ');
+
 const migrations = [schema,
   'ALTER TABLE people ADD COLUMN application_revision integer NOT NULL DEFAULT 1',
   `ALTER TABLE qualification_requests
@@ -108,7 +112,7 @@ const migrations = [schema,
   `ALTER TABLE qualification_requests
     DROP CONSTRAINT qualification_requests_state_check,
     ADD CONSTRAINT qualification_requests_state_check
-      CHECK (state IN ('open','submitted','replacement_required','done','withdrawn'))`,
+      CHECK (state IN (${schema10RequestStateSql.join(',')}))`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {
@@ -140,6 +144,32 @@ export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | '
   const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
   if (!validMigrationHistory(rows)) return 'invalid';
   return rows.length === migrations.length ? 'ready' : 'pending';
+}
+
+export async function hasQualificationRequestStateCheck(db: Query) {
+  const checks = await rows<{ definition: string; validated: boolean }>(db, `SELECT
+      pg_catalog.pg_get_expr(rule_check.conbin, rule_check.conrelid, true) AS definition,
+      rule_check.convalidated AS validated
+    FROM pg_catalog.pg_constraint rule_check
+    JOIN pg_catalog.pg_attribute state_column ON state_column.attrelid=rule_check.conrelid
+      AND state_column.attname='state' AND NOT state_column.attisdropped AND state_column.attnotnull
+      AND state_column.atttypid='pg_catalog.text'::regtype
+      AND state_column.attcollation='pg_catalog.default'::regcollation
+    WHERE rule_check.conrelid=pg_catalog.to_regclass('qualification_requests') AND rule_check.contype='c'
+      AND COALESCE((to_jsonb(rule_check)->>'conenforced')::boolean, true)
+      AND (COALESCE(cardinality(rule_check.conkey), 0)=0
+        OR 0=ANY(rule_check.conkey) OR state_column.attnum=ANY(rule_check.conkey))
+      AND (pg_catalog.current_setting('server_version_num')::int < 180000 OR EXISTS (
+        SELECT 1 FROM pg_catalog.pg_constraint not_null_check
+        WHERE not_null_check.conrelid=state_column.attrelid AND not_null_check.contype='n'
+          AND not_null_check.conkey=ARRAY[state_column.attnum] AND not_null_check.convalidated
+          AND COALESCE((to_jsonb(not_null_check)->>'conenforced')::boolean, true)
+      ))`);
+  // Check only the known Crew expression. Whole-row or constant checks may restrict states too.
+  return checks.some(check => check.validated) && checks.every(({ definition }) => {
+    const literals = /^state = ANY \(ARRAY\[(.*)\]\)$/.exec(definition)?.[1];
+    return literals?.split(', ').sort().join(', ') === sortedStateLiterals;
+  });
 }
 
 export async function ensureSchema(db: Query) {
