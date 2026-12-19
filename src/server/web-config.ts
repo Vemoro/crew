@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import { deskConfig } from "./desk-projects";
 
 export function canonicalAddress(value: unknown) {
   if (typeof value !== "string") return "";
@@ -33,5 +34,5 @@ export function webConfig(env: NodeJS.ProcessEnv) {
   if (env.CREW_TRUSTED_PROXY && !trustedProxy) throw new Error("CREW_TRUSTED_PROXY muss eine einzelne IP-Adresse sein.");
   const registration = env.CREW_REGISTRATION || "open";
   if (!["open", "paused"].includes(registration)) throw new Error("CREW_REGISTRATION muss open oder paused sein.");
-  return { port, host, origin: address.origin, trustedProxy, registrationOpen: registration === "open" };
+  return { port, host, origin: address.origin, trustedProxy, registrationOpen: registration === "open", desk: deskConfig(env) };
 }

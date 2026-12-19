@@ -8,7 +8,8 @@ import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
-import { formSessionContext, id, readForm, requireFormSession } from './forms';
+import { eventCreationRequest, field, formSessionContext, id, readForm, requireFormSession } from './forms';
+import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
 import { schemaReady } from './schema';
 import { ShiftTimeInputError } from './shift-time';
@@ -93,7 +94,8 @@ async function checkReadiness(pool: Pool, method: string, respond: ReturnType<ty
   }
   await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
     (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
-    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1)`);
+    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
+    (SELECT ROW(event,origin,project) FROM event_desk_projects LIMIT 0)`);
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 
@@ -211,6 +213,33 @@ async function serveShift(db: Pool, path: string, user: Person | undefined, time
   }
 }
 
+async function deskPreview(pool: Pool, session: string, user: Person | undefined, form: FormData,
+  timezone: string, desk: DeskConfig | undefined, secret: string) {
+  requireInput(user?.role === 'admin', 'Der Desk-Abruf ist nur für die Dispo verfügbar.');
+  const context = formSessionContext(session);
+  requireFormSession(form, context);
+  const project = await fetchDeskProject(desk, field(form, 'deskLink', 600));
+  const current = await sessionOwner(pool, session);
+  requireInput(current?.role === 'admin' && current.auth_id === user.auth_id, 'Bitte melde dich erneut an.');
+  const request = crypto.randomUUID();
+  const draft = prepareDeskDraft(project, request, context, secret);
+  const values = new FormData();
+  values.set('creationRequest', request);
+  if (project.name.length <= 120) values.set('title', project.name);
+  return adminHome(pool, current, timezone, context, secret,
+    { type: 'event', message: '', form: values }, undefined, undefined, { enabled: true, draft });
+}
+
+async function renderPlanningFailure(pool: Pool, user: Person | undefined, path: string, form: FormData | undefined,
+  error: InputError, timezone: string, context: string, secret: string, enabled: boolean) {
+  if (user?.role !== 'admin' || !form) return;
+  const details = await adminFailure(pool, path === '/dispo/desk-projekt' ? '/dispo/einsatz' : path, form, error);
+  if (!details) return;
+  const attempt = eventCreationRequest(form);
+  const draft = path === '/dispo/einsatz' && attempt ? readDeskDraft(form, attempt, context, secret) : undefined;
+  return adminHome(pool, user, timezone, context, secret, details, undefined, undefined, { enabled, draft });
+}
+
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   const { origin, registrationOpen } = config;
   const secret = process.env.CREW_AUTH_SECRET ?? '';
@@ -232,10 +261,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     if (path === '/anmelden' || (!user && path === '/registrieren')) return authView(path, registrationOpen,
       { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined, switchingAccount: Boolean(user), staleSession });
-    if (user?.role === 'admin' && form) {
-      const details = await adminFailure(pool, path, form, error);
-      if (details) return adminHome(pool, user, timezone, context, secret, details);
-    }
+    const planning = await renderPlanningFailure(pool, user, path, form, error, timezone, context, secret, Boolean(config.desk));
+    if (planning) return planning;
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
       return await shiftView(pool, user, shift, timezone, context, interestFailure(error, form)) ?? notice(message, user, context);
@@ -250,7 +277,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     const shift = await serveShift(pool, path, user, timezone, context, respond);
     if (shift) return shift;
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user, context), 404);
-    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query), 200) : redirect('/dispo');
+    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query, { enabled: Boolean(config.desk) }), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
     return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen,
       { shift: path === '/anmelden' ? returnShift(query.get('schicht')) : undefined, staleSession }), 200);
@@ -287,6 +314,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         return redirect(result.destination, result.cookies);
       }
       requireInput(session, 'Bitte melde dich an.');
+      if (path === '/dispo/desk-projekt') return respond(await deskPreview(pool, session, user, form, timezone, config.desk, secret), 200);
       const submitted = form;
       if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {
         return respond(await reviewPublication(pool, session, form), 200);

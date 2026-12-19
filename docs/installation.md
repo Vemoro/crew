@@ -32,6 +32,12 @@ HOST=127.0.0.1 PORT=8080 TZ=Europe/Berlin bun run start
 
 Die Beispiele verwenden eine POSIX-Shell. In PowerShell entfernst du das Initialpasswort mit `Remove-Item Env:CREW_ADMIN_PASSWORD`. Starte für Entwicklungsänderungen nach der Schemaeinrichtung `bun run dev --host 127.0.0.1 --port 8080`.
 
+## Desk-Projekt beim Anlegen eines Einsatzes übernehmen
+
+Setze optional `CREW_DESK_ORIGIN` auf die HTTPS-Adresse deiner Desk-Installation ohne Pfad und `CREW_DESK_READ_TOKEN` auf einen Desk-Lesetoken. Unter Compose hinterlegst du beide Werte in der geschützten `.env`. Im nativen Betrieb setzt du sie in der geschützten Umgebung des Crew-Webdienstes. Der Lesetoken kann alle über die Desk-Lese-API freigegebenen Projekte lesen. Halte den Wert von Benutzeroberflächen, Protokollen und Versionsverwaltung fern.
+
+Kopiere in Desk die Adresse des geöffneten Projekts. Öffne in der Crew-Disposition **Einsatz anlegen** und wähle nach Eingabe der Adresse **Projekt aus Desk abrufen**. Prüfe den angezeigten Projektbezug, passe gegebenenfalls den Einsatznamen an und ergänze den Einsatzort. Beim Speichern bleiben Desk-Herkunft und freie Referenz getrennt. Lege Schichten anschließend in Crew an. Bei ausgefallenem Desk ist die manuelle Einsatzanlage weiterhin verfügbar.
+
 ## Bestehende PostgreSQL-Installation aktualisieren
 
 Halte den bisherigen Webdienst an und erstelle dann die letzte [Sicherung](sicherung.md). Unter Compose hält `docker compose stop crew` den Webdienst an. Führe nach erfolgreicher Sicherung die Migration mit dem neuen Crew-Stand aus. Der Migrationsbefehl kann nach einem Fehler erneut ausgeführt werden. Im nativen Betrieb installierst du aus dem neuen Stand die Abhängigkeiten mit `bun install --frozen-lockfile` und erzeugst das Laufzeitartefakt mit `bun run build`. Führe dann `bun run migrate` mit der vorgesehenen PostgreSQL-Verbindung aus. Starte den Webdienst mit dem neu gebauten Artefakt nach erfolgreicher Migration.
@@ -53,6 +59,8 @@ Schema 4 ergänzt die Kennung für neue Einsatzanlagen. Vorhandene Einsätze ble
 Lade eine vor dem Update geöffnete Dispo-Übersicht neu, bevor du einen Einsatz anlegst. Crew erkennt die erneute Übermittlung anhand des ursprünglichen Formularversuchs. Lade für einen bewusst identischen zweiten Einsatz die Dispo-Übersicht neu und öffne „Einsatz anlegen“.
 
 Schema 5 ergänzt die Kennung für neue Schichtentwürfe. Vorhandene Schichten bleiben erhalten. Halte den Zugriff bis zur Abnahme einschließlich `/ready` geschlossen. Für den Rückweg auf Schema 4 gilt die verlinkte Wiederherstellung mit der Sicherung von vor dem Update. Lade eine vor dem Update geöffnete Dispo-Übersicht neu. Crew erkennt eine Wiederholung desselben gespeicherten Formularversuchs. Lade für einen bewusst identischen zweiten Entwurf die Dispo-Übersicht neu und öffne „Schicht hinzufügen“.
+
+Schema 6 ergänzt den gespeicherten Desk-Projektbezug. Bestehende Einsätze behalten ihre bisherigen Referenzen. Halte beim Rückweg den Dienst geschlossen und verwende die zum älteren Stand passende Vorupdate-Sicherung. Prüfe im Zuge des Wiederanlaufs die seit der Sicherung erfassten Einsätze und Projektzuordnungen. [Sicherung und Wiederherstellung](sicherung.md)
 
 ## Zugang sperren oder wiederherstellen
 

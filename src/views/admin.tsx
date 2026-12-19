@@ -3,6 +3,8 @@ import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
+import type { DeskDraft } from '../server/desk-projects';
+import { DeskProjectInput, DeskProjectSource } from './desk-project';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import type { ShiftTimeErrors } from '../server/shift-time';
@@ -265,12 +267,18 @@ function EventReference({ event, formContext, failure }: { event: CrewEvent; for
   </details>;
 }
 
-function NewEvent({ open, formContext, failure }: { open: boolean; formContext: string; failure?: Failure }) {
+type DeskOptions = { enabled: boolean; draft?: DeskDraft };
+
+function NewEvent({ open, formContext, failure, desk, existing }: {
+  open: boolean; formContext: string; failure?: Failure; desk?: DeskOptions; existing: CrewEvent[];
+}) {
   const form = failure?.form;
   const error = (key: string) => failure?.field === key ? failure.message : undefined;
   return <details id="neuer-einsatz" open={open} tabIndex={failure ? -1 : undefined}><summary>Einsatz anlegen</summary>
     <Alert message={failure?.field ? undefined : failure?.message} focus={!form}/>
+    {desk?.enabled && <DeskProjectInput formContext={formContext} form={form}/>}
     <Form action="/dispo/einsatz">
+      {desk?.draft && <DeskProjectSource draft={desk.draft} existing={existing}/>}
       <Hidden name="creationRequest" value={eventCreationRequest(form) ?? crypto.randomUUID()}/>
       <Hidden name="formContext" value={formContext}/>
       <div className="form-grid">
@@ -297,11 +305,12 @@ function StaffFilters({ query, status }: { query: string; status: string }) {
   </form>;
 }
 
-export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams) {
+export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions) {
   const [staff,events,shifts] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`),
-    rows<CrewEvent>(db,'SELECT * FROM events ORDER BY id DESC'), rows<Shift>(db,shiftQuery+' ORDER BY s.starts'),
+    rows<CrewEvent & { desk_origin?: string; desk_project?: string }>(db,`SELECT e.*,d.origin AS desk_origin,d.project AS desk_project
+      FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id ORDER BY e.id DESC`), rows<Shift>(db,shiftQuery+' ORDER BY s.starts'),
   ]);
   const query = filters?.get('suche')?.trim().slice(0,254) ?? '';
   const requestedStatus = filters?.get('status');
@@ -328,6 +337,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
+      {event.desk_project && <p><a href={event.desk_origin + '/#projects/' + event.desk_project}>Desk-Projekt öffnen</a></p>}
       <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
@@ -350,5 +360,6 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar.</p>}
       {people.length ? <ul className="items">{people}</ul> : <Empty>{staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
     <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext}
-      failure={newEventFailure}/>{eventViews}</Box></> });
+      failure={newEventFailure} desk={desk} existing={events.filter(event => desk?.draft
+        && event.desk_origin === desk.draft.origin && event.desk_project === desk.draft.id)}/>{eventViews}</Box></> });
 }
