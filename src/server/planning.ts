@@ -136,11 +136,13 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
 }
 
 export async function correctEvent(db: Query, event: number, revision: number, location: string, instructions: string) {
-  const previous = await first<CrewEvent>(db, 'SELECT * FROM events WHERE id=$1', [event]);
+  const previous = await first<CrewEvent>(db, 'SELECT * FROM events WHERE id=$1 FOR UPDATE', [event]);
   requireInput(previous?.revision === revision, 'Der Einsatz hat sich geändert. Bitte öffne die aktuellen Angaben.');
-  await db.query(`UPDATE shifts SET locked_location=$1,locked_instructions=$2
-    WHERE event=$3 AND locked_location IS NULL AND (starts<=$4 OR cancelled_at IS NOT NULL)`,
-  [previous.location, previous.instructions, event, new Date().toISOString()]);
+  await db.query('SELECT id FROM shifts WHERE event=$1 AND locked_location IS NULL ORDER BY id FOR UPDATE', [event]);
+  await db.query(`WITH correction AS MATERIALIZED (SELECT clock_timestamp() AS at)
+    UPDATE shifts SET locked_location=$1,locked_instructions=$2 FROM correction
+    WHERE event=$3 AND locked_location IS NULL AND (starts::timestamptz<=correction.at OR cancelled_at IS NOT NULL)`,
+  [previous.location, previous.instructions, event]);
   await db.query('UPDATE events SET location=$1,instructions=$2,revision=revision+1 WHERE id=$3', [location, instructions, event]);
 }
 
@@ -157,12 +159,16 @@ export async function cancelShift(db: Query, shift: number, revision: number) {
 }
 
 export async function inviteToShift(db: Query, shift: number, person: number, revision: number) {
+  const unavailable = 'Eine Einladung benötigt eine offene Einladungsschicht und ein aktives Poolmitglied.';
+  const locked = await first(db, `SELECT s.id FROM shifts s CROSS JOIN people p
+    WHERE s.id=$1 AND p.id=$2 FOR UPDATE OF s FOR SHARE OF p`, [shift, person]);
+  requireInput(locked, unavailable);
   const open = await first<{ placement_revision: number; invited: boolean }>(db, `SELECT placement_revision,
-    EXISTS (SELECT 1 FROM invitations WHERE shift=$1 AND person=$3) AS invited
-    FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL AND starts>$2
-    AND EXISTS (SELECT 1 FROM people WHERE id=$3 AND role='staff' AND status='active' AND access_suspended=0)`,
-  [shift, new Date().toISOString(), person]);
-  requireInput(open, 'Eine Einladung benötigt eine offene Einladungsschicht und ein aktives Poolmitglied.');
+    EXISTS (SELECT 1 FROM invitations WHERE shift=$1 AND person=$2) AS invited
+    FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL AND starts::timestamptz>clock_timestamp()
+    AND EXISTS (SELECT 1 FROM people WHERE id=$2 AND role='staff' AND status='active' AND access_suspended=0)`,
+  [shift, person]);
+  requireInput(open, unavailable);
   if (open.invited) return;
   requireInput(open.placement_revision === revision, 'Die Schicht hat sich geändert. Öffne den Einladungsdialog erneut.');
   const result = await db.query(`INSERT INTO invitations (shift,person)
@@ -172,10 +178,11 @@ export async function inviteToShift(db: Query, shift: number, person: number, re
 }
 
 export async function withdrawInvitation(db: Query, shift: number, person: number, attempt: FormDataEntryValue | null) {
-  const open = await first(db, `SELECT 1 FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL AND starts>$2`,
-    [shift, new Date().toISOString()]);
+  await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
+  const current = await first<{ attempt: string }>(db, 'SELECT attempt FROM invitations WHERE shift=$1 AND person=$2 FOR UPDATE', [shift, person]);
+  const open = await first(db, `SELECT 1 FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL
+    AND starts::timestamptz>clock_timestamp()`, [shift]);
   requireInput(open, 'Die Einladungsschicht ist nicht mehr offen.');
-  const current = await first<{ attempt: string }>(db, 'SELECT attempt FROM invitations WHERE shift=$1 AND person=$2', [shift, person]);
   const conflict = 'Die Einladung hat sich geändert oder wurde bereits beantwortet oder abgelehnt. Prüfe den aktuellen Stand an der Schicht.';
   requireInput(typeof attempt === 'string' && invitationAttempt.test(attempt), conflict);
   if (!current) return;
