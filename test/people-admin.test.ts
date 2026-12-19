@@ -39,9 +39,11 @@ test("Der Betreiber exportiert und bereinigt genau ein Profil und erhält histor
   await slot(1, "Vergangen", at(-3), at(-2));
   await slot(2, "Laufend", at(-1), at(1));
   await slot(3, "Bevorstehend", at(2), at(3));
+  await slot(4, "Abgelehnt", at(4), at(5));
   await db.query(`INSERT INTO responses (shift,person,status,answers) VALUES
       (1,3,'assigned','["Miras Antwort"]'),(1,2,'assigned','["Lenis Antwort"]'),(2,3,'assigned','[]'),(3,3,'assigned','[]');
     INSERT INTO invitations VALUES (1,3),(2,3),(3,3),(1,2);
+    INSERT INTO invitations (shift,person,declined_at) VALUES (4,3,'2026-01-01T10:00:00.000Z');
     INSERT INTO auth_sessions ("userId",token,"expiresAt")
       SELECT auth_id,CASE WHEN id=3 THEN 'mira-session' ELSE 'leni-session' END,now()+interval '1 day' FROM people WHERE id IN (2,3);
     INSERT INTO qualification_requests (person,name,note,state) VALUES (3,'stufe 2','Miras Nachforderung','submitted'),
@@ -58,7 +60,8 @@ test("Der Betreiber exportiert und bereinigt genau ein Profil und erhält histor
   const json = readFileSync(join(output, "profil.json"), "utf8");
   const manifest = JSON.parse(json);
   assert.equal(manifest.person.name, "Mira Nord");
-  assert.equal(manifest.invitations.length, 3);
+  assert.equal(manifest.invitations.length, 4);
+  assert.equal(manifest.invitations.find((entry: { shift_id: number }) => entry.shift_id === 4).declined_at, "2026-01-01T10:00:00.000Z");
   assert.equal(manifest.responses[0].status, "assigned");
   assert.deepEqual(manifest.responses[0].answers, ["Miras Antwort"]);
   assert.equal(manifest.qualification_requests[0].state, "submitted");
@@ -81,13 +84,13 @@ test("Der Betreiber exportiert und bereinigt genau ein Profil und erhält histor
   const preflight = erase();
   assert.equal(preflight.status, 1);
   assert.match(preflight.stderr, /Schicht #2.*Schicht #3/);
-  assert.deepEqual(await counts(), [3, 1, 3, 2, 1]);
+  assert.deepEqual(await counts(), [3, 1, 4, 2, 1]);
   await db.query(`UPDATE responses SET status='withdrawn',released_by_dispo=1 WHERE shift=3 AND person=3;
     UPDATE shifts SET starts='2000-01-01T00:00:00.000Z',ends='2000-01-01T01:00:00.000Z' WHERE id=2;
     CREATE FUNCTION simulate_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetischer Fehler'; END; $$;
     CREATE TRIGGER simulate_failure BEFORE DELETE ON people FOR EACH ROW WHEN (old.id=3) EXECUTE FUNCTION simulate_failure();`);
   assert.equal(erase().status, 1);
-  assert.deepEqual(await counts(), [3, 1, 3, 2, 1]);
+  assert.deepEqual(await counts(), [3, 1, 4, 2, 1]);
   assert.equal((await get("SELECT sum(anonymous_assigned)::int AS n FROM shifts")).n, 0);
 
   await db.query("DROP TRIGGER simulate_failure ON people; UPDATE people SET access_suspended=1 WHERE id=3");

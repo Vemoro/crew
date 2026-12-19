@@ -9,6 +9,7 @@ import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import type { ShiftTimeErrors } from '../server/shift-time';
 import { ShiftTimeField } from './shift-time';
+import { InvitationWithdrawals } from './invitation-withdrawals';
 import { loadQualifications, loadRequests } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
@@ -125,6 +126,7 @@ function Invitation({ shift, staff, formContext }: { shift: Shift; staff: Staff[
   return <><div className="secondary"><button type="button" data-open-dialog={id}>Poolmitglied einladen</button></div>
     <dialog id={id} aria-labelledby={`${id}-title`}><h3 id={`${id}-title`}>Poolmitglied einladen</h3>
       <Form action="/dispo/einladen"><Hidden name="shift" value={shift.id}/><Hidden name="formContext" value={formContext}/>
+        <Hidden name="revision" value={shift.placement_revision}/>
         <Field title="Poolmitglied">{control => <select {...control} name="person" autoFocus>
         {staff.map(person => <option key={person.id} value={person.id}>{person.name} · {person.email}</option>)}</select>}</Field>
         <div className="dialog-actions"><button className="quiet" type="submit" formMethod="dialog">Abbrechen</button><Submit>Einladung im Portal bereitstellen</Submit></div>
@@ -210,8 +212,10 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
       FROM responses r JOIN people p ON p.id=r.person
       WHERE r.shift=$1 ORDER BY CASE r.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,p.name`,
     [shift.id, shift.ends, shift.starts]),
-    rows<{id:number;name:string}>(db,
-      'SELECT p.id,p.name FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id', [shift.id]),
+    rows<{ id: number; name: string; email: string; invitation: string; declined: boolean }>(db,
+      `SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
+      FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id`,
+      [shift.id]),
   ]);
   const now = new Date().toISOString();
   const upcoming = shift.starts > now && !shift.cancelled_at;
@@ -222,6 +226,12 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
   const label = shiftLabel(shift, timezone, title);
+  const replied = new Set(responses.map(response => response.person));
+  const invitedLabel = (person: typeof invited[number]) => invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
+    ? `${person.name} (${person.email})` : person.name;
+  const unanswered = invited.filter(person => !person.declined && !replied.has(person.id)).map(person => ({
+    ...person, label: invitedLabel(person),
+  }));
   const replyName = (response: NamedReply) => responses.some(other =>
     other.person !== response.person && visibleText(other.name) === visibleText(response.name))
     ? `${response.name} (${response.email})` : response.name;
@@ -241,7 +251,9 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
           <option value="invite">Nur eingeladene Personen</option>
         </select>}</Field>
       <Submit>Veröffentlichung prüfen</Submit></Form>}
-    {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person => person.name).join(', ')}</p>}
+    {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person =>
+      person.declined ? `${invitedLabel(person)} (Einladung abgelehnt)` : invitedLabel(person)).join(', ')}</p>}
+    {upcoming && shift.visibility === 'invite' && <InvitationWithdrawals people={unanswered} shift={shift.id} shiftLabel={label} formContext={formContext}/>}
     {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"
       detail={<p>„{shift.title}“ ist anschließend für weitere Bewerbungen und Einteilungen geschlossen. Die erwartete Vergütung für diese Schicht entfällt im Portal.</p>}>
@@ -250,7 +262,7 @@ async function planningShift(db: Query, shift: Shift, staff: Staff[], timezone: 
     {upcoming && shift.visibility === 'invite' && (available.length > 0 ? <Invitation shift={shift} staff={available} formContext={formContext}/>
       : <Empty>{eligible.length ? 'Alle einladbaren Poolmitglieder sind bereits eingeladen.'
         : 'Zurzeit kann kein Poolmitglied eingeladen werden.'}</Empty>)}
-    {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Rückmeldungen.</Empty>}</div>;
+    {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Bewerbungen.</Empty>}</div>;
 }
 
 function EventReference({ event, formContext, failure }: { event: CrewEvent; formContext: string; failure?: Failure }) {
