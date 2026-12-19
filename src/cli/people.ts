@@ -1,5 +1,6 @@
 import { closeSync, mkdirSync, openSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Pool } from 'pg';
 import type { Person } from '../server/auth';
 import { createPool, first, rows, writeTransaction, type Query } from '../server/db';
 import { normalizeEmail, requireInput } from '../server/inputs';
@@ -12,7 +13,7 @@ async function profile(db: Query, email: string) {
   return person;
 }
 
-async function exportPerson(db: Query, email: string, destination: string) {
+async function readProfile(db: Query, email: string) {
   const person = await profile(db, email);
   requireInput(person, 'Kein Poolprofil für diese Adresse vorhanden.');
   const qualifications = await rows<{ id: number; name: string; valid_until: string; verified: number; evidence: Buffer | null }>(db,
@@ -22,6 +23,20 @@ async function exportPerson(db: Query, email: string, destination: string) {
   const responses = await rows<{ questions: string; answers: string }>(db, `SELECT ${context},s.questions,r.status,r.answers,r.released_by_dispo,s.cents AS shift_cents
     FROM responses r JOIN shifts s ON s.id=r.shift JOIN events e ON e.id=s.event WHERE r.person=$1 ORDER BY s.starts,s.id`, [person.id]);
   const requests = await rows(db, 'SELECT name,note,state FROM qualification_requests WHERE person=$1 ORDER BY name', [person.id]);
+  return { person, qualifications, invitations, responses, requests };
+}
+
+async function readExport(pool: Pool, email: string) {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    return await readProfile(db, email);
+  } finally {
+    try { await db.query('ROLLBACK'); } finally { db.release(); }
+  }
+}
+
+function saveExport({ person, qualifications, invitations, responses, requests }: Awaited<ReturnType<typeof readProfile>>, destination: string) {
   mkdirSync(destination, { mode: 0o700 });
   const files: string[] = [];
   const write = (name: string, content: string | Buffer) => {
@@ -84,7 +99,8 @@ try {
       requireInput(person, 'Kein Poolprofil für diese Adresse vorhanden.');
       console.log(`Profil-ID: ${person.id}`);
     } else if (command === 'export') {
-      await writeTransaction(pool, db => exportPerson(db, email, argument));
+      const snapshot = await readExport(pool, email);
+      saveExport(snapshot, argument);
       console.log('Poolprofil und vorhandene Nachweise exportiert.');
     } else {
       const erased = await writeTransaction(pool, db => erasePerson(db, email, confirmedId));
