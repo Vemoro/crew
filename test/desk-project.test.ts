@@ -71,6 +71,11 @@ test('Dispo übernimmt einen geprüften Desk-Bezug über die wiederholbare Einsa
   assert.equal((await preview(link,staff)).status,422);
   assert.equal((await preview(other.url.origin+'/#projects/'+id)).status,422);
   assert.equal((await visit('/dispo/desk-projekt',admin,{deskLink:link,formContext:'stale'})).status,422);
+  const tooLong=await preview(link+'a'.repeat(601));
+  assert.equal(tooLong.status,422);
+  const tooLongHtml=await tooLong.text();
+  assert.match(tooLongHtml,/aria-invalid="true"[^>]+name="deskLink"/);
+  assert.match(tooLongHtml,/Erlaubt sind bis zu 600 Zeichen/);
   assert.equal(calls,0);
   for (const [failure,expected] of [['redirect',/nicht abgerufen/],['missing',/nicht gefunden/],
     ['unauthorized',/keinen Lesezugriff/],['offline',/nicht abgerufen/]] as const) {
@@ -86,7 +91,7 @@ test('Dispo übernimmt einen geprüften Desk-Bezug über die wiederholbare Einsa
   const first=await preview(link);
   assert.equal(first.status,200);
   const firstHtml=await first.text();
-  assert.match(firstHtml,/Büroinstallation/);
+  assert.match(firstHtml,/data-entry-focus="true">Desk-Projekt <strong>Büroinstallation/);
   assert.doesNotMatch(firstHtml,/Nicht übernehmen|2032-05-17|synthetic-desk-read-token/);
   const form=formFrom(firstHtml);
   const data={...form,title:'Einsatz vor Ort',location:'Musterhalle',reference:'Lokal-17'};
