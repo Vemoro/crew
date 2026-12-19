@@ -1,6 +1,6 @@
 # Persönliche Einladung ablehnen
 
-Basis d3f7a9b889840fd30ad2ea7a06651bf21b3f5725. Head 19cc8df713ce60ea5155ca1ecb14650ec0d5427a.
+Basis ecae88a9e3201bf35dea39fcdb6f52acba7cc8bf. Head 7c40037765a868eb29f8be8a4e5882dbc0ad1b85. Alle 24 Aufnahmen wurden auf diesen Git-Ständen neu erstellt und sind bytegleich mit den Aufnahmen auf der gestapelten Basis d3f7a9b889840fd30ad2ea7a06651bf21b3f5725 und dem früheren Head 19cc8df713ce60ea5155ca1ecb14650ec0d5427a.
 
 Synthetische Schicht Aufbau im Stadtfest West. Chromium, Deutsch, 1280 × 900 und 360 × 800 CSS-Pixel. Die Dispo-Probe verwendet zwei synthetische gleichnamige Einladungen. Die Personalprobe prüft das Schichtdetail, die Rückfrage und die Rückmeldung nach der bestätigten Ablehnung.
 
