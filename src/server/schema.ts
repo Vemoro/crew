@@ -97,6 +97,7 @@ const migrations = [schema,
   eventCreationSchema,
   'ALTER TABLE shifts ADD COLUMN draft_request uuid UNIQUE',
   'ALTER TABLE invitations ADD COLUMN attempt uuid NOT NULL UNIQUE DEFAULT gen_random_uuid()',
+  'ALTER TABLE invitations ADD COLUMN declined_at timestamptz',
 ];
 
 export async function schemaReady(db: Query) {
