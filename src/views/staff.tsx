@@ -159,6 +159,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
   const now = time.toISOString();
   const [shifts, requests] = await Promise.all([portalShifts(db, user.id, now), loadRequests(db, user.id)]);
+  const openQualificationTasks = requests.filter(request => request.state === 'open' || request.state === 'replacement_required').length;
   const responses = shifts.filter(shift => shift.reply_status !== null);
   const requestName = requestKey ? requests.find(request => request.state === 'open' &&
     requestedNameKey(profileOptions.formContext, request) === requestKey)?.name : undefined;
@@ -179,6 +180,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const current = responsesByStart.filter(shift => shift.ends > now);
   const history = responsesByStart.filter(shift => shift.ends <= now).reverse();
   return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
+    {openQualificationTasks > 0 && <p><a href="#aufgaben">{openQualificationTasks === 1
+      ? '1 offene Nachweisaufgabe' : `${openQualificationTasks} offene Nachweisaufgaben`}</a></p>}
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
     <Box title="Als Nächstes"><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
@@ -205,9 +208,9 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         <ShiftList shifts={history} timezone={timezone} empty="Du hast keine vergangenen Rückmeldungen."
           render={replyStatus}/>
       </details>}</Box>
-    <Box title="Aufgaben" id="aufgaben"><Requests entries={requests} actions={request => request.state === 'open' &&
+    <Box title="Aufgaben" id="aufgaben" tabIndex={-1}><Requests entries={requests} actions={request => request.state === 'open' &&
       <a href={`/?nachforderung=${requestedNameKey(profileOptions.formContext, request)}#qualifikation-einreichen`}
-        aria-label={`Bezeichnung übernehmen: ${request.name}`}>Bezeichnung übernehmen</a>}/>{user.review_note && <p>{user.review_note}</p>}
+        aria-label={`Bezeichnung übernehmen: ${request.name}`} tabIndex={0}>Bezeichnung übernehmen</a>}/>{user.review_note && <p>{user.review_note}</p>}
       {tasks.length ? <><ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul>
         <p><a href="/#profil">Qualifikationen ansehen</a></p></> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}</Box>
     <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
