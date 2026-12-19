@@ -3,7 +3,7 @@ import { passwordView } from '../views/account';
 import { adminHome, type Failure } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
 import { page } from '../views/ui';
-import { publishShiftPreview } from '../views/publish-shift';
+import { publishShiftPreview, type PublishDraft } from '../views/publish-shift';
 import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import type { Person } from './auth';
@@ -189,19 +189,19 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
   }
 }
 
-async function reviewPublication(pool: Pool, session: string, form: FormData) {
+async function reviewPublication(pool: Pool, session: string, form: FormData, timezone: string) {
   const current = await sessionOwner(pool, session);
   requireInput(current?.role === 'admin', 'Bitte melde dich erneut als Dispo an.');
   requireCurrentFormSession(current, '/dispo/sichtbarkeit', form, session);
   const shift = id(form, 'shift');
   const audience = publishAudience(form.get('audience'));
   const revision = id(form, 'revision');
-  const draft = await first<{ title: string; event_title: string }>(pool,
-    `SELECT s.title,e.title AS event_title FROM shifts s JOIN events e ON e.id=s.event
+  const draft = await first<PublishDraft>(pool,
+    `SELECT s.title,e.title AS event_title,s.starts,s.ends FROM shifts s JOIN events e ON e.id=s.event
      WHERE s.id=$1 AND s.placement_revision=$2 AND s.visibility='draft'
        AND s.starts::timestamptz>statement_timestamp() AND s.cancelled_at IS NULL`, [shift, revision]);
   requireInput(draft, 'Der Schichtentwurf hat sich geändert, wurde bereits veröffentlicht oder hat begonnen.');
-  return publishShiftPreview(current, shift, revision, draft, audience, formSessionContext(session));
+  return publishShiftPreview(current, shift, revision, draft, audience, formSessionContext(session), timezone);
 }
 
 function createResponder(origin: string) {
@@ -361,7 +361,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (path === '/dispo/desk-projekt') return respond(await deskPreview(pool, session, user, form, timezone, config.desk, secret), 200);
       const submitted = form;
       if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {
-        return respond(await reviewPublication(pool, session, form), 200);
+        return respond(await reviewPublication(pool, session, form, timezone), 200);
       }
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, session);
