@@ -100,6 +100,11 @@ const migrations = [schema,
   'ALTER TABLE invitations ADD COLUMN declined_at timestamptz',
   `ALTER TABLE responses ADD COLUMN withdrawn_from text
     CHECK (withdrawn_from IS NULL OR (status='withdrawn' AND released_by_dispo=0 AND withdrawn_from IN ('assigned','interested')))`,
+  `CREATE TABLE event_desk_projects (
+    event integer PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+    origin text NOT NULL,
+    project uuid NOT NULL
+  )`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {
@@ -114,12 +119,12 @@ export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | '
       SELECT 1 FROM pg_class WHERE relnamespace IN (
         SELECT oid FROM pg_namespace WHERE nspname=ANY(current_schemas(true))
       ) AND relname IN ('crew_schema','people','qualifications','qualification_requests','events','shifts','invitations',
-        'responses','erased_ids','sqlite_import','auth_users','auth_sessions','auth_accounts','auth_verifications',
+        'responses','erased_ids','sqlite_import','event_desk_projects','auth_users','auth_sessions','auth_accounts','auth_verifications',
         'events_id_seq','shifts_id_seq','responses_person_status','invitations_person','auth_sessions_user',
         'auth_accounts_user','auth_verifications_identifier',
         'crew_schema_pkey','people_pkey','people_auth_id_key','people_email_key',
         'qualifications_pkey','qualifications_person_name_key','qualification_requests_pkey',
-        'events_pkey','events_creation_request_key','shifts_pkey','shifts_draft_request_key',
+        'events_pkey','events_creation_request_key','event_desk_projects_pkey','shifts_pkey','shifts_draft_request_key',
         'invitations_pkey','invitations_attempt_key','responses_pkey','erased_ids_pkey','sqlite_import_pkey',
         'auth_sessions_pkey','auth_sessions_token_key','auth_accounts_pkey',
         'auth_accounts_providerId_accountId_key','auth_verifications_pkey')

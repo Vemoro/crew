@@ -131,7 +131,8 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
 test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar', async t => {
   const { pool, close } = await createTestDatabase();
   t.after(close);
-  await pool.query(`ALTER TABLE shifts DROP COLUMN draft_request;
+  await pool.query(`DROP TABLE event_desk_projects;
+    ALTER TABLE shifts DROP COLUMN draft_request;
     ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     DELETE FROM crew_schema WHERE version>=5;
