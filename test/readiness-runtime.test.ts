@@ -82,6 +82,7 @@ test('Readiness prüft Sitzungen über beide Laufzeitverbindungen und Rückmeldu
   await check(limitedBusiness,500);
   assert.deepEqual(await counts(),saved);
 
-  await pool.query('DELETE FROM crew_schema WHERE version=5');
+  await pool.query(`ALTER TABLE invitations DROP COLUMN declined_at;
+    DELETE FROM crew_schema WHERE version=7`);
   await check(limitedBusiness,503);
 });

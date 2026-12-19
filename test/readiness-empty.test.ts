@@ -66,7 +66,7 @@ test('Readiness unterscheidet leere, migrationsbedürftige und fehlerhafte Postg
   await pool.query('ALTER TABLE renamed_history RENAME TO crew_schema');
   await pool.query('ALTER TABLE shifts DROP COLUMN draft_request');
   await check(handle,500);
-  await pool.query(`ALTER TABLE invitations DROP COLUMN attempt;
+  await pool.query(`ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
     DELETE FROM crew_schema WHERE version>=5`);
   await check(handle,503);
   await migrate(pool);
