@@ -59,10 +59,10 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE event=$1 AND draft_request=$2', [event, attempt]);
   if (previous) return `/dispo#shift-${previous.id}`;
   requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Schichtentwurf erneut am aktuellen Einsatz ein.');
-  requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1', [event]), 'Einsatz nicht gefunden.');
   const title = field(form, 'title', 120);
   const { starts, ends } = shiftTimes(form, timezone);
-  requireInput(starts < ends && starts > new Date().toISOString(), 'Die Schicht muss in der Zukunft starten und danach enden.');
+  const invalidTime = 'Die Schicht muss in der Zukunft starten und danach enden.';
+  requireInput(starts < ends, invalidTime);
   const slots = Number(form.get('slots'));
   if (!Number.isInteger(slots) || slots < 1 || slots > 999) {
     throw new FormFieldError('Gib eine Platzanzahl von 1 bis 999 ein.', 'slots');
@@ -84,12 +84,14 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
       if (!requirements.has(name)) requirements.set(name, { name, timing });
     }
   }
-  const created = await db.query<{ id: number }>(`INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'draft',$9) RETURNING id`,
+  requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1 FOR UPDATE', [event]), 'Einsatz nicht gefunden.');
+  const created = await first<{ id: number }>(db, `INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request)
+    SELECT $1,$2,$3,$4,$5,$6,$7,$8,'draft',$9 WHERE $3::text::timestamptz>clock_timestamp() RETURNING id`,
   [event, title, starts, ends, slots, cents,
     JSON.stringify([...requirements.values()]), JSON.stringify(lines(form, 'questions')), attempt]);
+  requireInput(created, invalidTime);
   await db.query('UPDATE events SET revision=revision+1 WHERE id=$1', [event]);
-  return `/dispo#shift-${created.rows[0].id}`;
+  return `/dispo#shift-${created.id}`;
 }
 
 async function changeShift(db: Query, shift: number, path: string, form: FormData, timezone: string) {
