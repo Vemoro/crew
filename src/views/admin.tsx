@@ -267,8 +267,8 @@ function NewEvent({ open, formContext, failure, desk, existing }: {
   const error = (key: string) => failure?.field === key ? failure.message : undefined;
   return <details id="neuer-einsatz" open={open} tabIndex={failure ? -1 : undefined}><summary>Einsatz anlegen</summary>
     <Alert message={failure?.field ? undefined : failure?.message} focus={!form || Boolean(form.has('deskLink'))}/>
-    {desk?.enabled && <DeskProjectInput formContext={formContext} form={form} error={error('deskLink')}/>}
     <Form action="/dispo/einsatz">
+      {desk?.enabled && <DeskProjectInput form={form} error={error('deskLink')}/>}
       {desk?.draft && <DeskProjectSource draft={desk.draft} existing={existing}/>}
       <Hidden name="creationRequest" value={eventCreationRequest(form) ?? crypto.randomUUID()}/>
       <Hidden name="formContext" value={formContext}/>
