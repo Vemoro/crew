@@ -49,6 +49,15 @@ test('Readiness unterscheidet leere, migrationsbedürftige und fehlerhafte Postg
   await pool.query('CREATE INDEX responses_person_status ON tester_note(message)');
   await check(handle,500);
   await pool.query('DROP INDEX responses_person_status');
+  await pool.query(`CREATE TABLE invitations (shift integer NOT NULL, person integer NOT NULL,
+    attempt uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(), PRIMARY KEY (shift,person));
+    INSERT INTO invitations (shift,person) VALUES (10,20);
+    ALTER TABLE invitations RENAME TO tester_invitation_remainder`);
+  await check(handle,500);
+  await pool.query('ALTER TABLE tester_invitation_remainder DROP CONSTRAINT invitations_pkey');
+  await check(handle,500);
+  await pool.query('DROP TABLE tester_invitation_remainder');
+  await check(handle,503);
 
   await migrate(pool);
   await check(handle,200);
@@ -57,7 +66,8 @@ test('Readiness unterscheidet leere, migrationsbedürftige und fehlerhafte Postg
   await pool.query('ALTER TABLE renamed_history RENAME TO crew_schema');
   await pool.query('ALTER TABLE shifts DROP COLUMN draft_request');
   await check(handle,500);
-  await pool.query('DELETE FROM crew_schema WHERE version=5');
+  await pool.query(`ALTER TABLE invitations DROP COLUMN attempt;
+    DELETE FROM crew_schema WHERE version>=5`);
   await check(handle,503);
   await migrate(pool);
   await check(handle,200);
