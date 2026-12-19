@@ -1,14 +1,13 @@
 import type { DeskDraft } from '../server/desk-projects';
 import type { CrewEvent } from '../server/planning';
-import { Field, Form, Hidden, Submit, valueOf } from './ui';
+import { Field, Hidden, valueOf } from './ui';
 
-export function DeskProjectInput({ formContext, form, error }: { formContext: string; form?: FormData; error?: string }) {
-  return <Form action="/dispo/desk-projekt">
-    <Hidden name="formContext" value={formContext}/>
-    <Field title="Desk-Projektlink" error={error}>{control => <input {...control} name="deskLink" type="url" required autoFocus={Boolean(error)}
+export function DeskProjectInput({ form, error }: { form?: FormData; error?: string }) {
+  return <>
+    <Field title="Desk-Projektlink" error={error}>{control => <input {...control} name="deskLink" inputMode="url" autoFocus={Boolean(error)}
       maxLength={600} defaultValue={valueOf(form,'deskLink')}/>}</Field>
-    <Submit>Projekt aus Desk abrufen</Submit>
-  </Form>;
+    <div><button className="quiet" type="submit" formAction="/dispo/desk-projekt" formNoValidate>Projekt aus Desk abrufen</button></div>
+  </>;
 }
 
 export function DeskProjectSource({ draft, existing }: { draft: DeskDraft; existing: CrewEvent[] }) {

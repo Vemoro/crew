@@ -263,8 +263,12 @@ async function deskPreview(pool: Pool, session: string, user: Person | undefined
   const request = crypto.randomUUID();
   const draft = prepareDeskDraft(project, request, context, secret);
   const values = new FormData();
+  for (const key of ['title','location','reference','instructions','deskLink']) {
+    const value = form.get(key);
+    if (typeof value === 'string') values.set(key, value);
+  }
   values.set('creationRequest', request);
-  if (project.name.length <= 120) values.set('title', project.name);
+  if (!String(values.get('title') ?? '').trim() && project.name.length <= 120) values.set('title', project.name);
   return adminHome(pool, current, timezone, context, secret,
     { type: 'event', message: '', form: values }, undefined, undefined, { enabled: true, draft });
 }
@@ -274,6 +278,7 @@ async function renderPlanningFailure(pool: Pool, user: Person | undefined, path:
   if (user?.role !== 'admin' || !form) return;
   const details = await adminFailure(pool, path === '/dispo/desk-projekt' ? '/dispo/einsatz' : path, form, error);
   if (!details) return;
+  if (path === '/dispo/desk-projekt') details.form?.delete('creationRequest');
   const attempt = eventCreationRequest(form);
   const draft = path === '/dispo/einsatz' && attempt ? readDeskDraft(form, attempt, context, secret) : undefined;
   return adminHome(pool, user, timezone, context, secret, details, undefined, undefined, { enabled, draft });
