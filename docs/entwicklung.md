@@ -65,6 +65,12 @@ Für den fiktiven Einsatz „Stadtfest West“ verbessert ein PR die Personalsuc
 
 Prüfe bekannte Überschneidungen zunächst mit Git, etwa mit `git merge-tree --write-tree <Head-A> <Head-B>`. Prüfe das gemeinsame Verhalten in einem getrennten Worktree. Bei einem Wechsel der Zielbasis müssen Diff, Review und CI zum neuen Stand passen. Nenne die tatsächliche Abhängigkeit und die Prüfreihenfolge in der PR-Beschreibung.
 
+### Offene Pull Requests begrenzen
+
+Für von Crew-Maintainern und ihren Agenten bearbeitete Beiträge gilt eine Obergrenze von fünf offenen Pull Requests. Entwürfe und PRs mit anderer Zielbasis als `main` zählen einzeln. Prüfe die Zahl vor dem Öffnen oder Wiederöffnen. Sind insgesamt bereits fünf PRs offen, bearbeite zuerst die vorhandene Liste. Externe Beiträge werden weiterhin nach den normalen Beitragsregeln angenommen und betreut.
+
+Führe Änderungen mit gemeinsamer Zielstelle möglichst nacheinander zusammen. Halte nötige Vorarbeiten und die Reihenfolge im PR fest. Wenn ein PR zurückgestellt wird, bleibt das zugehörige Issue der Wiederaufnahmepunkt. Vermerke den Grund und den gesicherten Branch mit Commit im PR und lasse den Branch bestehen. Aktualisiere das Board nach dem tatsächlichen Stand. Vor einer Wiederaufnahme prüfe die aktuelle Zielbasis und die erforderlichen Nachweise erneut.
+
 ## Prüfungen und Dokumentation
 
 Ergebnis, Fehlschläge und Auslassungen mit Grund gehören in den PR. Eine Wiederholung des CI-Laufs braucht einen erkannten Grund. Behebe die Ursache eines Fehlers, erhalte Umfang und Strenge der Prüfungen und wiederhole die betroffene Prüfung.
