@@ -10,7 +10,7 @@ import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { eventCreationRequest, field, formSessionContext, id, readForm, requireFormSession } from './forms';
 import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
-import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, VisibilityInputError } from './inputs';
+import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
 import { schemaReady } from './schema';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
@@ -20,7 +20,7 @@ const responseReturn = { href: '/#bewerbungen', label: 'Zu meinen Rückmeldungen
 const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
 
 function staffFormReturn(path: string) {
-  if (path === '/absagen' || path === '/einladung-ablehnen') return responseReturn;
+  if (path === '/absagen' || path === '/interesse' || path === '/einladung-ablehnen') return responseReturn;
   if (profileFormPath(path)) return profileReturn;
 }
 
@@ -94,26 +94,28 @@ async function checkReadiness(pool: Pool, authPool: Pool, method: string, respon
   }
   const sessionFields = 'id, "userId", token, "expiresAt", "createdAt", "updatedAt", "ipAddress", "userAgent"';
   const [checks] = await Promise.all([
-    first<{ invitation_key: boolean }>(pool, `SELECT (SELECT application_revision FROM people LIMIT 1),
+    first<{ invitation_key: boolean; response_key: boolean | null }>(pool, `WITH unique_pairs AS (
+      SELECT i.indrelid,i.indimmediate,i.indnkeyatts FROM pg_catalog.pg_index i
+      JOIN pg_catalog.pg_attribute shift_column ON shift_column.attrelid=i.indrelid AND shift_column.attname='shift'
+      JOIN pg_catalog.pg_attribute person_column ON person_column.attrelid=i.indrelid AND person_column.attname='person'
+      WHERE i.indrelid IN (pg_catalog.to_regclass('invitations'),pg_catalog.to_regclass('responses'))
+        AND i.indisunique AND i.indisvalid AND i.indisready AND i.indislive
+        AND i.indpred IS NULL
+        AND i.indkey[0:i.indnkeyatts-1] @> ARRAY[shift_column.attnum,person_column.attnum]
+        AND i.indkey[0:i.indnkeyatts-1] <@ ARRAY[shift_column.attnum,person_column.attnum]
+    ) SELECT (SELECT application_revision FROM people LIMIT 1),
       (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
       (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
       (SELECT ROW(shift,person,status,answers,revision,released_by_dispo,withdrawn_from) FROM responses LIMIT 0),
       (SELECT ROW(${sessionFields}) FROM auth_sessions LIMIT 0),
       (SELECT attempt FROM invitations LIMIT 1), (SELECT declined_at FROM invitations LIMIT 1),
       (SELECT ROW(event,origin,project) FROM event_desk_projects LIMIT 0),
-      EXISTS (
-        SELECT 1 FROM pg_catalog.pg_index i
-        JOIN pg_catalog.pg_attribute shift_column ON shift_column.attrelid=i.indrelid AND shift_column.attname='shift'
-        JOIN pg_catalog.pg_attribute person_column ON person_column.attrelid=i.indrelid AND person_column.attname='person'
-        WHERE i.indrelid=pg_catalog.to_regclass('invitations')
-          AND i.indisunique AND i.indimmediate AND i.indisvalid AND i.indisready AND i.indislive
-          AND i.indpred IS NULL AND i.indnkeyatts=2
-          AND shift_column.attnum IN (i.indkey[0],i.indkey[1])
-          AND person_column.attnum IN (i.indkey[0],i.indkey[1])
-      ) AS invitation_key`),
+      EXISTS (SELECT 1 FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('invitations')
+        AND indimmediate AND indnkeyatts=2) AS invitation_key,
+      (SELECT bool_and(indimmediate) FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('responses')) AS response_key`),
     authPool.query(`SELECT ${sessionFields} FROM auth_sessions LIMIT 0`),
   ]);
-  if (!checks?.invitation_key) {
+  if (!checks?.invitation_key || !checks.response_key) {
     return respond(method === 'HEAD' ? null : 'Die Anfrage konnte nicht abgeschlossen werden.', 500, headers);
   }
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
@@ -156,7 +158,7 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
   if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen',
     '/dispo/einladung-zuruecknehmen','/dispo/sichtbarkeit'].includes(path)
     && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
-    return { shift, message, audienceError: error instanceof VisibilityInputError };
+    return { shift, message, audienceError: error instanceof VisibilityInputError, shiftStarted: error instanceof ShiftStartedError };
   }
   if (person && ['/dispo/kontozugang','/dispo/nachforderung','/dispo/nachforderung-zuruecknehmen','/dispo/freigabe'].includes(path)
     && await first(pool, "SELECT 1 FROM people WHERE id=$1 AND role='staff'", [person])) {
@@ -286,7 +288,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (planning) return planning;
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
-      return await shiftView(pool, user, shift, timezone, context, interestFailure(error, form)) ?? notice(message, user, context);
+      return (error instanceof ShiftStartedError ? null : await shiftView(pool, user, shift, timezone, context, interestFailure(error, form))) ?? notice(message, user, context, responseReturn);
     }
     return notice(message, user, context, user?.role === 'staff' ? staffFormReturn(path) : undefined);
   }

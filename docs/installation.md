@@ -34,7 +34,7 @@ Die Beispiele verwenden eine POSIX-Shell. In PowerShell entfernst du das Initial
 
 Ein laufender Crew-Dienst meldet über `/ready` bei einem erreichbaren, noch leeren Datenbankschema HTTP 503 mit einem Migrationshinweis. Führe die Migration wie oben für deine Betriebsart beschrieben aus und prüfe anschließend auf HTTP 200. Wenn in einer bestehenden Installation die Versionsrelation fehlt oder die Bereitschaftsabfrage wegen fehlender Leserechte scheitert, meldet der Endpunkt HTTP 500. Prüfe dann vor weiteren Schritten die konfigurierte Verbindung und den Datenbankbestand.
 
-Bei passendem Schema prüft `/ready` zusätzlich die Sitzungsrelation über beide Laufzeitverbindungen und die Rückmeldungsrelation über die Fachverbindung. Die Prüfung liest aus diesen Relationen keine Datensätze. Führe nach einem Restore weiterhin die funktionale Abnahme für Anmeldung und Planung durch. [Sicherung und Wiederherstellung](sicherung.md)
+Bei passendem Schema prüft `/ready` zusätzlich die Sitzungsrelation über beide Laufzeitverbindungen und die Rückmeldungsrelation über die Fachverbindung. Die Prüfung liest aus diesen Relationen keine Datensätze. PostgreSQL muss je Schicht und Person eine eindeutige Rückmeldung unmittelbar erzwingen können. Fehlt der erforderliche Schlüssel, meldet `/ready` einen Betriebsfehler. Führe nach einem Restore weiterhin die funktionale Abnahme für Anmeldung und Planung durch. [Sicherung und Wiederherstellung](sicherung.md)
 
 ## Desk-Projekt beim Anlegen eines Einsatzes übernehmen
 

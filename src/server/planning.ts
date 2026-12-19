@@ -1,6 +1,6 @@
 import { first, rows, type Query } from './db';
 import { localCalendarDate } from './calendar';
-import { InterestAnswerCountError, InterestAnswerError, requireInput } from './inputs';
+import { InterestAnswerCountError, InterestAnswerError, requireInput, ShiftStartedError } from './inputs';
 import type { ProfileStatus } from './auth';
 
 export type Timing = 'apply' | 'assign';
@@ -89,35 +89,43 @@ export const changedInterest = 'Die Rückmeldung hat sich geändert. Bitte öffn
 export const changedInvitation = 'Die Einladung hat sich geändert. Bitte öffne die Schichtdetails erneut.';
 export const invitationDeclined = 'Du hast diese Einladung bereits abgelehnt.';
 const invitationAttempt = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const shiftForDecision = `SELECT current_shift.*, starts::timestamptz<=clock_timestamp() AS started
+  FROM (${shiftQuery}) current_shift WHERE id=$1`;
 
 export async function respond(db: Query, shiftId: number, person: number, revision: number, answers: string[], timezone: string,
   invitation: FormDataEntryValue | null) {
-  const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1', [shiftId]);
+  await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shiftId]);
+  await db.query('SELECT id FROM people WHERE id=$1 FOR KEY SHARE', [person]);
+  await db.query('SELECT shift FROM responses WHERE shift=$1 AND person=$2 FOR UPDATE', [shiftId, person]);
+  const shift = await first<Shift & { started: boolean }>(db, shiftForDecision, [shiftId]);
   const access = shift && await shiftAccess(db, shift, person);
   requireInput(shift && access, 'Der Einsatz ist nicht verfügbar.');
   requireInput(!access.invitation || access.invitation === invitation, changedInvitation);
   requireInput(!access.declined, invitationDeclined);
-  requireInput(shift.starts > new Date().toISOString(), 'Die Schicht hat bereits begonnen.');
   const current = await first<Reply>(db, 'SELECT * FROM responses WHERE shift=$1 AND person=$2', [shiftId, person]);
   const submittedAnswers = JSON.stringify(answers);
   const replay = current?.status === 'interested' && current.revision === revision + 1 && current.answers === submittedAnswers;
+  if (!replay && shift.started) throw new ShiftStartedError();
   requireInput(replay || (current ? current.status === 'withdrawn' && current.revision === revision : revision === 0), changedInterest);
   requireInput((await missingQualifications(db, shift, person, 'apply', timezone)).length === 0,
     'Für diese Bewerbung fehlen geprüfte Qualifikationen.');
+  if (replay) return;
   const questions = JSON.parse(shift.questions) as string[];
   const answerError = 'Bitte beantworte alle Fragen mit höchstens 2.000 Zeichen pro Antwort.';
   if (answers.length !== questions.length) throw new InterestAnswerCountError(answerError);
   const invalid = questions.findIndex((_, index) => !answers[index] || answers[index].length > 2000);
   if (invalid >= 0) throw new InterestAnswerError(answerError, invalid);
-  if (replay) return;
-  const updated = await db.query(`INSERT INTO responses (shift,person,status,answers) VALUES ($1,$2,'interested',$3)
+  const updated = await db.query(`INSERT INTO responses (shift,person,status,answers)
+    SELECT id,$2,'interested',$3 FROM shifts WHERE id=$1 AND starts::timestamptz>clock_timestamp()
     ON CONFLICT (shift,person) DO UPDATE SET status='interested',answers=excluded.answers,revision=responses.revision+1,released_by_dispo=0,withdrawn_from=NULL
     WHERE responses.status='withdrawn' AND responses.revision=$4`, [shiftId, person, submittedAnswers, revision]);
-  requireInput(updated.rowCount === 1, changedInterest);
+  if (!updated.rowCount) throw new ShiftStartedError();
 }
 
 export async function assign(db: Query, shiftId: number, person: number, revision: number, timezone: string) {
-  const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1', [shiftId]);
+  await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shiftId]);
+  await db.query('SELECT shift FROM responses WHERE shift=$1 AND person=$2 FOR UPDATE', [shiftId, person]);
+  const shift = await first<Shift & { started: boolean }>(db, shiftForDecision, [shiftId]);
   const response = await first<Reply & {person_status: ProfileStatus; access_suspended: number}>(db,
     `SELECT r.*,p.status AS person_status,p.access_suspended FROM responses r JOIN people p ON p.id=r.person
     WHERE r.shift=$1 AND r.person=$2`, [shiftId, person]);
@@ -126,13 +134,15 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
   if (response.status === 'assigned') return;
   requireInput(response.status === 'interested' && response.person_status === 'active' && !response.access_suspended
     && await shiftAccess(db, shift, person), 'Es liegt keine gültige Einsatzbewerbung vor.');
-  requireInput(shift.starts > new Date().toISOString(), 'Die Schicht hat bereits begonnen.');
+  if (shift.started) throw new ShiftStartedError();
   requireInput(shift.filled < shift.slots, 'Alle Plätze sind bereits besetzt.');
   const missing = await missingQualifications(db, shift, person, 'assign', timezone);
   requireInput(!missing.length, 'Fehlende geprüfte Qualifikationen: ' + missing.join(', '));
   requireInput(!await first(db, 'SELECT 1 ' + assignmentOverlapQuery + ' AND booked.person=$1',
     [person, shift.ends, shift.starts]), assignmentOverlapNotice);
-  await db.query(`UPDATE responses SET status='assigned' WHERE shift=$1 AND person=$2`, [shiftId, person]);
+  const assigned = await db.query(`UPDATE responses SET status='assigned' WHERE shift=$1 AND person=$2
+    AND EXISTS (SELECT 1 FROM shifts WHERE id=$1 AND starts::timestamptz>clock_timestamp())`, [shiftId, person]);
+  if (!assigned.rowCount) throw new ShiftStartedError();
   await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shiftId]);
 }
 

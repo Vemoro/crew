@@ -1,4 +1,7 @@
 export class InputError extends Error {}
+export class ShiftStartedError extends InputError {
+  constructor() { super('Die Schicht hat bereits begonnen.'); }
+}
 export class PasswordChangeInputError extends InputError {
   constructor(readonly field: 'current' | 'next' | 'confirmation', message: string) { super(message); }
 }
