@@ -15,8 +15,8 @@ export function ShiftForm({ event, timezone, attempt, formContext, failure, temp
 }) {
   const prepared = template !== undefined;
   const form = failure?.form ?? (template ? copyDraftFields(template) : undefined);
-  return <details id={`schicht-anlegen-${event.id}`} open={Boolean(failure) || prepared}
-    tabIndex={prepared ? -1 : undefined} data-entry-focus={prepared || undefined}><summary>Schicht hinzufügen</summary>
+  return <details id={`schicht-anlegen-${event.id}`} open={Boolean(failure) || prepared}>
+    <summary data-entry-focus={prepared || undefined}>Schicht hinzufügen</summary>
     <Alert message={failure?.field || failure?.timeErrors ? undefined : failure?.message} focus={!failure?.form}/>
     {template === null && <Alert message="Die Schichtvorlage ist in diesem Einsatz nicht verfügbar."/>}
     {template && <p>Vorlage „{template.title}“ übernommen. Gib Beginn und Ende des neuen Entwurfs ein.</p>}
