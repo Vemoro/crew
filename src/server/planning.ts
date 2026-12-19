@@ -79,8 +79,8 @@ export function portalShifts(db: Query, person: number, now: string) {
     ORDER BY s.starts,r.shift IS NULL`, [person,now]);
 }
 
-export const assignmentOverlapQuery = `FROM responses booked JOIN shifts planned ON planned.id=booked.shift
-  WHERE booked.status='assigned' AND planned.cancelled_at IS NULL AND planned.starts<$2 AND planned.ends>$3`;
+export const assignmentOverlapQuery = (endExpression: string, startExpression: string) => `FROM responses booked JOIN shifts planned ON planned.id=booked.shift
+  WHERE booked.status='assigned' AND planned.cancelled_at IS NULL AND planned.starts<${endExpression} AND planned.ends>${startExpression}`;
 export const assignmentOverlapNotice = 'Die Person ist zeitgleich bereits eingeteilt.';
 
 export async function missingRequirements(db: Query, shift: Shift, person: number, timezone: string) {
@@ -162,7 +162,7 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
   requireInput(shift.filled < shift.slots, 'Alle Plätze sind bereits besetzt.');
   const missing = await missingQualifications(db, shift, person, 'assign', timezone);
   requireInput(!missing.length, 'Fehlende geprüfte Qualifikationen: ' + missing.join(', '));
-  requireInput(!await first(db, 'SELECT 1 ' + assignmentOverlapQuery + ' AND booked.person=$1',
+  requireInput(!await first(db, 'SELECT 1 ' + assignmentOverlapQuery('$2', '$3') + ' AND booked.person=$1',
     [person, shift.ends, shift.starts]), assignmentOverlapNotice);
   const assigned = await db.query(`UPDATE responses SET status='assigned' WHERE shift=$1 AND person=$2
     AND EXISTS (SELECT 1 FROM shifts WHERE id=$1 AND starts::timestamptz>clock_timestamp())`, [shiftId, person]);
