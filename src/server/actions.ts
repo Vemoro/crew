@@ -3,11 +3,21 @@ import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { localCalendarDate } from './calendar';
 import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
-import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
+import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement } from './planning';
-import { replaceQualification, requestQualification, reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
+import { qualificationRequestUnavailable, replaceQualification, requestQualification, requireOpenQualificationRequest,
+  reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
 import { ShiftTimeInputError, shiftTimes } from './shift-time';
+
+function qualificationRequestTarget(form: FormData) {
+  try {
+    return form.has('qualification') ? id(form, 'qualification') : qualificationName(field(form, 'name', 100));
+  } catch (error) {
+    if (error instanceof InputError) throw new InputError(qualificationRequestUnavailable);
+    throw error;
+  }
+}
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
   if (path === '/verfuegbarkeit') {
@@ -24,6 +34,11 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
     return '/#profil';
   }
   if (path === '/qualifikation') {
+    if (form.has('requestKey')) {
+      requireInput(user.status === 'active', qualificationRequestUnavailable);
+      const target = qualificationRequestTarget(form);
+      await requireOpenQualificationRequest(db, user.id, target, form.get('formContext'), form.get('requestKey'));
+    }
     requireInput(user.status !== 'rejected', 'Deine Bewerbung wurde abgelehnt.');
     const validUntil = expiration(form);
     const file = form.get('evidence');

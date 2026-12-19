@@ -12,6 +12,7 @@ import { eventCreationRequest, field, formSessionContext, id, readForm, requireF
 import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
 import { createReadinessHandler } from './readiness';
+import { qualificationRequestUnavailable } from './qualifications';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
 
@@ -19,13 +20,24 @@ const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path ===
 const responseReturn = { href: '/#bewerbungen', label: 'Zu meinen Rückmeldungen' };
 const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
 
-function staffFormReturn(path: string) {
+function staffFormReturn(user: Person, path: string, form?: FormData) {
   if (path === '/absagen' || path === '/interesse' || path === '/einladung-ablehnen') return responseReturn;
+  if (path === '/qualifikation' && form?.has('requestKey')) return user.status === 'active'
+    ? { href: '/#aufgaben', label: 'Zu den aktuellen Nachweisaufgaben' }
+    : { href: '/#bewerbungen', label: 'Zu meiner Bewerbung' };
   if (profileFormPath(path)) return profileReturn;
 }
 
+function qualificationFormKey(form: FormData) {
+  const key = form.get('requestKey');
+  return typeof key === 'string' ? key : undefined;
+}
+
 function requireCurrentFormSession(user: Person, path: string, form: FormData, session?: string) {
-  if (user.role === 'staff' && profileFormPath(path)) requireFormSession(form, formSessionContext(session));
+  const taskForm = path === '/qualifikation' && form.has('requestKey');
+  if (taskForm) requireInput(user.role === 'staff', qualificationRequestUnavailable);
+  if (user.role === 'staff' && profileFormPath(path)) requireFormSession(form, formSessionContext(session),
+    taskForm ? qualificationRequestUnavailable : undefined);
   if (user.role === 'staff' && path === '/interesse') requireFormSession(form, formSessionContext(session),
     'Das Formular gehört zu einer früheren Sitzung. Bitte öffne die Schichtdetails erneut.');
   if (user.role === 'staff' && (path === '/absagen' || path === '/einladung-ablehnen')) requireFormSession(form, formSessionContext(session),
@@ -263,7 +275,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     if (user?.role === 'staff' && form && (error instanceof EvidenceInputError || error instanceof QualificationEditError)) {
       return staffHome(pool, user, timezone, error instanceof EvidenceInputError
-        ? { formContext: context, evidenceFailure: { message, form, field: error.field }, replacementId: recordId(form.get('qualification')) }
+        ? { formContext: context, evidenceFailure: { message, form, field: error.field }, replacementId: recordId(form.get('qualification')), requestKey: qualificationFormKey(form) }
         : { formContext: context, qualificationError: message });
     }
     if (path === '/anmelden' || (!user && path === '/registrieren')) return authView(path, registrationOpen,
@@ -274,7 +286,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
       return (error instanceof ShiftStartedError ? null : await shiftView(pool, user, shift, timezone, context, interestFailure(error, form))) ?? notice(message, user, context, responseReturn);
     }
-    return notice(message, user, context, user?.role === 'staff' ? staffFormReturn(path) : undefined);
+    return notice(message, user, context, user?.role === 'staff' ? staffFormReturn(user, path, form) : undefined);
   }
 
   async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams, staleSession?: string) {
