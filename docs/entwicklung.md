@@ -65,6 +65,12 @@ Für den fiktiven Einsatz „Stadtfest West“ verbessert ein PR die Personalsuc
 
 Prüfe bekannte Überschneidungen zunächst mit Git, etwa mit `git merge-tree --write-tree <Head-A> <Head-B>`. Prüfe das gemeinsame Verhalten in einem getrennten Worktree. Bei einem Wechsel der Zielbasis müssen Diff, Review und CI zum neuen Stand passen. Nenne die tatsächliche Abhängigkeit und die Prüfreihenfolge in der PR-Beschreibung.
 
+### Offene Pull Requests begrenzen
+
+Die Crew-Wartung hält höchstens fünf Pull Requests gleichzeitig offen. Zähle alle offenen PRs im Repository, einschließlich externer Beiträge, Entwürfe und anderer Zielbranches. Ab fünf offenen PRs bearbeiten Maintainer und ihre Agenten zuerst die vorhandene Liste. Sie öffnen und reaktivieren eigene PRs erst wieder, wenn ein Platz frei ist. Externe Beiträge können weiterhin eingereicht werden und folgen den normalen Beitragsregeln.
+
+Führe Änderungen mit gemeinsamer Zielstelle möglichst nacheinander zusammen. Halte nötige Vorarbeiten und die Reihenfolge im PR fest. Schließe einen zurückgestellten eigenen PR, damit er keinen Platz belegt. Das zugehörige Issue bleibt der Wiederaufnahmepunkt. Vermerke den Grund und den gesicherten Branch mit Commit im PR und lasse den Branch bestehen. Aktualisiere das Board nach dem tatsächlichen Stand. Vor einer Wiederaufnahme prüfe die aktuelle Zielbasis und die erforderlichen Nachweise erneut.
+
 ## Prüfungen und Dokumentation
 
 Ergebnis, Fehlschläge und Auslassungen mit Grund gehören in den PR. Eine Wiederholung des CI-Laufs braucht einen erkannten Grund. Behebe die Ursache eines Fehlers, erhalte Umfang und Strenge der Prüfungen und wiederhole die betroffene Prüfung.
@@ -95,7 +101,7 @@ Beginne mit dem höchsten belegten Nutzen für Crew. Prüfe vorhandene Issues, P
 
 Wende für neue und wiederaufgenommene Aufgaben das [Issue-Review](#issue-review-vor-der-planung) an. Ein PR ist nach Selbstprüfung, unabhängigem Review und grüner erforderlicher CI auf seinem aktuellen Stand prüfbereit. Bei betroffener Oberfläche gehören Vergleichsbilder zur Abnahme.
 
-Die bisherige Viererfolge samt Startwert ist eine Orientierung für die Planung. Passe Aufgaben und Umfang an Priorität, Risiken, Abhängigkeiten und verfügbare Zeit für Tests und Reviews an. Kann ein geprüftes Issue sinnvoll umgesetzt werden, starte den PR direkt im vereinbarten Auftrag. Leert sich die umsetzbare Warteschlange, prüfe den Bestand und fülle sie mit geeigneten Aufgaben auf.
+Die bisherige Viererfolge samt Startwert ist eine Orientierung für die Planung. Passe Aufgaben und Umfang an Priorität, Risiken, Abhängigkeiten und verfügbare Zeit für Tests und Reviews an. Kann ein geprüftes Issue sinnvoll umgesetzt werden und ist nach der [PR-Obergrenze](#offene-pull-requests-begrenzen) ein Platz frei, starte den PR direkt im vereinbarten Auftrag. Leert sich die umsetzbare Warteschlange, prüfe den Bestand und fülle sie mit geeigneten Aufgaben auf.
 
 | Planungssituation | Richtwert für geprüfte Issues | Richtwert für prüfbereite PRs |
 | --- | ---: | ---: |
