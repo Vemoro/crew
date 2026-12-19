@@ -35,25 +35,31 @@ export function authView(path: string, registrationOpen: boolean, details?: {
     </Form></div> });
 }
 
-const ownQualifications = `SELECT id,person,name,valid_until,verified,revision,evidence IS NOT NULL AS has_evidence
-  FROM qualifications WHERE person=$1`;
-const ownRequests = 'SELECT name,note,state,revision FROM qualification_requests WHERE person=$1';
+const qualificationSelect = `SELECT id,person,name,valid_until,verified,revision,evidence IS NOT NULL AS has_evidence
+  FROM qualifications`;
+const requestSelect = 'SELECT name,note,state,revision FROM qualification_requests';
 
 export async function loadQualifications(db: Query, person: number) {
-  return rows<Qualification>(db, `${ownQualifications} ORDER BY name`, [person]);
+  return rows<Qualification>(db, `${qualificationSelect} WHERE person=$1 ORDER BY name`, [person]);
 }
 
 export async function loadRequests(db: Query, person: number, includeWithdrawn = false) {
-  return rows<QualificationRequest>(db, `${ownRequests}
-    AND ($2=1 OR state<>'withdrawn') ORDER BY state IN ('done','withdrawn'),name`, [person, includeWithdrawn ? 1 : 0]);
+  return rows<QualificationRequest>(db, `${requestSelect}
+    WHERE person=$1 AND ($2=1 OR state<>'withdrawn') ORDER BY state IN ('done','withdrawn'),name`, [person, includeWithdrawn ? 1 : 0]);
+}
+
+export interface ProofSnapshot { qualifications: Qualification[]; requests: QualificationRequest[] }
+
+export function proofSnapshotColumns(person: '$1' | 'people.id', includeWithdrawn: boolean) {
+  const requests = includeWithdrawn ? '' : " AND state<>'withdrawn'";
+  return `ARRAY(SELECT to_json(q) FROM (${qualificationSelect} WHERE person=${person}) q ORDER BY q.name) AS qualifications,
+    ARRAY(SELECT to_json(r) FROM (${requestSelect} WHERE person=${person}${requests}) r
+      ORDER BY r.state IN ('done','withdrawn'),r.name) AS requests`;
 }
 
 async function loadPortalProofs(db: Query, person: number) {
   // Both lists must see the same commit when Dispo reviews a proof.
-  const [snapshot] = await rows<{ qualifications: Qualification[]; requests: QualificationRequest[] }>(db, `SELECT
-    ARRAY(SELECT to_json(q) FROM (${ownQualifications}) q ORDER BY q.name) AS qualifications,
-    ARRAY(SELECT to_json(r) FROM (${ownRequests} AND state<>'withdrawn') r
-      ORDER BY r.state='done',r.name) AS requests`, [person]);
+  const [snapshot] = await rows<ProofSnapshot>(db, `SELECT ${proofSnapshotColumns('$1', false)}`, [person]);
   return snapshot;
 }
 
