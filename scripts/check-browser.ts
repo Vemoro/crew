@@ -139,9 +139,14 @@ try {
   assert.equal(await admin.getByLabel("Vergütung pro Person in Euro").inputValue(), "80");
   await admin.getByLabel("Ende").fill(future + "T18:00");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
-  const draftQuestions = admin.locator("#shift-1").getByText("Pflichtfragen", { exact: true });
-  await draftQuestions.press("Enter");
+  await admin.waitForURL(new URL('/dispo#shift-1', origin).href, { waitUntil: 'load' });
+  const draftQuestions = admin.locator("#shift-1 summary").filter({ hasText: /^Pflichtfragen$/ });
+  assert.equal(await draftQuestions.evaluate(summary => (summary.parentElement as HTMLDetailsElement).open), false);
+  await draftQuestions.focus();
+  assert.equal(await draftQuestions.evaluate(summary => document.activeElement === summary), true);
+  await admin.keyboard.press("Enter");
   await admin.locator("#shift-1 ol").getByText("An welchem Eingang wartest du?", { exact: true }).waitFor();
+  assert.equal(await draftQuestions.evaluate(summary => (summary.parentElement as HTMLDetailsElement).open), true);
   const draftEditor = admin.locator('#shift-1 form[action="/dispo/schicht-bearbeiten"]');
   for (const [slots, previous] of [['2','1'],['1','2']]) {
     await admin.locator('#shift-1').getByText('Schichtentwurf bearbeiten', { exact: true }).press('Enter');
