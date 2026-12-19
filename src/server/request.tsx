@@ -91,9 +91,22 @@ async function checkReadiness(pool: Pool, method: string, respond: ReturnType<ty
   if (!await schemaReady(pool)) {
     return respond(method === 'HEAD' ? null : 'Crew benötigt die aktuelle Datenbankmigration.', 503, headers);
   }
-  await pool.query(`SELECT (SELECT application_revision FROM people LIMIT 1),
+  const checks = await first<{ invitation_key: boolean }>(pool, `SELECT (SELECT application_revision FROM people LIMIT 1),
     (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
-    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1)`);
+    (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
+    EXISTS (
+      SELECT 1 FROM pg_catalog.pg_index i
+      JOIN pg_catalog.pg_attribute shift_column ON shift_column.attrelid=i.indrelid AND shift_column.attname='shift'
+      JOIN pg_catalog.pg_attribute person_column ON person_column.attrelid=i.indrelid AND person_column.attname='person'
+      WHERE i.indrelid=pg_catalog.to_regclass('invitations')
+        AND i.indisunique AND i.indimmediate AND i.indisvalid AND i.indisready AND i.indislive
+        AND i.indpred IS NULL AND i.indnkeyatts=2
+        AND shift_column.attnum IN (i.indkey[0],i.indkey[1])
+        AND person_column.attnum IN (i.indkey[0],i.indkey[1])
+    ) AS invitation_key`);
+  if (!checks?.invitation_key) {
+    return respond(method === 'HEAD' ? null : 'Die Anfrage konnte nicht abgeschlossen werden.', 500, headers);
+  }
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 
