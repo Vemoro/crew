@@ -7,6 +7,10 @@ type Status = 'nur im Ziel' | 'nur in der Quelle' | 'anderer Einladungsversuch' 
 
 class CompareInputError extends Error {}
 
+const oldestSourceVersion = 7;
+const newestSourceVersion = 9;
+const oldestTargetVersion = 6;
+
 function address(value: string | undefined) {
   let url: URL;
   try { url = new URL(value ?? ''); }
@@ -32,9 +36,10 @@ async function snapshot(pool: Pool, sourceVersion?: number) {
       FROM pg_database WHERE datname=current_database()`);
     const versions = (await rows<{version:number}>(db,'SELECT version FROM crew_schema ORDER BY version')).map(row => row.version);
     const version = versions.length;
-    if (version < (source ? 7 : 6) || version > (sourceVersion ?? 8) || versions.some((entry,index) => entry !== index+1)) {
-      throw new CompareInputError(source ? 'Die Quelle benötigt Crew-Schema 7 oder 8.'
-        : `Das Wiederanlaufziel benötigt Crew-Schema ${sourceVersion === 7 ? '6 oder 7' : '6, 7 oder 8'}.`);
+    if (version < (source ? oldestSourceVersion : oldestTargetVersion) || version > (sourceVersion ?? newestSourceVersion)
+      || versions.some((entry,index) => entry !== index+1)) {
+      throw new CompareInputError(source ? `Die Quelle benötigt Crew-Schema ${oldestSourceVersion} bis ${newestSourceVersion}.`
+        : `Das Wiederanlaufziel benötigt Crew-Schema ${oldestTargetVersion} bis ${sourceVersion}.`);
     }
     const declined = version >= 7 ? 'extract(epoch FROM declined_at)::text' : 'NULL::text';
     const invitations = await rows<Invitation>(db,`SELECT shift,person,attempt::text,${declined} AS declined FROM invitations ORDER BY shift,person`);

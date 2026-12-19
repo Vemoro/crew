@@ -1,3 +1,4 @@
+import { readDeskDraft } from './desk-projects';
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
@@ -108,7 +109,7 @@ async function changeShift(db: Query, shift: number, path: string, form: FormDat
   return `/dispo#shift-${shift}`;
 }
 
-async function addEvent(db: Query, form: FormData, creator: string, formContext: string) {
+async function addEvent(db: Query, form: FormData, creator: string, formContext: string, secret: string) {
   const request = eventCreationRequest(form);
   const prior = request && await first<{ id: number; creator_auth_id: string }>(db,
     'SELECT id,creator_auth_id FROM events WHERE creation_request=$1', [request]);
@@ -116,11 +117,16 @@ async function addEvent(db: Query, form: FormData, creator: string, formContext:
   requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Einsatz im aktuellen Formular erneut ein.');
   if (prior) throw new FormSessionError('Öffne das Formular für einen neuen Einsatz und gib die Daten erneut ein.');
   requireInput(request, 'Bitte prüfe das Einsatzformular und sende es erneut.');
+  const desk = readDeskDraft(form, request, formContext, secret);
+  requireInput(desk || !['deskOrigin','deskProject','deskTitle','deskProof'].some(key => form.has(key)),
+    'Der Desk-Bezug ist nicht mehr gültig. Rufe das Projekt erneut ab.');
   const result = await db.query<{ id: number }>(`INSERT INTO events
     (title,location,reference,instructions,creation_request,creator_auth_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
   [field(form, 'title', 120), field(form, 'location', 180), field(form, 'reference', 250, false),
     field(form, 'instructions', 2000, false), request, creator]);
-  return `/dispo#event-${result.rows[0].id}`;
+  const event = result.rows[0].id;
+  if (desk) await db.query('INSERT INTO event_desk_projects(event,origin,project) VALUES ($1,$2,$3)', [event, desk.origin, desk.id]);
+  return `/dispo#event-${event}`;
 }
 
 async function updateEventReference(db: Query, form: FormData) {
@@ -183,7 +189,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       await withdrawQualificationRequest(db, person, name, id(form, 'revision'));
       return `/dispo?profil=${person}#person-${person}`;
     }
-    case '/dispo/einsatz': return addEvent(db, form, creator, formContext);
+    case '/dispo/einsatz': return addEvent(db, form, creator, formContext, shiftSecret);
     case '/dispo/schicht': return addShift(db, form, creator, shiftSecret, formContext, timezone);
     case '/dispo/einladung-zuruecknehmen': {
       const shift = id(form, 'shift');
