@@ -88,6 +88,9 @@ const eventCreationSchema = `
 ALTER TABLE events ADD COLUMN creation_request uuid UNIQUE, ADD COLUMN creator_auth_id uuid,
   ADD CONSTRAINT event_creation_owner CHECK ((creation_request IS NULL) = (creator_auth_id IS NULL));
 `;
+const schema10RequestStates = ['open', 'submitted', 'replacement_required', 'done', 'withdrawn'];
+const schema10RequestStateSql = schema10RequestStates.map(state => "'" + state + "'");
+
 const migrations = [schema,
   'ALTER TABLE people ADD COLUMN application_revision integer NOT NULL DEFAULT 1',
   `ALTER TABLE qualification_requests
@@ -108,7 +111,7 @@ const migrations = [schema,
   `ALTER TABLE qualification_requests
     DROP CONSTRAINT qualification_requests_state_check,
     ADD CONSTRAINT qualification_requests_state_check
-      CHECK (state IN ('open','submitted','replacement_required','done','withdrawn'))`,
+      CHECK (state IN (${schema10RequestStateSql.join(',')}))`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {
@@ -140,6 +143,24 @@ export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | '
   const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
   if (!validMigrationHistory(rows)) return 'invalid';
   return rows.length === migrations.length ? 'ready' : 'pending';
+}
+
+export async function hasQualificationRequestStateCheck(db: Query) {
+  // Compare the Crew CHECK's PostgreSQL representation, independently of its name.
+  const states = schema10RequestStateSql.map(value => value + '::text').join(', ');
+  const expected = `state = ANY (ARRAY[${states}])`;
+  const result = await first<{ valid: boolean }>(db, `SELECT COALESCE(bool_and(
+    state_column.attnotnull AND rule_check.convalidated
+    AND COALESCE((to_jsonb(rule_check)->>'conenforced')::boolean, true)
+    AND (pg_catalog.pg_get_expr(rule_check.conbin, rule_check.conrelid, true) IS NOT DISTINCT FROM $1)
+  ), false) AS valid
+    FROM pg_catalog.pg_constraint rule_check
+    JOIN pg_catalog.pg_attribute state_column ON state_column.attrelid=rule_check.conrelid
+      AND state_column.attname='state' AND NOT state_column.attisdropped
+      AND rule_check.conkey @> ARRAY[state_column.attnum]
+    WHERE rule_check.conrelid=pg_catalog.to_regclass('qualification_requests') AND rule_check.contype='c'`,
+  [expected]);
+  return result?.valid === true;
 }
 
 export async function ensureSchema(db: Query) {

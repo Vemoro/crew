@@ -11,7 +11,7 @@ import { createPool, first, writeTransaction } from './db';
 import { eventCreationRequest, field, formSessionContext, id, readForm, requireFormSession } from './forms';
 import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
-import { schemaStatus } from './schema';
+import { hasQualificationRequestStateCheck, schemaStatus } from './schema';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
 
@@ -100,7 +100,7 @@ async function checkReadiness(pool: Pool, authPool: Pool, method: string, respon
     return respond(method === 'HEAD' ? null : 'Crew benötigt die aktuelle Datenbankmigration.', 503, headers);
   }
   const sessionFields = 'id, "userId", token, "expiresAt", "createdAt", "updatedAt", "ipAddress", "userAgent"';
-  const [checks] = await Promise.all([
+  const [checks, qualificationStateCheck] = await Promise.all([
     first<{ invitation_key: boolean; response_key: boolean | null }>(pool, `WITH unique_pairs AS (
       SELECT i.indrelid,i.indimmediate,i.indnkeyatts FROM pg_catalog.pg_index i
       JOIN pg_catalog.pg_attribute shift_column ON shift_column.attrelid=i.indrelid AND shift_column.attname='shift'
@@ -120,9 +120,10 @@ async function checkReadiness(pool: Pool, authPool: Pool, method: string, respon
       EXISTS (SELECT 1 FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('invitations')
         AND indimmediate AND indnkeyatts=2) AS invitation_key,
       (SELECT bool_and(indimmediate) FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('responses')) AS response_key`),
+    hasQualificationRequestStateCheck(pool),
     authPool.query(`SELECT ${sessionFields} FROM auth_sessions LIMIT 0`),
   ]);
-  if (!checks?.invitation_key || !checks.response_key) {
+  if (!checks?.invitation_key || !checks.response_key || !qualificationStateCheck) {
     return respond(method === 'HEAD' ? null : 'Die Anfrage konnte nicht abgeschlossen werden.', 500, headers);
   }
   return respond(method === 'HEAD' ? null : 'OK', 200, headers);
