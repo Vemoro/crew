@@ -68,8 +68,15 @@ test("Der Betreiber exportiert und bereinigt genau ein Profil und erhält histor
   assert.equal(manifest.qualification_requests[1].state, "withdrawn");
   assert.doesNotMatch(json, /leni|mira-hash|mira-session|secret/i);
   assert.equal(call("export", mira, output).status, 1);
+  assert.equal(readFileSync(join(output, "profil.json"), "utf8"), json);
+  assert.deepEqual(readFileSync(join(output, "nachweis-19.pdf")), pdf);
+  const missingParent = call("export", mira, join(directory, "fehlt", "export"));
+  assert.equal(missingParent.status, 1);
+  assert.match(missingParent.stderr, /ENOENT/);
   const unknown = join(directory, "unbekannt");
-  assert.equal(call("export", "unknown@example.test", unknown).status, 1);
+  const missingProfile = call("export", "unknown@example.test", unknown);
+  assert.equal(missingProfile.status, 1);
+  assert.match(missingProfile.stderr, /Kein Poolprofil/);
   assert.equal(existsSync(unknown), false);
 
   const erase = () => call("erase", mira, "3");
