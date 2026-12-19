@@ -127,11 +127,13 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
 }
 
 export async function correctEvent(db: Query, event: number, revision: number, location: string, instructions: string) {
-  const previous = await first<CrewEvent>(db, 'SELECT * FROM events WHERE id=$1', [event]);
+  const previous = await first<CrewEvent>(db, 'SELECT * FROM events WHERE id=$1 FOR UPDATE', [event]);
   requireInput(previous?.revision === revision, 'Der Einsatz hat sich geändert. Bitte öffne die aktuellen Angaben.');
-  await db.query(`UPDATE shifts SET locked_location=$1,locked_instructions=$2
-    WHERE event=$3 AND locked_location IS NULL AND (starts<=$4 OR cancelled_at IS NOT NULL)`,
-  [previous.location, previous.instructions, event, new Date().toISOString()]);
+  await db.query('SELECT id FROM shifts WHERE event=$1 AND locked_location IS NULL ORDER BY id FOR UPDATE', [event]);
+  await db.query(`WITH correction AS MATERIALIZED (SELECT clock_timestamp() AS at)
+    UPDATE shifts SET locked_location=$1,locked_instructions=$2 FROM correction
+    WHERE event=$3 AND locked_location IS NULL AND (starts::timestamptz<=correction.at OR cancelled_at IS NOT NULL)`,
+  [previous.location, previous.instructions, event]);
   await db.query('UPDATE events SET location=$1,instructions=$2,revision=revision+1 WHERE id=$3', [location, instructions, event]);
 }
 
