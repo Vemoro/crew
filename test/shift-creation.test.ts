@@ -134,6 +134,7 @@ test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar
   await pool.query(`DROP TABLE event_desk_projects;
     ALTER TABLE shifts DROP COLUMN draft_request;
     ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
+    ALTER TABLE responses DROP COLUMN withdrawn_from;
     DELETE FROM crew_schema WHERE version>=5;
     INSERT INTO events (title,location,revision) VALUES ('Synthetischer Einsatz','Musterhalle',7);
     INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility)

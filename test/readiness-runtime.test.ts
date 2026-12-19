@@ -58,7 +58,7 @@ test('Readiness prüft Sitzungen über beide Laufzeitverbindungen und Rückmeldu
     await check(handle,500);
     await pool.query(`ALTER TABLE synthetic_hidden RENAME TO ${relation}`);
   }
-  for (const [relation,column] of [['auth_sessions','expiresAt'],['responses','released_by_dispo']]) {
+  for (const [relation,column] of [['auth_sessions','expiresAt'],['responses','released_by_dispo'],['responses','withdrawn_from']]) {
     await pool.query(`ALTER TABLE ${relation} RENAME COLUMN "${column}" TO synthetic_hidden`);
     await check(handle,500);
     await pool.query(`ALTER TABLE ${relation} RENAME COLUMN synthetic_hidden TO "${column}"`);
@@ -84,6 +84,7 @@ test('Readiness prüft Sitzungen über beide Laufzeitverbindungen und Rückmeldu
 
   await pool.query(`DROP TABLE event_desk_projects;
     ALTER TABLE invitations DROP COLUMN declined_at;
+    ALTER TABLE responses DROP COLUMN withdrawn_from;
     DELETE FROM crew_schema WHERE version>=7`);
   await check(limitedBusiness,503);
 });

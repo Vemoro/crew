@@ -13,6 +13,7 @@ test('Eine Einzelrücknahme trennt alte Einladungen und Antworten von späteren 
   const leni = await seedPerson(pool, 'leni@example.test', 'Leni Süd', password);
   await pool.query(`DROP TABLE event_desk_projects;
     ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
+    ALTER TABLE responses DROP COLUMN withdrawn_from;
     DELETE FROM crew_schema WHERE version >= 6;
     INSERT INTO events (id,title,location) VALUES (10,'Stadtfest West','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
