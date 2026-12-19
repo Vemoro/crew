@@ -1,6 +1,6 @@
 # Schichtentwurf bearbeiten
 
-Basis 30aecbb6e228e60cf1e0a6315aa60f67dbc482c8 und Head 13c7b6b5b735202d7ffcef89959c0c3fb4f17c1f.
+Basis 30aecbb6e228e60cf1e0a6315aa60f67dbc482c8 und Head 39e4065b48b974b33fa0d5b24fa91443c21ab4ea.
 
 Synthetischer Einsatz Stadtfest mit derselben unveröffentlichten Schicht. Die Basis zeigt den Entwurf vor Veröffentlichung. Am Head lassen sich seine Werte bearbeiten. Die Gegenprobe erhält einen fehlerhaften Betrag zur Korrektur. Nach gültiger Eingabe erscheint dieselbe Schicht mit dem neuen Namen und 85,00 Euro. Chromium, native Tastatur am Desktop und emulierter Touch auf dem Smartphone.
 
