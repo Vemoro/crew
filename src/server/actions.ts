@@ -13,6 +13,7 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
     const version = user.updatedAt.toISOString();
     if (form.get('availabilityVersion') !== version) throw new AvailabilityConflictError(value);
     const saved = await db.query(`UPDATE people SET availability=$1,
+      application_revision=application_revision+CASE WHEN status<>'active' AND availability IS DISTINCT FROM $1 THEN 1 ELSE 0 END,
       "updatedAt"=greatest(date_trunc('milliseconds',clock_timestamp()),date_trunc('milliseconds',"updatedAt")+interval '1 millisecond')
       WHERE id=$2 AND date_trunc('milliseconds',"updatedAt")=$3::timestamptz`, [value, user.id, version]);
     if (saved.rowCount !== 1) throw new AvailabilityConflictError(value);
