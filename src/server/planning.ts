@@ -154,12 +154,16 @@ export async function cancelShift(db: Query, shift: number, revision: number) {
 }
 
 export async function inviteToShift(db: Query, shift: number, person: number, revision: number) {
+  const unavailable = 'Eine Einladung benötigt eine offene Einladungsschicht und ein aktives Poolmitglied.';
+  const locked = await first(db, `SELECT s.id FROM shifts s CROSS JOIN people p
+    WHERE s.id=$1 AND p.id=$2 FOR UPDATE OF s FOR SHARE OF p`, [shift, person]);
+  requireInput(locked, unavailable);
   const open = await first<{ placement_revision: number; invited: boolean }>(db, `SELECT placement_revision,
-    EXISTS (SELECT 1 FROM invitations WHERE shift=$1 AND person=$3) AS invited
-    FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL AND starts>$2
-    AND EXISTS (SELECT 1 FROM people WHERE id=$3 AND role='staff' AND status='active' AND access_suspended=0)`,
-  [shift, new Date().toISOString(), person]);
-  requireInput(open, 'Eine Einladung benötigt eine offene Einladungsschicht und ein aktives Poolmitglied.');
+    EXISTS (SELECT 1 FROM invitations WHERE shift=$1 AND person=$2) AS invited
+    FROM shifts WHERE id=$1 AND visibility='invite' AND cancelled_at IS NULL AND starts::timestamptz>clock_timestamp()
+    AND EXISTS (SELECT 1 FROM people WHERE id=$2 AND role='staff' AND status='active' AND access_suspended=0)`,
+  [shift, person]);
+  requireInput(open, unavailable);
   if (open.invited) return;
   requireInput(open.placement_revision === revision, 'Die Schicht hat sich geändert. Öffne den Einladungsdialog erneut.');
   const result = await db.query(`INSERT INTO invitations (shift,person)
