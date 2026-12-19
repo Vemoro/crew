@@ -5,7 +5,6 @@ const maxBody = 2_200_000;
 const maxListLines = 10;
 const maxListLineLength = 200;
 const maxListContentLength = maxListLines * maxListLineLength;
-export const maxQuestionInputLength = maxListContentLength + maxListLines - 1;
 
 export function formSessionContext(session?: string) {
   return session ? createHash('sha256').update('crew-form-session\0').update(session).digest('hex') : '';
