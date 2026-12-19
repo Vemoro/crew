@@ -45,6 +45,7 @@ test('Readiness prüft Sitzungen über beide Laufzeitverbindungen und Rückmeldu
     const head=await handler(new Request(origin+'/ready',{method:'HEAD'}));
     assert.equal(get.status,status);
     assert.equal(head.status,status);
+    assert.equal(await head.text(),'');
     const body=await get.text();
     if (status===500) {
       assert.match(body,/Die Anfrage konnte nicht abgeschlossen werden/);
@@ -75,7 +76,10 @@ test('Readiness prüft Sitzungen über beide Laufzeitverbindungen und Rückmeldu
     await check(limitedAuth,500);
     await check(limitedBusiness,500);
   } finally { console.error=logError; }
-  assert.equal(errors.length,4);
+  assert.deepEqual(errors,[
+    ['Crew-Bereitschaft fehlgeschlagen: datenbankabfrage.'],
+    ['Crew-Bereitschaft fehlgeschlagen: datenbankabfrage.'],
+  ]);
   assert.doesNotMatch(JSON.stringify(errors),/auth_sessions|42501|postgresql:|permission denied|synthetic-ready-runtime/i);
   await pool.query(`GRANT SELECT ON auth_sessions TO ${role}; REVOKE SELECT ON responses FROM ${role}`);
   await check(limitedAuth,200);

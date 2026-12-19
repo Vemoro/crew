@@ -11,7 +11,7 @@ import { createPool, first, writeTransaction } from './db';
 import { eventCreationRequest, field, formSessionContext, id, readForm, requireFormSession } from './forms';
 import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
-import { hasQualificationRequestStateCheck, schemaStatus } from './schema';
+import { createReadinessHandler } from './readiness';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
 
@@ -88,45 +88,6 @@ function recordId(value: unknown) {
 
 function returnShift(value: unknown) {
   return typeof value === 'string' && /^\d{1,10}$/.test(value) ? recordId(value) : undefined;
-}
-
-async function checkReadiness(pool: Pool, authPool: Pool, method: string, respond: ReturnType<typeof createResponder>) {
-  const headers = { 'Content-Type': 'text/plain' };
-  const schema = await schemaStatus(pool);
-  if (schema === 'invalid') {
-    return respond(method === 'HEAD' ? null : 'Die Anfrage konnte nicht abgeschlossen werden.', 500, headers);
-  }
-  if (schema === 'pending') {
-    return respond(method === 'HEAD' ? null : 'Crew benötigt die aktuelle Datenbankmigration.', 503, headers);
-  }
-  const sessionFields = 'id, "userId", token, "expiresAt", "createdAt", "updatedAt", "ipAddress", "userAgent"';
-  const [checks, qualificationStateCheck] = await Promise.all([
-    first<{ invitation_key: boolean; response_key: boolean | null }>(pool, `WITH unique_pairs AS (
-      SELECT i.indrelid,i.indimmediate,i.indnkeyatts FROM pg_catalog.pg_index i
-      JOIN pg_catalog.pg_attribute shift_column ON shift_column.attrelid=i.indrelid AND shift_column.attname='shift'
-      JOIN pg_catalog.pg_attribute person_column ON person_column.attrelid=i.indrelid AND person_column.attname='person'
-      WHERE i.indrelid IN (pg_catalog.to_regclass('invitations'),pg_catalog.to_regclass('responses'))
-        AND i.indisunique AND i.indisvalid AND i.indisready AND i.indislive
-        AND i.indpred IS NULL
-        AND i.indkey[0:i.indnkeyatts-1] @> ARRAY[shift_column.attnum,person_column.attnum]
-        AND i.indkey[0:i.indnkeyatts-1] <@ ARRAY[shift_column.attnum,person_column.attnum]
-    ) SELECT (SELECT application_revision FROM people LIMIT 1),
-      (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
-      (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
-      (SELECT ROW(shift,person,status,answers,revision,released_by_dispo,withdrawn_from) FROM responses LIMIT 0),
-      (SELECT ROW(${sessionFields}) FROM auth_sessions LIMIT 0),
-      (SELECT attempt FROM invitations LIMIT 1), (SELECT declined_at FROM invitations LIMIT 1),
-      (SELECT ROW(event,origin,project) FROM event_desk_projects LIMIT 0),
-      EXISTS (SELECT 1 FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('invitations')
-        AND indimmediate AND indnkeyatts=2) AS invitation_key,
-      (SELECT bool_and(indimmediate) FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('responses')) AS response_key`),
-    hasQualificationRequestStateCheck(pool),
-    authPool.query(`SELECT ${sessionFields} FROM auth_sessions LIMIT 0`),
-  ]);
-  if (!checks?.invitation_key || !checks.response_key || !qualificationStateCheck) {
-    return respond(method === 'HEAD' ? null : 'Die Anfrage konnte nicht abgeschlossen werden.', 500, headers);
-  }
-  return respond(method === 'HEAD' ? null : 'OK', 200, headers);
 }
 
 function profileQuery(context: string, query: URLSearchParams) {
@@ -290,6 +251,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   const secret = process.env.CREW_AUTH_SECRET ?? '';
   const accounts = createAccountActions(pool, authPool, config);
   const respond = createResponder(origin);
+  const readiness = createReadinessHandler(pool, authPool, respond);
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
   const notice = (message: string, user?: Person, context?: string, link?: { href: string; label: string }) => noticePage(message, registrationOpen, user, context, link);
 
@@ -329,18 +291,17 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   }
 
   return async (request: Request, peer?: string) => {
-    const url = new URL(request.url);
-    const path = url.pathname;
+    const { pathname: path, searchParams } = new URL(request.url);
     let user: Person | undefined;
     let session: string | undefined;
     let form: FormData | undefined;
     try {
-      if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) return await checkReadiness(pool, authPool, request.method, respond);
+      if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) return await readiness(request.method);
       if (path === '/api/auth' || path.startsWith('/api/auth/')) return respond(notice('Die Seite ist nicht verfügbar.'), 404);
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);
       if (request.method === 'GET' || request.method === 'HEAD') {
-        const result = await get(path, user, formSessionContext(session), url.searchParams, user ? undefined : accounts.staleSessionProof(request));
+        const result = await get(path, user, formSessionContext(session), searchParams, user ? undefined : accounts.staleSessionProof(request));
         return request.method === 'HEAD' ? new Response(null, result) : result;
       }
       if (request.method !== 'POST') return respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 405, { Allow: 'GET, HEAD, POST' });

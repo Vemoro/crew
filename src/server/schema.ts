@@ -121,9 +121,10 @@ function validMigrationHistory(rows: { version: number }[]) {
 
 export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | 'ready'> {
   // Berücksichtige auch Sequenzen und die impliziten Indizes der Crew-Constraints.
-  const found = await first<{ history: boolean; empty: boolean }>(db, `SELECT
+  const found = await first<{ history: boolean; visible_schema: boolean; empty: boolean }>(db, `SELECT
     to_regclass('crew_schema') IS NOT NULL AS history,
-    current_schema() IS NOT NULL AND NOT EXISTS (
+    current_schema() IS NOT NULL AS visible_schema,
+    NOT EXISTS (
       SELECT 1 FROM pg_class WHERE relnamespace IN (
         SELECT oid FROM pg_namespace WHERE nspname=ANY(current_schemas(true))
       ) AND relname IN ('crew_schema','people','qualifications','qualification_requests','events','shifts','invitations',
@@ -138,8 +139,9 @@ export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | '
         'auth_accounts_providerId_accountId_key','auth_verifications_pkey')
     ) AS empty`);
   if (!found?.history) {
-    if (found?.empty) return 'pending';
-    throw new Error('Das Crew-Datenbankschema ist nicht lesbar oder seine Versionsrelation fehlt.');
+    if (found && !found.empty) return 'invalid';
+    if (found?.visible_schema) return 'pending';
+    throw new Error('Das Crew-Datenbankschema ist nicht lesbar.');
   }
   const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
   if (!validMigrationHistory(rows)) return 'invalid';
