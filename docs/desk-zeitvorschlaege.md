@@ -20,7 +20,7 @@ Die lokale Probe verwendete den Desk-Handler mit Bun 1.4.5 und PostgreSQL 17.12.
 
 | Abruf oder Zustand | Beobachtetes Ergebnis |
 | --- | --- |
-| Erste Offset- und Cursor-Seite, Start 08:00 | Die Stapelprobe verwendet fest sortierte synthetische Reservierungs-IDs. In beiden Modi enthielt die erste Antwort eine Reservierung des anderen Projekts. Crew verwirft sie vor der Vorschlagsausgabe und lädt die nächste Seite. |
+| Erste Offset- und Cursor-Seite, Start 08:00 | Die Probe verwendet fest sortierte synthetische Reservierungs-IDs. In beiden Modi enthielt die erste Antwort eine Reservierung des anderen Projekts. Die Probe verwirft sie vor der Vorschlagsausgabe und lädt die nächste Seite. |
 | Vollständig geladene Offset- und Cursor-Seiten | Beide Modi lieferten dieselben zwei Zielzeiten. Die vorgemerkte Artikelreservierung ergab 09:00 bis 10:00, die feste Personenreservierung 10:00 bis 11:00. Ressourcen- und Lagerortnamen blieben außerhalb des Vorschlags. |
 | Vierte Rohseite und Zeitgrenzen | In beiden Modi blieb die letzte Seite leer. Zwei Reservierungen am äußeren Zeitfenster berührten dessen Grenze lediglich und erschienen nicht. |
 | Vollständiger Scan mit unbekannter Zielprojekt-ID | Das Ergebnis war vollständig und ohne Zieltreffer. |
