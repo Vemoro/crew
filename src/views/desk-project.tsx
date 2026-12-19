@@ -7,6 +7,7 @@ export function DeskProjectInput({ form, error }: { form?: FormData; error?: str
     <Field title="Desk-Projektlink" error={error}>{control => <input {...control} name="deskLink" inputMode="url" autoFocus={Boolean(error)}
       maxLength={600} defaultValue={valueOf(form,'deskLink')}/>}</Field>
     <div><button className="quiet" type="submit" formAction="/dispo/desk-projekt" formNoValidate>Projekt aus Desk abrufen</button></div>
+    <noscript><p className="muted">Zum Speichern wähle „Einsatz anlegen“.</p></noscript>
   </>;
 }
 
