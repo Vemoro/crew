@@ -9,7 +9,7 @@ import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
 import { InvitationWithdrawals } from './invitation-withdrawals';
-import { loadQualifications, loadRequests } from './staff';
+import { loadQualifications, loadRequests, proofSnapshotColumns, type ProofSnapshot } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
@@ -18,11 +18,12 @@ export interface Failure extends ShiftFormFailure {
   event?: number; shift?: number; person?: number; audienceError?: boolean; shiftStarted?: boolean;
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
-  & { application_revision: number };
+  & { application_revision: number; proofs: ProofSnapshot | null };
 type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
 
 async function staffReview(db: Query, person: Staff, formContext: string, today: string, failure?: Failure, selected = false, reviewTarget?: string) {
-  const [qualifications,requests] = await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
+  const [qualifications,requests] = person.proofs ? [person.proofs.qualifications, person.proofs.requests]
+    : await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const nameError = failure?.type === 'request' && failure.field === 'name' ? failure.message : undefined;
   const noteError = failure?.type === 'request' && failure.field === 'note' ? failure.message : undefined;
@@ -304,10 +305,10 @@ function StaffFilters({ query, status, proofPending }: { query: string; status: 
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions) {
   const proofPending = filters?.get('nachweisstatus') === 'in-pruefung';
   const [staff,events,shifts] = await Promise.all([
-    rows<Staff & { proof_pending: boolean }>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
-      CASE WHEN $1 THEN EXISTS (
+    rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
+      CASE WHEN $1 AND EXISTS (
         SELECT 1 FROM qualification_requests request WHERE request.person=people.id AND request.state='submitted'
-      ) ELSE false END AS proof_pending
+      ) THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`, [proofPending]),
     rows<CrewEvent & { desk_origin?: string; desk_project?: string }>(db,`SELECT e.*,d.origin AS desk_origin,d.project AS desk_project
       FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id ORDER BY e.id DESC`), planningShifts(db),
@@ -317,7 +318,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const status = requestedStatus === 'pending' || requestedStatus === 'active' ? requestedStatus : '';
   const needle = query.toLocaleLowerCase('de-DE');
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
-    (!proofPending || person.proof_pending) &&
+    (!proofPending || person.proofs !== null) &&
     (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
   const reviewTarget = filters?.get('nachweis') ?? undefined;
   const time = new Date();
