@@ -22,7 +22,8 @@ function address(value: string | undefined) {
   };
 }
 
-async function snapshot(pool: Pool, source: boolean) {
+async function snapshot(pool: Pool, sourceVersion?: number) {
+  const source = sourceVersion === undefined;
   const db = await pool.connect();
   try {
     await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -30,13 +31,15 @@ async function snapshot(pool: Pool, source: boolean) {
       oid::text || ':' || extract(epoch FROM pg_postmaster_start_time())::text AS identity
       FROM pg_database WHERE datname=current_database()`);
     const versions = (await rows<{version:number}>(db,'SELECT version FROM crew_schema ORDER BY version')).map(row => row.version);
-    if ((versions.length !== 7 && (source || versions.length !== 6)) || versions.some((version,index) => version !== index+1)) {
-      throw new CompareInputError(source ? 'Die Quelle benötigt Crew-Schema 7.' : 'Das Wiederanlaufziel benötigt Crew-Schema 6 oder 7.');
+    const version = versions.length;
+    if (version < (source ? 7 : 6) || version > (sourceVersion ?? 8) || versions.some((entry,index) => entry !== index+1)) {
+      throw new CompareInputError(source ? 'Die Quelle benötigt Crew-Schema 7 oder 8.'
+        : `Das Wiederanlaufziel benötigt Crew-Schema ${sourceVersion === 7 ? '6 oder 7' : '6, 7 oder 8'}.`);
     }
-    const declined = versions.length === 7 ? 'extract(epoch FROM declined_at)::text' : 'NULL::text';
+    const declined = version >= 7 ? 'extract(epoch FROM declined_at)::text' : 'NULL::text';
     const invitations = await rows<Invitation>(db,`SELECT shift,person,attempt::text,${declined} AS declined FROM invitations ORDER BY shift,person`);
     const people = source ? new Set((await rows<{id:number}>(db,'SELECT id FROM people')).map(row => row.id)) : new Set<number>();
-    return {identity,invitations,people};
+    return {identity,invitations,people,version};
   } finally {
     try { await db.query('ROLLBACK'); } finally { db.release(); }
   }
@@ -61,8 +64,8 @@ export async function compareInvitations({confirmed,source,target}: {confirmed:b
   const sourcePool=createPool(sourceAddress.connection);
   const targetPool=createPool(targetAddress.connection);
   try {
-    const current=await snapshot(sourcePool,true);
-    const restored=await snapshot(targetPool,false);
+    const current=await snapshot(sourcePool);
+    const restored=await snapshot(targetPool,current.version);
     if (current.identity === restored.identity) throw new CompareInputError('Quelle und Wiederanlaufziel müssen getrennte Datenbanken sein.');
     const restoredByKey=new Map(restored.invitations.map(row => [key(row),row]));
     const abweichungen: {schicht:number;profil:number;status:Status}[]=[];

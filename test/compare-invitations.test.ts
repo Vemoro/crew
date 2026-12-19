@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import type { Query } from '../src/server/db';
+import { migrate } from '../src/server/schema';
 import { createTestDatabase, seedPerson } from './runtime';
 
 const confirmation='--gemeinsamen-dump-bestaetigen';
@@ -57,6 +58,8 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
     UPDATE invitations SET attempt=gen_random_uuid() WHERE shift=14;
     DELETE FROM people WHERE email='noa@example.test'`);
   await source.pool.query('INSERT INTO invitations (shift,person) VALUES (17,$1)',[mira.id]);
+  await source.pool.query(`INSERT INTO responses (shift,person,status,answers,withdrawn_from)
+    VALUES (11,$1,'withdrawn','[]','assigned')`,[mira.id]);
   for (const pool of [source.pool,target.pool]) await pool.query(`GRANT SELECT ON crew_schema,invitations TO ${role}`);
   await source.pool.query(`GRANT SELECT (id) ON people TO ${role}`);
   const sourceUrl=restricted(source.url,role);
@@ -80,11 +83,32 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   assert.deepEqual(await Promise.all([stored(source.pool),stored(target.pool)]),original);
   assert.doesNotMatch(output(success),/mira@example.test|Mira Nord|Noa West|attempt|declined_at/);
 
+  const schemaSeven = 'ALTER TABLE responses DROP COLUMN withdrawn_from; DELETE FROM crew_schema WHERE version=8';
+  await source.pool.query(schemaSeven);
+  const newerTarget=command(sourceUrl,targetUrl);
+  assert.equal(newerTarget.exitCode,1);
+  assert.equal(output(newerTarget),'');
+  assert.match(newerTarget.stderr.toString(),/Schema 6 oder 7/);
+
+  await target.pool.query(schemaSeven);
+  assert.equal(output(command(sourceUrl,targetUrl)),output(success));
+  await migrate(source.pool);
+  await source.pool.query(`UPDATE responses SET withdrawn_from='assigned' WHERE shift=11`);
+  assert.equal(output(command(sourceUrl,targetUrl)),output(success));
+
   await target.pool.query('ALTER TABLE invitations DROP COLUMN declined_at; DELETE FROM crew_schema WHERE version=7');
   const older=command(sourceUrl,targetUrl);
   assert.equal(older.exitCode,0,older.stderr.toString());
   assert.deepEqual(JSON.parse(output(older)),expected);
   const olderSnapshot=await stored(target.pool);
+  await source.pool.query(schemaSeven);
+  assert.equal(output(command(sourceUrl,targetUrl)),output(success));
+  await source.pool.query('INSERT INTO crew_schema VALUES(9)');
+  const unknownSource=command(sourceUrl,targetUrl);
+  assert.equal(unknownSource.exitCode,1);
+  assert.equal(output(unknownSource),'');
+  assert.match(unknownSource.stderr.toString(),/Crew-Schema 7 oder 8/);
+  await source.pool.query('DELETE FROM crew_schema WHERE version=9');
 
   const duplicate=new URL(source.url);
   duplicate.searchParams.set('application_name','comparison');
