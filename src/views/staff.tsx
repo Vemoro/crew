@@ -108,7 +108,7 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
 }) {
   const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
   const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
-  return <section id={replacement ? 'nachweis-ersetzen' : 'qualifikation-einreichen'} tabIndex={-1}>
+  return <section id={replacement && !requestName ? 'nachweis-ersetzen' : 'qualifikation-einreichen'} tabIndex={-1}>
     {requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar. Du kannst eine Qualifikation im Profil einreichen."/>}
     <Form action={replacement ? '/qualifikation#nachweis-hinweis' : '/qualifikation'} multipart id={replacement ? 'nachweis-formular' : undefined}
       confirmation={replacement ? 'nachweis-rueckfrage' : undefined}>
@@ -182,6 +182,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const responses = shifts.filter(shift => shift.reply_status !== null);
   const requestName = requestKey ? requests.find(request => request.state === 'open' &&
     requestedNameKey(profileOptions.formContext, request) === requestKey)?.name : undefined;
+  const requestedProof = requestName ? qualifications.find(entry => entry.name === requestName) : undefined;
   const state = (shift: PortalShift): StatusName => shift.cancelled_at ? 'cancelled'
     : shift.declined ? 'declined' : shift.released_by_dispo ? 'released' : shift.reply_status ?? 'interested';
   const replyStatus = (shift: PortalShift) => <p><Status state={state(shift)}/>
@@ -227,13 +228,18 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         <ShiftList shifts={history} timezone={timezone} empty="Du hast keine vergangenen Rückmeldungen."
           render={replyStatus}/>
       </details>}</Box>
-    <Box title="Aufgaben" id="aufgaben" tabIndex={-1}><Requests entries={requests.filter(request => request.state !== 'done')} actions={request => request.state === 'open' &&
-      <a href={`/?nachforderung=${requestedNameKey(profileOptions.formContext, request)}#qualifikation-einreichen`}
-        aria-label={`Bezeichnung übernehmen: ${request.name}`} tabIndex={0}>Bezeichnung übernehmen</a>}/>{user.review_note && <p>{user.review_note}</p>}
+    <Box title="Aufgaben" id="aufgaben" tabIndex={-1}><Requests entries={requests.filter(request => request.state !== 'done')} actions={request => {
+      if (request.state !== 'open') return null;
+      const hasProof = qualifications.some(entry => entry.name === request.name);
+      return <a href={`/?nachforderung=${requestedNameKey(profileOptions.formContext, request)}#qualifikation-einreichen`}
+        aria-label={`${hasProof ? 'Nachweis bearbeiten für Aufgabe' : 'Bezeichnung übernehmen'}: ${request.name}`}
+        tabIndex={0}>{hasProof ? 'Nachweis bearbeiten' : 'Bezeichnung übernehmen'}</a>;
+    }}/>{user.review_note && <p>{user.review_note}</p>}
       {tasks.length ? <><ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul>
         <p><a href="/#profil">Qualifikationen ansehen</a></p></> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}
       {completedRequests.length > 0 && <details><summary>Erledigte Nachweisaufgaben</summary><Requests entries={completedRequests}/></details>}</Box>
-    <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
+    <Profile user={user} qualifications={qualifications} today={today} {...profileOptions}
+      replacementId={requestedProof?.id ?? profileOptions.replacementId} requestName={requestName} requestMissing={requestKey !== undefined && !requestName}/></> });
 }
 
 type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };
