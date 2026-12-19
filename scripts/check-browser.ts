@@ -392,6 +392,12 @@ try {
   await show(staff, "nachforderung-personal-handy-hell");
   await staff.emulateMedia({ colorScheme: "dark" });
   await show(staff, "nachforderung-personal-handy-dunkel");
+  await staff.getByRole("link", { name: "1 offene Nachweisaufgabe", exact: true }).press("Enter");
+  await staff.locator("#aufgaben:focus").waitFor();
+  await staff.keyboard.press("Tab");
+  await staff.getByRole("link", { name: "Bezeichnung übernehmen: heben und tragen", exact: true })
+    .and(staff.locator(":focus")).waitFor();
+  await staff.goto(origin);
 
   const availability = staff.getByLabel("Typische Verfügbarkeit oder Hinweis");
   const originalAvailability = await availability.inputValue();
