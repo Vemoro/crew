@@ -4,10 +4,10 @@ import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { first, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
-import { canSee, changedInterest, missingRequirements, missingRequirementsForShift, shiftQuery, type Reply, type Shift } from '../server/planning';
+import { changedInterest, missingRequirements, missingRequirementsForShift, portalShifts, shiftAccess, shiftQuery, type PortalShift, type Reply, type Shift } from '../server/planning';
 import type { Qualification, QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, money, page, valueOf, type StatusName } from './ui';
+  Submit, date, money, page, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -130,7 +130,7 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
   </section>;
 }
 
-function ShiftList({ shifts, render, timezone, empty }: { shifts: Shift[]; render: (shift: Shift) => ReactNode; timezone: string; empty: string }) {
+function ShiftList<Item extends Shift>({ shifts, render, timezone, empty }: { shifts: Item[]; render: (shift: Item) => ReactNode; timezone: string; empty: string }) {
   return shifts.length ? <ul className="items">{shifts.map(shift => <li key={shift.id}><h3>{shift.event_title} · {shift.title}</h3>
     <ShiftFacts shift={shift} timezone={timezone}/>{render(shift)}</li>)}</ul> : <Empty>{empty}</Empty>;
 }
@@ -158,31 +158,24 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       {user.review_note && <p>{user.review_note}</p>}</Box>
       <Profile user={user} qualifications={qualifications} today={today} {...profileOptions} requestMissing={requestKey !== undefined}/></> });
   const now = time.toISOString();
-  const [responses, relations, cancelledInvites, offers, requests] = await Promise.all([
-    rows<Shift>(db, shiftQuery + ' JOIN responses r ON r.shift=s.id WHERE r.person=$1 ORDER BY s.starts', [user.id]),
-    rows<Reply>(db, 'SELECT * FROM responses WHERE person=$1', [user.id]),
-    rows<Shift>(db, shiftQuery + ` JOIN invitations i ON i.shift=s.id WHERE i.person=$1 AND s.cancelled_at IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM responses r WHERE r.shift=s.id AND r.person=i.person) ORDER BY s.starts`, [user.id]),
-    rows<Shift>(db, shiftQuery + ` WHERE s.starts>$1 AND s.cancelled_at IS NULL AND (s.visibility='pool' OR
-      (s.visibility='invite' AND EXISTS (SELECT 1 FROM invitations i WHERE i.shift=s.id AND i.person=$2))) ORDER BY s.starts`, [now, user.id]),
-    loadRequests(db, user.id),
-  ]);
-  const states = new Map(relations.map(item => [item.shift,item]));
+  const [shifts, requests] = await Promise.all([portalShifts(db, user.id, now), loadRequests(db, user.id)]);
+  const responses = shifts.filter(shift => shift.reply_status !== null);
   const requestName = requestKey ? requests.find(request => request.state === 'open' &&
     requestedNameKey(profileOptions.formContext, request) === requestKey)?.name : undefined;
-  const state = (shift: Shift): StatusName => shift.cancelled_at ? 'cancelled'
-    : states.get(shift.id)?.released_by_dispo ? 'released' : states.get(shift.id)?.status ?? 'interested';
+  const state = (shift: PortalShift): StatusName => shift.cancelled_at ? 'cancelled'
+    : shift.declined ? 'declined' : shift.released_by_dispo ? 'released' : shift.reply_status ?? 'interested';
+  const replyStatus = (shift: PortalShift) => <p><Status state={state(shift)}/>
+    {shift.cancelled_at && shift.declined && <> <Status state="declined"/></>}</p>;
   const currentAssignments = responses.filter(shift => shift.ends > now && state(shift) === 'assigned');
   const upcoming = currentAssignments.filter(shift => shift.starts > now);
-  const visibleOffers = new Set(offers.map(shift => shift.id));
-  const open = offers.filter(shift => !states.has(shift.id) || !['assigned','interested'].includes(state(shift)));
+  const open = shifts.filter(shift => shift.offered && (shift.reply_status === null || !['assigned','interested'].includes(state(shift))));
   const verified = qualifications.filter(qualification => qualification.verified === 1);
   const missingNames = (shift: Shift) => missingRequirementsForShift(shift, verified, timezone).map(requirement => requirement.name);
   const upcomingProofs = new Map(upcoming
     .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
   const tasks = responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
     .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
-  const responsesByStart = [...responses, ...cancelledInvites].sort((a, b) => a.starts.localeCompare(b.starts));
+  const responsesByStart = shifts.filter(shift => shift.reply_status !== null || shift.closed_invitation);
   const current = responsesByStart.filter(shift => shift.ends > now);
   const history = responsesByStart.filter(shift => shift.ends <= now).reverse();
   return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
@@ -195,22 +188,22 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
           {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
           {shift.starts > now && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
-            <Cancellation shift={shift} revision={states.get(shift.id)!.revision} formContext={profileOptions.formContext}/></>}</>;
+            <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/></>}</>;
       }}/></Box>
     <Box title="Offene Schichten" id="schichten"><ShiftList shifts={open} timezone={timezone} empty="Zurzeit gibt es keine neuen Schichtangebote für dich."
       render={shift => <Offer shift={shift} missing={missingRequirementsForShift(shift, verified, timezone)
         .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>}/></Box>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
-      render={shift => <><p><Status state={state(shift)}/></p>
-        {visibleOffers.has(shift.id) && ['interested', 'assigned'].includes(state(shift)) &&
+      render={shift => <>{replyStatus(shift)}
+        {((shift.offered && ['interested', 'assigned'].includes(state(shift))) || (state(shift) === 'declined' && shift.starts > now)) &&
           <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
         {state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
-        <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={states.get(shift.id)!.revision}/>
+        <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={shift.reply_revision!}/>
         <Hidden name="formContext" value={profileOptions.formContext}/>
         <Submit>Interesse zurückziehen</Submit></Form>}</>}/>
       {history.length > 0 && <details><summary>Vergangene Rückmeldungen</summary>
         <ShiftList shifts={history} timezone={timezone} empty="Du hast keine vergangenen Rückmeldungen."
-          render={shift => <p><Status state={state(shift)}/></p>}/>
+          render={replyStatus}/>
       </details>}</Box>
     <Box title="Aufgaben" id="aufgaben"><Requests entries={requests} actions={request => request.state === 'open' &&
       <a href={`/?nachforderung=${requestedNameKey(profileOptions.formContext, request)}#qualifikation-einreichen`}
@@ -223,8 +216,12 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
 type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };
 
 export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, failure?: InterestFailure) {
-  const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts>$2', [id,new Date().toISOString()]);
-  if (!shift || !await canSee(db, shift, user.id)) return null;
+  const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts::timestamptz>clock_timestamp()', [id]);
+  const access = shift && await shiftAccess(db, shift, user.id);
+  if (!shift || !access) return null;
+  if (access.declined) return page({ user, formContext, title: shift.title, children: <>
+    <h1>{shift.title}</h1><p><Status state="declined"/></p>
+    <Alert focus={Boolean(failure)} message={failure?.message}/><p><a href="/#bewerbungen">Zu meinen Rückmeldungen</a></p></> });
   const [requirements, response] = await Promise.all([
     missingRequirements(db, shift, user.id, timezone),
     first<Reply>(db,'SELECT * FROM responses WHERE shift=$1 AND person=$2',[id,user.id]),
@@ -234,7 +231,8 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const questions = JSON.parse(shift.questions) as string[];
   const hasActiveReply = response?.status === 'interested' || response?.status === 'assigned';
   const revision = response?.revision ?? 0;
-  const reopen = failure && (hasActiveReply || replyFormRevision(failure.form) !== revision || failure.form.get('formContext') !== formContext);
+  const reopen = failure && (hasActiveReply || replyFormRevision(failure.form) !== revision || failure.form.get('formContext') !== formContext
+    || Boolean(access.invitation && failure.form.get('invitation') !== access.invitation));
   const answers = reopen || failure?.invalidCount ? [] : failure?.form.getAll('answer') ?? [];
   const answerIndex = !reopen && !beforeApplication.size ? failure?.answerIndex : undefined;
   const alert = reopen && failure.answerIndex !== undefined ? changedInterest : failure?.message;
@@ -262,7 +260,13 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
         {full && <p>Alle Plätze sind belegt. Mit deiner Rückmeldung meldest du Interesse. Die Dispo bestätigt eine mögliche Einteilung später.</p>}
         <Form action="/interesse"><Hidden name="shift" value={id}/>
         <Hidden name="formContext" value={formContext}/><Hidden name="replyRevision" value={revision}/>
+        {access.invitation && <Hidden name="invitation" value={access.invitation}/>}
         {questions.map((question, index) => <Field title={question} key={index} error={answerIndex === index ? failure?.message : undefined}>{control => <textarea {...control} name="answer" maxLength={2000} required autoFocus={answerIndex === index}
           defaultValue={typeof answers[index] === 'string' ? answers[index].slice(0,2000) : ''}/>}</Field>)}
-        <Submit>{full ? 'Interesse für die Nachbesetzung melden' : 'Interesse melden'}</Submit></Form></Box>}</> });
+        <Submit>{full ? 'Interesse für die Nachbesetzung melden' : 'Interesse melden'}</Submit></Form></Box>}
+    {access.invitation && !response && <Confirmation id={`decline-invitation-${id}`} toggle="Einladung ablehnen"
+      title="Schichteinladung ablehnen?" action="/einladung-ablehnen" submit="Ablehnung bestätigen"
+      detail={<p>„{shift.title}“ am {date(shift.starts, timezone)} erscheint anschließend unter deinen Rückmeldungen. Die Dispo sieht deine Ablehnung.</p>}>
+      <Hidden name="shift" value={id}/><Hidden name="invitation" value={access.invitation}/>
+      <Hidden name="formContext" value={formContext}/></Confirmation>}</> });
 }

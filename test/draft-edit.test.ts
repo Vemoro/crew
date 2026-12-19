@@ -36,7 +36,8 @@ test('Entwurfsänderungen und Veröffentlichung verwenden denselben geprüften S
   const preview = (await visit('/dispo/sichtbarkeit',admin,select,200)).body;
   assert.match(preview,/name="revision" value="1"/);
   const confirmation = { shift:1, revision:1, publishAudience:'pool', formContext };
-  const editing = { ...fields,shift:1,revision:1,title:'Aufbau West',slots:3,pay:'91,50',questions:'Treffpunkt?' };
+  const questions = Array.from({ length: 10 }, (_, index) => ('Treffpunkt '+(index+1)+' ').padEnd(199,'.')+'?');
+  const editing = { ...fields,shift:1,revision:1,title:'Aufbau West',slots:3,pay:'91,50',questions:questions.join('\r\n') };
   const before = (await pool.query('SELECT * FROM shifts')).rows;
   for (const cookie of [otherAdmin,nextSession]) {
     const failed = await visit('/dispo/schicht-bearbeiten',cookie,editing,422);
@@ -46,6 +47,9 @@ test('Entwurfsänderungen und Veröffentlichung verwenden denselben geprüften S
   }
   await visit('/dispo/schicht-bearbeiten',staff,editing,404);
   await visit('/dispo/schicht-bearbeiten',admin,{...editing,pay:'ungültig'},422);
+  const extraQuestion = await visit('/dispo/schicht-bearbeiten',admin,{...editing,questions:editing.questions+'\r\nElfte Frage'},422);
+  assert.match(extraQuestion.body,/Bis zu zehn Zeilen mit je 200 Zeichen/);
+  assert.match(extraQuestion.body,/Elfte Frage/);
   const invalidTime = await visit('/dispo/schicht-bearbeiten',admin,{...editing,ends:'2030-10-27T01:00'},422);
   assert.match(invalidTime.body,/Das Ende muss nach dem Beginn liegen/);
   assert.match(invalidTime.body,/<input\b(?=[^>]*\bname="ends")(?=[^>]*\bautofocus)(?=[^>]*\bvalue="2030-10-27T01:00")[^>]*>/i);
@@ -61,7 +65,7 @@ test('Entwurfsänderungen und Veröffentlichung verwenden denselben geprüften S
   assert.equal(after.length,1);
   assert.deepEqual([after[0].starts,after[0].draft_request],[before[0].starts,before[0].draft_request]);
   assert.deepEqual([after[0].title,after[0].slots,after[0].cents,after[0].questions,after[0].placement_revision],
-    ['Aufbau West',3,9150,'["Treffpunkt?"]',2]);
+    ['Aufbau West',3,9150,JSON.stringify(questions),2]);
   assert.match((await visit('/dispo/sichtbarkeit',admin,{...select,revision:2})).body,/Aufbau West/);
   await visit('/dispo/sichtbarkeit',admin,{...confirmation,revision:2},303);
   await visit('/dispo/schicht-bearbeiten',admin,{...editing,revision:3},422);

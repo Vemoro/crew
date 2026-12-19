@@ -36,8 +36,28 @@ docker compose -p crew-restore up -d crew
 
 Für einen nativen Restore verwende `psql` mit denselben Optionen und der Verbindungsadresse der leeren Zieldatenbank. Führe `bun run migrate` mit dem Crew-Stand des neuen Webdienstes aus, damit auch ältere PostgreSQL-Dumps das passende Schema erhalten. Beende alle aus dem Dump übernommenen Sitzungen mit `bun run admin invalidate-sessions`, bevor der Webdienst erreichbar wird. Prüfe die Anmeldung, Planung und stichprobenartig PDF-Nachweise. Führe zwischen Sicherung und Wiederanlauf erfolgte Profilbereinigungen erneut aus. [Profilbereinigung](personendaten.md)
 
+Prüfe vor der Freigabe `/ready`. Die lesende Prüfung kontrolliert unter anderem, ob PostgreSQL Einladungen über das Paar aus Schicht und Person unmittelbar und für alle Zeilen eindeutig hält. Fehlt diese Zuordnung, antwortet der Endpunkt trotz vollständiger Versionshistorie mit HTTP 500. Zur Abnahme gehören weiterhin die Anmeldung und ein praktischer Planungstest.
+
 `bun scripts/check-restore.ts` erzeugt in der CI und lokal synthetische Daten in getrennten Compose-Projekten. Die Probe prüft einen beschädigten Dump, den Wiederanlauf und den Sitzungswiderruf. Sie entfernt danach die Container und Volumes der Prüfprojekte.
 
 Für die Rückkehr zu einem älteren PostgreSQL-Stand stelle die Sicherung von vor dem Update in einer separaten Datenbank wieder her. Sichere bei Schreibzugriffen nach der Vorupdate-Sicherung zuerst auch den aktuellen Stand. Kläre vor der Umschaltung, wie die späteren Änderungen übernommen werden. Verwende zum Wiederanlauf den Anwendungscode, der zur Vorupdate-Sicherung gehört, auch für den Image-Build, die Migration und den Sitzungswiderruf. Das Zurücksetzen des Anwendungscodes allein rollt das Datenbankschema nicht zurück.
 
 Für die Rückkehr zum letzten SQLite-Stand benötigst du dessen Anwendung sowie eine separate Kopie der Vorupdate-Sicherung. [Wechsel von SQLite zu PostgreSQL](migration.md#freigabe-und-rückweg)
+
+## Einladungen vor der Freigabe vergleichen
+
+Der Vergleich unterstützt Quellen mit Schema 7, 8 oder 9. Die getrennte Kopie kann bei Schema 6 beginnen und höchstens den Schemastand der Quelle haben. Prüfe anhand der Sicherungs- und Wiederanlaufdaten, dass die Kopie aus einer Sicherung der Quelle ab Schema 6 mit bereits vergebenen Einladungskennungen wiederhergestellt wurde. Halte den Zugriff auf das Ziel geschlossen und die Fachbestände während des Vergleichs stabil. Die Kopie kann innerhalb der unterstützten Versionen migriert werden. Der Sitzungswiderruf ist ebenfalls möglich. Wenn dort Einladungen, Profile oder Schichten fachlich geändert wurden, verwende für den Vergleich eine frische Kopie. Zwei getrennte Migrationen aus Schema 5 vergeben verschiedene Einladungskennungen. Verwende solche Bestände und getrennte Neuanlagen nicht für diesen Vergleich.
+
+Setze `CREW_COMPARE_SOURCE_DATABASE_URL` und `CREW_COMPARE_TARGET_DATABASE_URL` in der geschützten Umgebung des Prüfprozesses. Gib jeweils einen PostgreSQL-URL mit Host, Port und Datenbanknamen an. Verwende getrennte Lesekonten mit Zugriff auf Versionsfolge und Einladungen. Die Quelle benötigt zusätzlich Lesezugriff auf die Profil-IDs. Bei getrennten Compose-Netzen müssen beide Datenbanken vom Prüfprozess aus erreichbar sein.
+
+```sh
+(
+  umask 077
+  set -C
+  bun run compare-invitations --gemeinsamen-dump-bestaetigen > /geschuetzt/einladungsvergleich.json
+)
+```
+
+Bestätige die Herkunft mit der Option erst nach der beschriebenen Prüfung. Der Befehl erzeugt einen JSON-Bericht mit der Anzahl übereinstimmender Einladungen und den abweichenden internen Schicht- und Profil-IDs mit Status. Bewahre ihn geschützt auf. Bei einem Fehler endet der Befehl mit einem Fehlerstatus und einer Meldung in der Fehlerausgabe. Die umgeleitete Berichtsdatei kann dann leer sein.
+
+Die Dispo prüft Abweichungen vor der Freigabe an der geschützten Wiederanlaufkopie. Prüfe entfernte und zwischenzeitlich erneuerte Einladungen, nicht übernommene Ablehnungen sowie fehlende Profile getrennt. Schema 6 kann eine persönliche Ablehnung nicht speichern. Berücksichtige diesen Fall mit dem dokumentierten [Rückweg auf Schema 6](installation.md#bestehende-postgresql-installation-aktualisieren).

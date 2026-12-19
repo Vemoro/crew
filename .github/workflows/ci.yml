@@ -58,7 +58,7 @@ jobs:
           name: crew-ansichten-webkit
           path: build/webkit/*.png
       - name: Container bauen
-        run: docker build -t crew-ci .
+        run: bash scripts/build-ci-container.sh
       - name: Sicherung und Wiederherstellung prüfen
         run: bun scripts/check-restore.ts
       - name: Quellpaket prüfen
