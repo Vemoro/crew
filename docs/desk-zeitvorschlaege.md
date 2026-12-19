@@ -1,6 +1,6 @@
 # Desk-Reservierungen als Zeitvorschläge prüfen
 
-Entscheidungsvorlage zu [#195](https://github.com/Vemoro/crew/issues/195). Geprüft auf Desk `cef2427d6ce54ecfb5bce29d31a7800e24b204a6` und Crew `0cc777db5765dd602fd0439d13eb8e7731952f26`. [Crew #50](https://github.com/Vemoro/crew/issues/50) behandelt den Projektbezug am Einsatz.
+Entscheidungsvorlage zu [#195](https://github.com/Vemoro/crew/issues/195). Geprüft auf Desk `cef2427d6ce54ecfb5bce29d31a7800e24b204a6` und Crew `a1b486d1b2d637fa04b3df3861ee88dedc85287a`. [Crew #50](https://github.com/Vemoro/crew/issues/50) behandelt den Projektbezug am Einsatz.
 
 ## Entscheidungsvorschlag
 
@@ -20,7 +20,7 @@ Die lokale Probe verwendete den Desk-Handler mit Bun 1.4.5 und PostgreSQL 17.12.
 
 | Abruf oder Zustand | Beobachtetes Ergebnis |
 | --- | --- |
-| Erste Offset-Seite, Start 08:00 | Die Antwort enthielt eine Reservierung des anderen Projekts. Sie wurde vor der Vorschlagsausgabe verworfen. |
+| Erste Offset- und Cursor-Seite, Start 08:00 | Die Stapelprobe verwendet fest sortierte synthetische Reservierungs-IDs. In beiden Modi enthielt die erste Antwort eine Reservierung des anderen Projekts. Crew verwirft sie vor der Vorschlagsausgabe und lädt die nächste Seite. |
 | Vollständig geladene Offset- und Cursor-Seiten | Beide Modi lieferten dieselben zwei Zielzeiten. Die vorgemerkte Artikelreservierung ergab 09:00 bis 10:00, die feste Personenreservierung 10:00 bis 11:00. Ressourcen- und Lagerortnamen blieben außerhalb des Vorschlags. |
 | Vierte Rohseite und Zeitgrenzen | In beiden Modi blieb die letzte Seite leer. Zwei Reservierungen am äußeren Zeitfenster berührten dessen Grenze lediglich und erschienen nicht. |
 | Vollständiger Scan mit unbekannter Zielprojekt-ID | Das Ergebnis war vollständig und ohne Zieltreffer. |
