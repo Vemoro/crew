@@ -1,6 +1,6 @@
 # Desk-Projekt beim Anlegen eines Einsatzes
 
-Basis `adc13183ea964224fcccb6022c39d03f16325c8f`. Head `1736f0a60d51543679412d9132f368adaadc7898`.
+Basis `adc13183ea964224fcccb6022c39d03f16325c8f`. Head `36b206bc0e348b8906d705b6bda112d92366c2d8`.
 
 Chromium, 1280 × 900 und 360 × 800 CSS-Pixel. Synthetische Dispo und nachgebildeter Desk-Endpunkt. Auf beiden Ständen ist Einsatz anlegen geöffnet. Desk-Fehlermeldung und Vorschau sind auf dem Head neu. Vorschaufokus und Anlage per Tastatur und Touch geprüft.
 
