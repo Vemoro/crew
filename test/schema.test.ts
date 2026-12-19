@@ -15,7 +15,8 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
     CREATE TABLE events (id integer PRIMARY KEY);
     CREATE TABLE shifts (id integer PRIMARY KEY);
     CREATE TABLE responses (
-      shift integer, person integer, status text NOT NULL, answers text, revision integer, released_by_dispo smallint NOT NULL DEFAULT 0
+      shift integer, person integer, status text NOT NULL, answers text, revision integer, released_by_dispo smallint NOT NULL DEFAULT 0,
+      PRIMARY KEY (shift,person)
     );
     CREATE TABLE auth_sessions (
       id uuid, "userId" uuid, token text, "expiresAt" timestamptz, "createdAt" timestamptz, "updatedAt" timestamptz,
