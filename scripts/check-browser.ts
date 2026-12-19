@@ -133,7 +133,8 @@ try {
   await admin.getByLabel("Vergütung pro Person in Euro").fill("80");
   await admin.getByLabel("Pflichtfragen").fill("An welchem Eingang wartest du?");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
-  await admin.getByRole("alert").getByText("Die Schicht muss in der Zukunft starten und danach enden.").waitFor();
+  await admin.getByText("Das Ende muss nach dem Beginn liegen.", { exact: true }).waitFor();
+  assert.equal(await admin.getByLabel("Ende").evaluate(field => field === document.activeElement), true);
   assert.equal(await admin.getByLabel("Schichtname").inputValue(), "Aufbau");
   assert.equal(await admin.getByLabel("Vergütung pro Person in Euro").inputValue(), "80");
   await admin.getByLabel("Ende").fill(future + "T18:00");
@@ -141,6 +142,15 @@ try {
   const draftQuestions = admin.locator("#shift-1").getByText("Pflichtfragen", { exact: true });
   await draftQuestions.press("Enter");
   await admin.locator("#shift-1 ol").getByText("An welchem Eingang wartest du?", { exact: true }).waitFor();
+  const draftEditor = admin.locator('#shift-1 form[action="/dispo/schicht-bearbeiten"]');
+  for (const [slots, previous] of [['2','1'],['1','2']]) {
+    await admin.locator('#shift-1').getByText('Schichtentwurf bearbeiten', { exact: true }).press('Enter');
+    const capacity = draftEditor.getByLabel('Plätze', { exact: true });
+    assert.equal(await capacity.inputValue(), previous);
+    await capacity.fill(slots);
+    await draftEditor.getByRole('button', { name: 'Änderungen speichern', exact: true }).click();
+    await admin.locator('#shift-1').getByText(`0 von ${slots} Plätzen besetzt`, { exact: false }).waitFor();
+  }
   await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
   await admin.getByText("Wähle aus, wer die Schicht sehen soll.").waitFor();
   assert.equal(await admin.getByLabel("Veröffentlichen für").getAttribute("aria-invalid"), "true");

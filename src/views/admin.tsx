@@ -7,16 +7,15 @@ import type { DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
-import type { ShiftTimeErrors } from '../server/shift-time';
-import { ShiftTimeField } from './shift-time';
+import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
 import { InvitationWithdrawals } from './invitation-withdrawals';
 import { loadQualifications, loadRequests } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
-export interface Failure {
-  message: string; form?: FormData; type?: 'event' | 'correction' | 'reference' | 'shift' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
-  event?: number; shift?: number; person?: number; audienceError?: boolean; shiftStarted?: boolean; field?: string; timeErrors?: ShiftTimeErrors;
+export interface Failure extends ShiftFormFailure {
+  type?: 'event' | 'correction' | 'reference' | 'shift' | 'draft-edit' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
+  event?: number; shift?: number; person?: number; audienceError?: boolean; shiftStarted?: boolean;
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number };
@@ -66,40 +65,6 @@ async function staffReview(db: Query, person: Staff, formContext: string, today:
         <Hidden name="action" value={suspended ? 'resume' : 'suspend'}/><Hidden name="formContext" value={formContext}/>
       </Confirmation>}
   </details></li>;
-}
-
-function ShiftForm({ event, timezone, attempt, formContext, failure }: {
-  event: CrewEvent; timezone: string; attempt: string; formContext: string; failure?: Failure;
-}) {
-  const form = failure?.form;
-  const error = (field: string) => failure?.field === field ? failure.message : undefined;
-  const timeErrors = failure?.timeErrors;
-  return <details open={Boolean(failure)}><summary>Schicht hinzufügen</summary>
-    <Alert message={failure?.field || timeErrors ? undefined : failure?.message} focus={!form}/>
-    <Form action="/dispo/schicht"><Hidden name="event" value={event.id}/>
-      <Hidden name="shiftAttempt" value={valueOf(form, 'shiftAttempt', attempt)}/>
-      <Hidden name="formContext" value={formContext}/>
-      <Field title="Schichtname" error={error('title')}>{control => <input {...control} name="title" required maxLength={120}
-        autoFocus={Boolean(error('title'))} defaultValue={valueOf(form,'title')}/>}</Field>
-      <div className="form-grid">
-        <ShiftTimeField name="starts" label="Beginn" choiceLabel="Vorkommen für den Beginn" timezone={timezone}
-          form={form} error={timeErrors?.starts} focus={Boolean(timeErrors?.starts)}/>
-        <ShiftTimeField name="ends" label="Ende" choiceLabel="Vorkommen für das Ende" timezone={timezone}
-          form={form} error={timeErrors?.ends} focus={Boolean(!timeErrors?.starts && timeErrors?.ends)}/>
-      </div>
-      <p className="muted">Zeitzone: {timezone}</p><div className="form-grid">
-        <Field title="Plätze" error={error('slots')}>{control => <input {...control} name="slots" type="number" min={1} max={999} required
-          autoFocus={Boolean(error('slots'))} defaultValue={valueOf(form,'slots','1')}/>}</Field>
-        <Field title="Vergütung pro Person in Euro" error={error('pay')}>{control => <input {...control} name="pay" inputMode="decimal"
-          maxLength={10} required autoFocus={Boolean(error('pay'))} defaultValue={valueOf(form,'pay')}/>}</Field></div>
-      <Field title="Vor Bewerbung nötig (eine Qualifikation pro Zeile)" error={error('apply')}>{control => <textarea {...control}
-        name="apply" maxLength={2000} autoFocus={Boolean(error('apply'))} defaultValue={valueOf(form,'apply')}/>}</Field>
-      <Field title="Vor Einteilung nötig (eine Qualifikation pro Zeile)" error={error('assign')}>{control => <textarea {...control}
-        name="assign" maxLength={2000} autoFocus={Boolean(error('assign'))} defaultValue={valueOf(form,'assign')}/>}</Field>
-      <Field title="Pflichtfragen (eine Frage pro Zeile)" hint="Bis zu zehn Fragen mit je 200 Zeichen." error={error('questions')}>
-        {control => <textarea {...control} name="questions"
-          autoFocus={Boolean(error('questions'))} defaultValue={valueOf(form,'questions')}/>}</Field>
-      <Submit>Schichtentwurf speichern</Submit></Form></details>;
 }
 
 function Correction({ event, shifts, timezone, formContext, failure }: {
@@ -204,10 +169,10 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
-type PlanningShift = Shift & { replies: NamedReply[] };
+type PlanningShift = Shift & { replies: NamedReply[]; starts_in_future: boolean };
 
 function planningShifts(db: Query) {
-  return rows<PlanningShift>(db, `SELECT slot.*,coalesce((
+  return rows<PlanningShift>(db, `SELECT slot.*,slot.starts::timestamptz>statement_timestamp() AS starts_in_future,coalesce((
     SELECT json_agg(reply ORDER BY CASE reply.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,reply.name)
     FROM (SELECT r.*,p.name,p.email,p.access_suspended,
       CASE WHEN r.status='interested' THEN
@@ -243,13 +208,22 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
     personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
-  const audienceError = upcoming && shift.visibility === 'draft' && failure?.audienceError ? failure.message : undefined;
+  const editableDraft = shift.visibility === 'draft' && shift.starts_in_future && !shift.cancelled_at && !failure?.shiftStarted;
+  const audienceError = editableDraft && failure?.audienceError ? failure.message : undefined;
+  if (failure?.type === 'draft-edit' && failure.form && valueOf(failure.form, 'revision') !== String(shift.placement_revision)) {
+    failure = { type: 'draft-edit', message: 'Der Schichtentwurf hat sich geändert. Prüfe den aktuellen Stand.' };
+  }
+  const draftFieldError = failure?.type === 'draft-edit' && (failure.field || failure.timeErrors);
+  const alert = draftFieldError && !editableDraft ? 'Der Schichtentwurf kann nicht mehr bearbeitet werden. Prüfe den aktuellen Stand.' : failure?.message;
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={-1} key={shift.id}><h3>{title}</h3>
-    <Alert message={audienceError ? undefined : failure?.message}/>
+    <Alert message={audienceError || (draftFieldError && editableDraft) ? undefined : alert}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     {shift.visibility === 'draft' && !shift.cancelled_at && <DraftQuestions stored={shift.questions}/>}
-    {upcoming && shift.visibility === 'draft' && <Form action="/dispo/sichtbarkeit"><Hidden name="shift" value={shift.id}/>
+    {editableDraft && <EditDraft shift={shift} timezone={timezone} formContext={formContext}
+      failure={failure?.type === 'draft-edit' ? failure : undefined}/>}
+    {editableDraft && <Form action="/dispo/sichtbarkeit"><Hidden name="shift" value={shift.id}/>
+      <Hidden name="revision" value={shift.placement_revision}/><Hidden name="formContext" value={formContext}/>
       <Field title="Veröffentlichen für" hint="Eine Einladungsschicht erscheint erst für einzeln eingeladene Personen."
         error={audienceError}>{control => <select {...control} name="audience" defaultValue="" aria-required="true" autoFocus={Boolean(audienceError)}>
           <option value="">Empfängerkreis auswählen</option><option value="pool">Aktiver Pool</option>
