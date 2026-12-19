@@ -189,6 +189,9 @@ export async function withdrawInvitation(db: Query, shift: number, person: numbe
 
 export async function declineInvitation(db: Query, shift: number, person: number, attempt: FormDataEntryValue | null) {
   requireInput(typeof attempt === 'string' && invitationAttempt.test(attempt), changedInvitation);
+  const locked = await first(db, `SELECT i.attempt FROM shifts s JOIN invitations i ON i.shift=s.id
+    WHERE s.id=$1 AND i.person=$2 AND i.attempt=$3 FOR UPDATE OF s,i`, [shift, person, attempt]);
+  requireInput(locked, changedInvitation);
   const current = await first<{ declined: boolean }>(db, `SELECT declined_at IS NOT NULL AS declined FROM invitations i
     JOIN shifts s ON s.id=i.shift WHERE i.shift=$1 AND i.person=$2 AND i.attempt=$3
     AND s.visibility='invite' AND s.cancelled_at IS NULL AND s.starts::timestamptz>clock_timestamp()`, [shift, person, attempt]);
