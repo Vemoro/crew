@@ -17,7 +17,7 @@
 ### Betrieb und Schnittstellen
 
 - Optional kann die Dispo ein Desk-Projekt beim Anlegen eines Einsatzes lesend übernehmen. Bereits eingegebene Einsatzdaten bleiben bei der Vorschau erhalten. Schichten werden in Crew geplant.
-- Der PostgreSQL-Profilexport verwendet auch bei laufendem Betrieb einen konsistenten Datenstand. Die Bereitschaftsprüfung erkennt unter anderem unvollständige Migrationen und Fehler bei Nachforderungszuständen. Das Betriebsprotokoll nennt die betroffene Prüfgruppe.
+- Der PostgreSQL-Profilexport verwendet auch bei laufendem Betrieb einen konsistenten Datenstand. Die Bereitschaftsprüfung erkennt unter anderem unvollständige Migrationen und Fehler bei Nachforderungszuständen. Bei einem Betriebsfehler mit HTTP 500 nennt das Protokoll die betroffene Prüfgruppe.
 - Beim Update von 0.1.1.0 wechselt die Datenbank von Schema 5 auf 10. Stoppe vor der Sicherung den bisherigen Webdienst und führe danach die Migration im neuen Stand aus. Halte den Zugriff bis zur Prüfung von `/ready` und der fachlichen Abnahme geschlossen. Für den Rückweg auf 0.1.1.0 stelle die Vorupdate-Sicherung aus Schema 5 getrennt wieder her. Prüfe zwischenzeitliche Änderungen vor der Freigabe anhand des dokumentierten Rückwegs. [Update-Anleitung](docs/installation.md#bestehende-postgresql-installation-aktualisieren) · [Rückweg auf 0.1.1.0](docs/sicherung.md#rückweg-von-0120-auf-0110)
 
 ## 0.1.1.0
