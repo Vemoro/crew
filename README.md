@@ -15,7 +15,7 @@
   <img src="docs/marke/crew-einsatzablauf-hell.svg" alt="Crew verbindet drei Schritte: Bewerbungen und Nachweise prüfen, Schichten für den Pool oder per Einladung anbieten und Plätze verbindlich besetzen." width="960">
 </picture>
 
-[Warum Crew?](#warum-crew) · [Einsatzablauf](#so-läuft-ein-einsatz) · [Funktionen](#funktionen) · [Desk und Haben](#desk-und-haben) · [Schnellstart](#schnellstart) · [FAQ](#häufige-fragen)
+[Warum Crew?](#warum-crew) · [Einsatzablauf](#so-läuft-ein-einsatz) · [Funktionsübersicht](#funktionen) · [Desk und Haben](#desk-und-haben) · [Schnellstart](#schnellstart) · [FAQ](#häufige-fragen)
 
 > [!NOTE]
 > Die aktuelle veröffentlichte Version enthält das Quellarchiv und `SHA256SUMS`. Aus dem geprüften Archiv kannst du Crew selbst installieren. [Aktueller Release](https://github.com/Vemoro/crew/releases/latest) · [Quellpaket prüfen](docs/quellpaket.md) · [Schnellstart](#schnellstart)
@@ -24,7 +24,7 @@
 
 Bei wiederkehrenden Veranstaltungen ändern sich Ort, Uhrzeit und Besetzung. Die Dispo muss wissen, wer für eine Schicht infrage kommt, welche Nachweise fehlen und welche Zusagen bereits verbindlich sind. In Crew hängen diese Informationen am jeweiligen Poolprofil und an der Schicht. Frei gewordene Plätze können gezielt neu besetzt werden.
 
-Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Crew kennzeichnet laufende Einteilungen mit „Läuft“. Die Kennzahl für bevorstehende Schichten zählt die noch nicht begonnenen Einteilungen. Offene Angebote zeigen, welche geprüften Nachweise bereits für die Bewerbung fehlen. Fragen zur Schicht beantwortet das Personal direkt bei der Bewerbung. Bei einer bevorstehenden bestätigten Schicht zeigt Crew nachträglich fehlende geprüfte Nachweise direkt an der Schicht. Geprüfte Nachforderungen bleiben im Portal als erledigt sichtbar. Nimmt die Dispo eine offene Nachforderung zurück, verschwindet die Aufgabe.
+Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Crew kennzeichnet laufende Einteilungen mit „Läuft“. Die Kennzahl für bevorstehende Schichten zählt die noch nicht begonnenen Einteilungen. Offene Angebote zeigen, welche geprüften Nachweise bereits für die Bewerbung fehlen. Fragen zur Schicht beantwortet das Personal direkt bei der Bewerbung. Bei einer bevorstehenden bestätigten Schicht zeigt Crew nachträglich fehlende geprüfte Nachweise direkt an der Schicht. Eine durch einen gültig geprüften Nachweis erfüllte Nachforderung bleibt im Portal als erledigt sichtbar. Nimmt die Dispo eine offene Nachforderung zurück, verschwindet die Aufgabe.
 
 Wenn die Verfügbarkeit seit dem Öffnen des Personalprofils erneut gespeichert wurde, zeigt Crew beim Speichern den aktuellen Stand und den eigenen Entwurf. Das Personal kann den Entwurf übernehmen oder verwerfen.
 
@@ -32,7 +32,7 @@ Wenn die Verfügbarkeit seit dem Öffnen des Personalprofils erneut gespeichert 
 
 Für einen neuen Eintrag wähle im Profil „Qualifikation einreichen“. Öffne einen vorhandenen Eintrag über „Nachweis bearbeiten“. Markiere „Vorhandene PDF behalten“, wenn du die Datei weiterverwenden möchtest. Wähle eine neue PDF aus, wenn du die Datei ersetzen möchtest. „Änderungen prüfen“ öffnet die Rückfrage. Nach der Bestätigung prüft die Dispo den neuen Stand. Ohne JavaScript bestätigst du die Änderungen über das Kontrollkästchen im Formular. Wenn sich der Nachweis inzwischen geändert hat, öffne den aktuellen Stand erneut.
 
-Bei einer offenen Nachforderung führt „Bezeichnung übernehmen“ zum Formular „Qualifikation einreichen“. Crew füllt die Bezeichnung aus. Für einen neuen Eintrag kannst du Datum und PDF ergänzen und den Nachweis einreichen. Öffne einen vorhandenen gleichnamigen Nachweis im Profil über „Nachweis bearbeiten“.
+Bei einer offenen Nachforderung führt „Bezeichnung übernehmen“ zum vorausgefüllten Formular „Qualifikation einreichen“. Dort kannst du Ablaufdatum und PDF ergänzen. Ist bereits ein gleichnamiger Nachweis vorhanden, öffnet „Nachweis bearbeiten“ an der Aufgabe den vorhandenen Eintrag.
 
 ## So läuft ein Einsatz
 
@@ -47,14 +47,17 @@ Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personal
 
 | Bereich | Was du in Crew erledigst |
 | --- | --- |
-| **Bewerbung und Pool** | Grunddaten und typische Verfügbarkeit erfassen, Bewerbungen prüfen und Personen in den Pool aufnehmen. Zugänge bei Bedarf sperren und wieder freigeben. |
-| **Qualifikationen und Aufgaben** | PDF-Nachweise einreichen, prüfen und frühere Prüfungen zurücknehmen. Abgelaufene Nachweise sind neben dem Prüfstatus gekennzeichnet. Fehlende Nachweise anfordern, offene Nachforderungen im Poolprofil zurücknehmen und Aufgaben im Personalportal verfolgen. |
-| **Einsätze und Schichten** | Mehrere Schichten pro Einsatz planen, Sichtbarkeit und Voraussetzungen festlegen, Fragen stellen und Plätze verbindlich besetzen. Künftige Details korrigieren und freigegebene Plätze neu besetzen. |
-| **Personalportal und PWA** | Angebote, Einladungen, Zusagen und Aufgaben ansehen. Interesse melden, Nachweise hochladen und eigene Einteilungen absagen. Crew aus einem unterstützten Browser als App öffnen. |
-| **Erwartete Vergütung** | Pauschalen je Schicht hinterlegen. Das Portal addiert die Beträge der bestätigten Schichten, die noch laufen oder bevorstehen. |
-| **Betrieb und Personendaten** | Crew mit Docker Compose oder Bun betreiben, PostgreSQL sichern und wiederherstellen sowie einzelne Poolprofile exportieren und bereinigen. |
+| **Bewerbung und Personalpool** | Bei geöffneter Selbstregistrierung gibt Personal seine Grunddaten und auf Wunsch seine typische Verfügbarkeit an. Die Dispo durchsucht den Pool, filtert nach Bewerbungsstatus und entscheidet über die Aufnahme. Sie kann Zugänge sperren und wieder freigeben. |
+| **Qualifikationen und Aufgaben** | Personal reicht Qualifikationen ein und kann Ablaufdatum und PDF ergänzen. Die Dispo prüft Nachweise, kann Prüfungen zurücknehmen und fordert fehlende Nachweise an. Personal sieht offene und erledigte Aufgaben. Prüft die Dispo einen bereits abgelaufenen Nachweis zu einer Nachforderung, bleibt die Aufgabe als Ersatzbedarf sichtbar. |
+| **Einsatz- und Schichtplanung** | Die Dispo hinterlegt Ort und Treffpunkthinweise am Einsatz. Für jede Schicht plant sie Zeit, Plätze und Vergütungspauschale. Sie bearbeitet unveröffentlichte Entwürfe und kann eine vorhandene Schicht im selben Einsatz als Vorlage verwenden. |
+| **Angebote und Einladungen** | Die Dispo bietet Schichten dem aktiven Pool oder einzelnen Eingeladenen an. Sie legt Qualifikationen für Bewerbung oder Einteilung sowie Pflichtfragen fest. Personal meldet Interesse, beantwortet Fragen oder lehnt eine persönliche Einladung ab. |
+| **Verbindliche Besetzung** | Die Dispo teilt Personal ein. Crew prüft freie Plätze, Zeitüberschneidungen und fällige Qualifikationen. Vor Schichtbeginn kann Personal Interesse zurückziehen oder eine Zusage absagen. Die Dispo kann einen Platz freigeben und neu besetzen oder eine Schicht zurücknehmen. |
+| **Personalportal und App** | Personal sieht offene Schichten, eigene Rückmeldungen, laufende und bevorstehende Einteilungen, Aufgaben und vergangene Rückmeldungen. Das Detail einer bevorstehenden zugesagten Schicht zeigt hinterlegte Treffpunkthinweise. Crew ist in unterstützten Browsern als Web-App installierbar. |
+| **Erwartete Vergütung** | Das Portal summiert die Schichtpauschalen der eigenen bestätigten Einteilungen, die laufen oder bevorstehen. |
+| **Desk-Projektbezug** | Mit konfiguriertem Lesezugang kann die Dispo beim Anlegen eines Einsatzes ein Desk-Projekt übernehmen. Die Einsatzreferenz lässt sich auch frei erfassen. |
+| **Betrieb und Personendaten** | Betreiber führen Crew mit Docker Compose oder Bun aus, sichern PostgreSQL und stellen Sicherungen wieder her. Einzelne Poolprofile lassen sich exportieren oder bereinigen. |
 
-[App-Installation](docs/installation.md#crew-als-app-installieren) · [Kontozugang](docs/installation.md#zugang-sperren-oder-wiederherstellen) · [Personendaten](docs/personendaten.md)
+[App-Installation](docs/installation.md#crew-als-app-installieren) · [Kontozugang](docs/installation.md#zugang-sperren-oder-wiederherstellen) · [Desk einrichten](docs/installation.md#desk-projekt-beim-anlegen-eines-einsatzes-übernehmen) · [Personendaten](docs/personendaten.md)
 
 ### Blick ins Personalportal
 
