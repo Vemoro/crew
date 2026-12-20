@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { first, type Query } from './db';
 import { EvidenceInputError, QualificationEditError, requireInput } from './inputs';
 
@@ -6,6 +7,21 @@ export interface Qualification {
 }
 
 export interface QualificationRequest { name: string; note: string; state: 'open' | 'submitted' | 'replacement_required' | 'done' | 'withdrawn'; revision: number }
+
+export const qualificationRequestUnavailable = 'Diese Nachforderung ist nicht mehr verfügbar.';
+
+export function qualificationRequestKey(context: string, request: Pick<QualificationRequest, 'name' | 'revision'>) {
+  return createHash('sha256').update('crew-request-name\0').update(JSON.stringify([context, request.name, request.revision])).digest('hex');
+}
+
+export async function requireOpenQualificationRequest(db: Query, person: number, target: string | number,
+  context: FormDataEntryValue | null, key: FormDataEntryValue | null) {
+  requireInput(typeof context === 'string' && typeof key === 'string', qualificationRequestUnavailable);
+  const name = typeof target === 'number' ? '(SELECT name FROM qualifications WHERE id=$2 AND person=$1)' : '$2';
+  const request = await first<Pick<QualificationRequest, 'name' | 'revision'>>(db, `SELECT name,revision
+    FROM qualification_requests WHERE person=$1 AND name=${name} AND state='open'`, [person, target]);
+  requireInput(request && qualificationRequestKey(context, request) === key, qualificationRequestUnavailable);
+}
 
 const nextId = `(SELECT greatest(coalesce((SELECT max(id) FROM qualifications),0),greatest)+1
   FROM erased_ids WHERE kind='qualifications')`;
