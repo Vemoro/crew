@@ -5,7 +5,7 @@ import { localCalendarDate } from './calendar';
 import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement } from './planning';
-import { qualificationRequestUnavailable, replaceQualification, requestQualification, requireOpenQualificationRequest,
+import { qualificationRequestUnavailable, qualificationReviewLocation, replaceQualification, requestQualification, requireOpenQualificationRequest,
   reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
 import { ShiftTimeInputError, shiftTimes } from './shift-time';
@@ -227,9 +227,8 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     }
     case '/dispo/nachweis':
     case '/dispo/nachweis-zuruecknehmen':
-      await reviewQualification(db, id(form, 'qualification'), id(form, 'revision'), path === '/dispo/nachweis' ? 1 : 0,
-        localCalendarDate(new Date(), timezone));
-      return '/dispo#personal';
+      return qualificationReviewLocation(await reviewQualification(db, id(form, 'qualification'), id(form, 'revision'),
+        path === '/dispo/nachweis' ? 1 : 0, localCalendarDate(new Date(), timezone)));
     case '/dispo/nachforderung': {
       const person = id(form, 'person');
       await requestQualification(db, person, qualificationName(field(form, 'name', 100)), field(form, 'note', 1000));

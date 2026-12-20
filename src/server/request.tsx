@@ -12,7 +12,7 @@ import { eventCreationRequest, field, formSessionContext, id, readForm, requireF
 import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
 import { createReadinessHandler } from './readiness';
-import { qualificationRequestUnavailable } from './qualifications';
+import { qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
 
@@ -208,7 +208,7 @@ async function serveEvidence(db: Pool, path: string, user: Person | undefined, f
   if (review && !review.current) return respond(page({ user, formContext, title: 'Nachweisstand geändert', children:
     <div className="narrow"><h1>Nachweisstand geändert</h1>
       <p role="alert">Dieser Link gehört zu einem früheren Nachweisstand. Öffne den aktuellen Nachweis erneut.</p>
-      <a href={`/dispo?profil=${review.person}&nachweis=${review.id}#nachweis-${review.id}`}>Zum aktuellen Nachweis in der Dispo</a></div> }), 409);
+      <a href={qualificationReviewLocation(review)}>Zum aktuellen Nachweis in der Dispo</a></div> }), 409);
   const evidence = recordId(/^\/nachweis\/(\d+)$/.exec(path)?.[1]);
   if (evidence && user) {
     const file = await first<{ evidence: Buffer; person: number }>(db, 'SELECT person,evidence FROM qualifications WHERE id=$1', [evidence]);

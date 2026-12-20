@@ -68,7 +68,7 @@ test('Dispo filtert eingereichte Nachforderungen zusammen mit Suche und Bewerbun
     const response = await visit('/dispo/nachweis', dispo,
       { qualification, revision: rows[0].revision, formContext: profileFormContext(profile) });
     assert.equal(response.status, 303);
-    assert.equal(response.headers.get('location'), '/dispo#personal');
+    assert.equal(response.headers.get('location'), `/dispo?profil=${first.id}&nachweis=${qualification}#nachweis-${qualification}`);
   }
 
   await approve(10);

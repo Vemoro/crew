@@ -34,7 +34,9 @@ for (const expires of ['2099-01-01', '2020-01-01']) {
           const form = new FormData();
           form.set('qualification',String(id));
           form.set('revision','1');
-          assert.equal(await submitPlanning(db,'/dispo/nachweis',form,'Europe/Berlin',admin.auth_id,secret,context),'/dispo#personal');
+          const person = id === 10 ? kim.id : remi.id;
+          assert.equal(await submitPlanning(db,'/dispo/nachweis',form,'Europe/Berlin',admin.auth_id,secret,context),
+            `/dispo?profil=${person}&nachweis=${id}#nachweis-${id}`);
         }
       });
       reviewCommitted = true;

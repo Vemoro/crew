@@ -10,6 +10,10 @@ export interface QualificationRequest { name: string; note: string; state: 'open
 
 export const qualificationRequestUnavailable = 'Diese Nachforderung ist nicht mehr verfügbar.';
 
+export function qualificationReviewLocation({ id, person }: Pick<Qualification, 'id' | 'person'>) {
+  return `/dispo?profil=${person}&nachweis=${id}#nachweis-${id}`;
+}
+
 export function qualificationRequestKey(context: string, request: Pick<QualificationRequest, 'name' | 'revision'>) {
   return createHash('sha256').update('crew-request-name\0').update(JSON.stringify([context, request.name, request.revision])).digest('hex');
 }
@@ -63,14 +67,15 @@ export async function replaceQualification(db: Query, person: number, id: number
 }
 
 export async function reviewQualification(db: Query, id: number, revision: number, verified: number, today: string) {
-  const entry = await first<Pick<Qualification, 'person' | 'name' | 'valid_until'>>(db, `UPDATE qualifications SET verified=$1,revision=revision+1
-    WHERE id=$2 AND revision=$3 AND verified<>$1 RETURNING person,name,valid_until`, [verified, id, revision]);
+  const entry = await first<Pick<Qualification, 'id' | 'person' | 'name' | 'valid_until'>>(db, `UPDATE qualifications SET verified=$1,revision=revision+1
+    WHERE id=$2 AND revision=$3 AND verified<>$1 RETURNING id,person,name,valid_until`, [verified, id, revision]);
   requireInput(entry, 'Der Nachweis hat sich geändert. Bitte öffne und prüfe den aktuellen Eintrag.');
-  if (!verified) return;
+  if (!verified) return entry;
   const expired = Boolean(entry.valid_until && entry.valid_until < today);
   await db.query(`UPDATE qualification_requests SET state=$3,revision=revision+$4
     WHERE person=$1 AND name=$2 AND state='submitted'`,
     [entry.person, entry.name, expired ? 'replacement_required' : 'done', expired ? 1 : 0]);
+  return entry;
 }
 
 export async function requestQualification(db: Query, person: number, name: string, note: string) {
