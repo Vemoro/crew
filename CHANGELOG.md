@@ -1,5 +1,25 @@
 # Änderungen in Crew
 
+## 0.1.2.0
+
+### Personalportal
+
+- Personal kann eine Schichteinladung persönlich ablehnen. Die Dispo kann unbeantwortete Einladungen einzeln zurücknehmen. Eine identisch wiederholte Absage oder ein Interessenrückzug wird bei neu gespeicherten Rückzügen erkannt.
+- Schichtangebote, eigene Rückmeldungen und die angezeigte Belegung verwenden in der Portalübersicht einen gemeinsamen Lesestand. Gespeicherte Schichtlinks lassen sich nach einer Netzunterbrechung in der installierten App erneut öffnen.
+- Offene Nachweisaufgaben sind in der Personalübersicht sichtbar. Erledigte Aufgaben sind einklappbar. Wenn zur offenen Nachforderung bereits ein eigener Nachweis vorliegt, führt der Aufgabenlink zur Bearbeitung. Ein geprüfter, abgelaufener Nachweis lässt die Aufgabe offen, bis gültiger Ersatz geprüft wurde.
+
+### Disposition
+
+- Bestehende Schichten können im selben Einsatz als Vorlage für einen neuen Entwurf dienen. Die Dispo gibt den neuen Termin ein. In der Veröffentlichungsvorschau stehen Beginn und Ende zur Kontrolle. Schichtentwürfe speichern bis zu zehn Pflichtfragen mit je 200 Zeichen.
+- Die Dispo kann nach Personal mit Nachweisen in Prüfung filtern. Nachweisfilter und zugehöriger Profilstatus bleiben bei parallelen Änderungen konsistent. Nach einer Prüfung oder ihrer Rücknahme öffnet Crew die aktualisierte Prüfkarte. Die Freigabe einer Poolbewerbung bezieht sich auf die angezeigte Verfügbarkeit.
+- Die verbindliche Einteilung, Bewerbungen, Einladungen, Rücknahmen und Korrekturen berücksichtigen die tatsächlichen Zeitgrenzen beim Speichern. Zeitgleiche Buchungen und die Zahl freier Plätze werden bei der Einteilung geprüft.
+
+### Betrieb und Schnittstellen
+
+- Optional kann die Dispo ein Desk-Projekt beim Anlegen eines Einsatzes lesend übernehmen. Bereits eingegebene Einsatzdaten bleiben bei der Vorschau erhalten. Schichten werden in Crew geplant.
+- Der PostgreSQL-Profilexport verwendet auch bei laufendem Betrieb einen konsistenten Datenstand. Die Bereitschaftsprüfung erkennt unter anderem unvollständige Migrationen und Fehler bei Nachforderungszuständen. Das Betriebsprotokoll nennt die betroffene Prüfgruppe.
+- Beim Update von 0.1.1.0 wechselt die Datenbank von Schema 5 auf 10. Stoppe vor der Sicherung den bisherigen Webdienst und führe danach die Migration im neuen Stand aus. Halte den Zugriff bis zur Prüfung von `/ready` und der fachlichen Abnahme geschlossen. Für den Rückweg auf 0.1.1.0 stelle die Sicherung aus Schema 5 getrennt wieder her und gleiche zwischenzeitliche Änderungen vor der Freigabe ab. [Update-Anleitung](docs/installation.md#bestehende-postgresql-installation-aktualisieren) · [Wiederherstellung](docs/sicherung.md)
+
 ## 0.1.1.0
 
 ### Personalportal
