@@ -44,6 +44,12 @@ Für die Rückkehr zu einem älteren PostgreSQL-Stand stelle die Sicherung von v
 
 Für die Rückkehr zum letzten SQLite-Stand benötigst du dessen Anwendung sowie eine separate Kopie der Vorupdate-Sicherung. [Wechsel von SQLite zu PostgreSQL](migration.md#freigabe-und-rückweg)
 
+## Rückweg von 0.1.2.0 auf 0.1.1.0
+
+Stoppe bei Schreibzugriffen seit der Vorupdate-Sicherung zuerst den aktuellen Webdienst und sichere den aktuellen Betrieb getrennt. Stelle die Vorupdate-Sicherung mit Schema 5 auf einem eigenen PostgreSQL-Ziel wieder her. Baue Crew 0.1.1.0 aus dem veröffentlichten Quellstand, führe mit diesem Stand die Migration und den Sitzungswiderruf aus und prüfe `/ready`, Anmeldung, Planung und Nachweise auf der abgeschotteten Kopie.
+
+Gleiche zwischenzeitliche Änderungen vor der Freigabe mit der Dispo ab. Dazu zählen zurückgenommene und persönlich abgelehnte Einladungen, erneute Einladungen, geänderte Einteilungen und gespeicherter Ersatzbedarf für Nachweise. Crew 0.1.1.0 kann persönliche Ablehnungen und den Status „Ersatz erforderlich“ nicht darstellen. Der automatische Einladungsvergleich unterstützt Schema 5 als Wiederanlaufziel nicht. Prüfe die betroffenen Schichten und Aufgaben daher anhand beider getrennten Bestände und halte die Kopie geschlossen, wenn sich die fachlichen Änderungen nicht sicher berücksichtigen lassen.
+
 ## Einladungen vor der Freigabe vergleichen
 
 Der Vergleich unterstützt Quellen mit Schema 7 bis 10. Die getrennte Kopie kann bei Schema 6 beginnen und höchstens den Schemastand der Quelle haben. Prüfe anhand der Sicherungs- und Wiederanlaufdaten, dass die Kopie aus einer Sicherung der Quelle ab Schema 6 mit bereits vergebenen Einladungskennungen wiederhergestellt wurde. Halte den Zugriff auf das Ziel geschlossen und die Fachbestände während des Vergleichs stabil. Die Kopie kann innerhalb der unterstützten Versionen migriert werden. Der Sitzungswiderruf ist ebenfalls möglich. Wenn dort Einladungen, Profile oder Schichten fachlich geändert wurden, verwende für den Vergleich eine frische Kopie. Zwei getrennte Migrationen aus Schema 5 vergeben verschiedene Einladungskennungen. Verwende solche Bestände und getrennte Neuanlagen nicht für diesen Vergleich.
