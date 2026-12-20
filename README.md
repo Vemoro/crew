@@ -24,7 +24,7 @@
 
 Bei wiederkehrenden Veranstaltungen ändern sich Ort, Uhrzeit und Besetzung. Die Dispo muss wissen, wer für eine Schicht infrage kommt, welche Nachweise fehlen und welche Zusagen bereits verbindlich sind. In Crew hängen diese Informationen am jeweiligen Poolprofil und an der Schicht. Frei gewordene Plätze können gezielt neu besetzt werden.
 
-Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Crew kennzeichnet laufende Einteilungen mit „Läuft“. Die Kennzahl für bevorstehende Schichten zählt die noch nicht begonnenen Einteilungen. Offene Angebote zeigen, welche geprüften Nachweise bereits für die Bewerbung fehlen. Fragen zur Schicht beantwortet das Personal direkt bei der Bewerbung. Bei einer bevorstehenden bestätigten Schicht zeigt Crew nachträglich fehlende geprüfte Nachweise direkt an der Schicht. Geprüfte Nachforderungen bleiben im Portal als erledigt sichtbar. Nimmt die Dispo eine offene Nachforderung zurück, verschwindet die Aufgabe.
+Das Personal hat eine eigene Übersicht für offene Angebote, Einladungen und bestätigte Einsätze. Crew kennzeichnet laufende Einteilungen mit „Läuft“. Die Kennzahl für bevorstehende Schichten zählt die noch nicht begonnenen Einteilungen. Offene Angebote zeigen, welche geprüften Nachweise bereits für die Bewerbung fehlen. Fragen zur Schicht beantwortet das Personal direkt bei der Bewerbung. Bei einer bevorstehenden bestätigten Schicht zeigt Crew nachträglich fehlende geprüfte Nachweise direkt an der Schicht. Eine durch einen gültig geprüften Nachweis erfüllte Nachforderung bleibt im Portal als erledigt sichtbar. Nimmt die Dispo eine offene Nachforderung zurück, verschwindet die Aufgabe.
 
 Wenn die Verfügbarkeit seit dem Öffnen des Personalprofils erneut gespeichert wurde, zeigt Crew beim Speichern den aktuellen Stand und den eigenen Entwurf. Das Personal kann den Entwurf übernehmen oder verwerfen.
 
@@ -54,8 +54,8 @@ Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personal
 | **Verbindliche Besetzung** | Die Dispo teilt Personal ein. Crew prüft freie Plätze, Zeitüberschneidungen und fällige Qualifikationen. Vor Schichtbeginn kann Personal Interesse zurückziehen oder eine Zusage absagen. Die Dispo kann einen Platz freigeben und neu besetzen oder eine Schicht zurücknehmen. |
 | **Personalportal und App** | Personal sieht offene Schichten, eigene Rückmeldungen, laufende und bevorstehende Einteilungen, Aufgaben und vergangene Rückmeldungen. Das Detail einer bevorstehenden zugesagten Schicht zeigt hinterlegte Treffpunkthinweise. Crew ist in unterstützten Browsern als Web-App installierbar. |
 | **Erwartete Vergütung** | Das Portal summiert die Schichtpauschalen der eigenen bestätigten Einteilungen, die laufen oder bevorstehen. |
-| **Desk-Projektbezug** | Die Dispo kann beim Anlegen eines Einsatzes ein Desk-Projekt lesend übernehmen. Die Einsatzreferenz lässt sich auch frei erfassen. |
-| **Betrieb und Personendaten** | Betreiber führen Crew mit Docker Compose oder Bun aus, sichern PostgreSQL und können einzelne Poolprofile exportieren oder bereinigen. |
+| **Desk-Projektbezug** | Mit konfiguriertem Lesezugang kann die Dispo beim Anlegen eines Einsatzes ein Desk-Projekt übernehmen. Die Einsatzreferenz lässt sich auch frei erfassen. |
+| **Betrieb und Personendaten** | Betreiber führen Crew mit Docker Compose oder Bun aus, sichern PostgreSQL und stellen Sicherungen wieder her. Einzelne Poolprofile lassen sich exportieren oder bereinigen. |
 
 [App-Installation](docs/installation.md#crew-als-app-installieren) · [Kontozugang](docs/installation.md#zugang-sperren-oder-wiederherstellen) · [Desk einrichten](docs/installation.md#desk-projekt-beim-anlegen-eines-einsatzes-übernehmen) · [Personendaten](docs/personendaten.md)
 
