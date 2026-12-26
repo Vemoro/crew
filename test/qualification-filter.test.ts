@@ -96,7 +96,9 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
   assert.deepEqual(await qualificationHits('j\u030c'), [permanent.id]);
   const oversized = longLegacy + 'ü'.repeat(650);
   assert.deepEqual(await qualificationHits(oversized), []);
-  assert.match(await (await visit('/dispo?' + new URLSearchParams({ qualifikation: oversized }))).text(), /Kürze die Suchangabe/);
+  const errorPage = await (await visit('/dispo?' + new URLSearchParams({ qualifikation: oversized }))).text();
+  assert.match(errorPage, /Kürze die Suchangabe/);
+  assert.match(errorPage, /<input(?=[^>]*aria-invalid="true")(?=[^>]*autofocus="")(?=[^>]*data-error-focus="true")[^>]*name="qualifikation"/);
   const invalid = await visit('/dispo?qualifikation=Stapler%00schein');
   assert.equal(invalid.status, 200);
   assert.match(await invalid.text(), /Keine Personen passen zu den Filtern/);

@@ -40,7 +40,8 @@ export function StaffFilters({ query, status, proofPending, qualification, event
         <option value="">Alle Nachweisstände</option><option value="in-pruefung">Nachweis in Prüfung</option>
       </select>}</Field>
       <Field title="Geprüfte Qualifikation" hint="Genaue Bezeichnung eines heute gültigen Nachweises." error={qualificationError}>{control =>
-        <input {...control} type="search" name="qualifikation" defaultValue={qualification}/>}</Field>
+        <input {...control} type="search" name="qualifikation" defaultValue={qualification}
+          autoFocus={Boolean(qualificationError)} data-error-focus={qualificationError ? true : undefined}/>}</Field>
     </div>
     <Submit>Personal filtern</Submit>{(query || status || proofPending || qualification) && <p><a
       href={`${filterPath([['einsatzsuche', eventQuery]])}#personal`}>Filter zurücksetzen</a></p>}
