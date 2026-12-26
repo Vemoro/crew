@@ -2,7 +2,7 @@ import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { readStaffFilters, reviewStaffFilter, staffFilterQuery } from '../server/staff-filters';
-import { rows, type Query } from '../server/db';
+import { readDatabaseTime, rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import type { DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
@@ -161,12 +161,12 @@ function DraftQuestions({ stored }: { stored: string }) {
 }
 
 type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
-type PlanningShift = Shift & { replies: NamedReply[]; invited: InvitedPerson[]; starts_in_future: boolean };
+type PlanningShift = Shift & { replies: NamedReply[]; invited: InvitedPerson[] };
 type PlanningEvent = CrewEvent & { desk_origin?: string; desk_project?: string; shifts: PlanningShift[] };
 
 function planningEvents(db: Query) {
   return rows<PlanningEvent>(db, `WITH planned AS (
-    SELECT slot.*,slot.starts::timestamptz>statement_timestamp() AS starts_in_future,coalesce((
+    SELECT slot.*,coalesce((
     SELECT json_agg(reply ORDER BY CASE reply.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,reply.name)
     FROM (SELECT r.*,p.name,p.email,p.access_suspended,
       CASE WHEN r.status='interested' THEN
@@ -186,11 +186,11 @@ function planningEvents(db: Query) {
     LEFT JOIN shifts_by_event s ON s.event=e.id ORDER BY e.id DESC`);
 }
 
-async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, running: boolean, failure?: Failure) {
+async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, now: string, failure?: Failure) {
   const { replies: responses, invited } = shift;
-  const now = new Date().toISOString();
   const upcoming = shift.starts > now && !shift.cancelled_at && !failure?.shiftStarted;
   const needsQualification = shift.ends > now && !shift.cancelled_at;
+  const running = shift.visibility !== 'draft' && needsQualification && shift.starts <= now;
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const invitedIds = new Set(invited.map(person => person.id));
   const available = eligible.filter(person => !invitedIds.has(person.id));
@@ -209,7 +209,7 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
     personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
-  const editableDraft = shift.visibility === 'draft' && shift.starts_in_future && !shift.cancelled_at && !failure?.shiftStarted;
+  const editableDraft = shift.visibility === 'draft' && upcoming;
   const audienceError = editableDraft && failure?.audienceError ? failure.message : undefined;
   if (failure?.type === 'draft-edit' && failure.form && valueOf(failure.form, 'revision') !== String(shift.placement_revision)) {
     failure = { type: 'draft-edit', message: 'Der Schichtentwurf hat sich geändert. Prüfe den aktuellen Stand.' };
@@ -311,6 +311,8 @@ function StaffFilters({ query, status, proofPending }: { query: string; status: 
 }
 
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions, readingTime?: Date) {
+  const time = readingTime ?? await readDatabaseTime(db);
+  const now = time.toISOString();
   const staffFilters = readStaffFilters(filters);
   const { query, status, proofPending } = staffFilters;
   const [staff,events] = await Promise.all([
@@ -329,7 +331,6 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const reviewTarget = filters?.get('nachweis') ?? undefined;
   const listFilter = staffFilterQuery(staffFilters);
   const reviewFilter = reviewStaffFilter(filters?.get('personalfilter'));
-  const time = readingTime ?? new Date();
   const today = localCalendarDate(time, timezone);
   const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,{
     failure: failure?.person === person.id ? failure : undefined, selected: person.id === openPerson,
@@ -337,14 +338,13 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     staffFilter: person.id === openPerson && reviewTarget ? reviewFilter || listFilter : listFilter,
   })));
   const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
-  const now = time.toISOString();
   const ambiguous = ambiguousShiftIds(shifts, shift => shiftLabel(shift, timezone));
   const eventViews = await Promise.all(events.map(async event => {
     const selected = event.shifts;
     const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
     const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
     const renderShift = (shift: PlanningShift) => planningShift(db,shift,staff,timezone,formContext,
-      ambiguous.has(shift.id), shift.visibility !== 'draft' && !shift.cancelled_at && shift.starts <= now && shift.ends > now,
+      ambiguous.has(shift.id), now,
       failure?.shift === shift.id ? failure : undefined);
     const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>

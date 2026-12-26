@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
-import { rows, type Query } from '../server/db';
+import { readDatabaseTime, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
 import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, portalShifts, type PortalShift, type Shift } from '../server/planning';
 import { qualificationRequestKey, type Qualification, type QualificationRequest } from '../server/qualifications';
@@ -176,8 +176,12 @@ function OfferDayFilter({ day, invalid, timezone }: { day?: string; invalid: boo
   </form>;
 }
 
-export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string; offerDay?: string; invalidOfferDay?: boolean }, time = new Date()) {
+const portalShiftStatus = (shift: PortalShift): StatusName => shift.cancelled_at ? 'cancelled'
+  : shift.declined ? 'declined' : shift.released_by_dispo ? 'released' : shift.reply_status ?? 'interested';
+
+export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string; offerDay?: string; invalidOfferDay?: boolean }, readingTime?: Date) {
   const { requestKey, offerDay: day, invalidOfferDay = false, ...options } = profileOptions;
+  const time = readingTime ?? await readDatabaseTime(db);
   const today = localCalendarDate(time, timezone);
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, formContext: profileOptions.formContext, title: 'Meine Bewerbung', children: <>{heading}
@@ -193,13 +197,11 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     qualificationRequestKey(profileOptions.formContext, request) === requestKey)?.name : undefined;
   const requestMissing = requestKey !== undefined && requestName === undefined;
   const requestedProof = requestName ? qualifications.find(entry => entry.name === requestName) : undefined;
-  const state = (shift: PortalShift): StatusName => shift.cancelled_at ? 'cancelled'
-    : shift.declined ? 'declined' : shift.released_by_dispo ? 'released' : shift.reply_status ?? 'interested';
-  const replyStatus = (shift: PortalShift) => <p><Status state={state(shift)}/>
+  const replyStatus = (shift: PortalShift) => <p><Status state={portalShiftStatus(shift)}/>
     {shift.cancelled_at && shift.declined && <> <Status state="declined"/></>}</p>;
-  const currentAssignments = responses.filter(shift => shift.ends > now && state(shift) === 'assigned');
+  const currentAssignments = responses.filter(shift => shift.ends > now && portalShiftStatus(shift) === 'assigned');
   const upcoming = currentAssignments.filter(shift => shift.starts > now);
-  const open = shifts.filter(shift => shift.offered && (shift.reply_status === null || !['assigned','interested'].includes(state(shift))));
+  const open = shifts.filter(shift => shift.offered && (shift.reply_status === null || !['assigned','interested'].includes(portalShiftStatus(shift))));
   const shownOffers = day ? open.filter(shift => localCalendarDate(new Date(shift.starts), timezone) <= day
     && localCalendarDate(new Date(Date.parse(shift.ends) - 1), timezone) >= day) : open;
   const ambiguousOffers = ambiguousShiftIds(shownOffers, shift => offerLabel(shift, timezone));
@@ -207,7 +209,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const missingNames = (shift: Shift) => missingRequirementsForShift(shift, verified, timezone).map(requirement => requirement.name);
   const upcomingProofs = new Map(upcoming
     .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
-  const tasks = responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
+  const tasks = responses.filter(shift => portalShiftStatus(shift) === 'interested' && shift.starts > now)
     .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
   const responsesByStart = shifts.filter(shift => shift.reply_status !== null || shift.closed_invitation);
   const current = responsesByStart.filter(shift => shift.ends > now);
@@ -233,9 +235,9 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>}/></Box>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
       render={shift => <>{replyStatus(shift)}
-        {((shift.offered && ['interested', 'assigned'].includes(state(shift))) || (state(shift) === 'declined' && shift.starts > now)) &&
+        {((shift.offered && ['interested', 'assigned'].includes(portalShiftStatus(shift))) || (portalShiftStatus(shift) === 'declined' && shift.starts > now)) &&
           <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
-        {state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
+        {portalShiftStatus(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
         <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={shift.reply_revision!}/>
         <Hidden name="formContext" value={profileOptions.formContext}/>
         <Submit>Interesse zurückziehen</Submit></Form>}</>}/>
