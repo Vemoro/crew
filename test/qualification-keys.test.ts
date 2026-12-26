@@ -40,6 +40,11 @@ test('Neue Qualifikationsschlüssel sind stabil und Altwerte bleiben an ihre kon
   const offered = await shift('Offenes Angebot', [long, short], 'pool');
   const privateOffer = await shift('Persönliches Angebot', [long, short], 'invite');
   const withdrawnOffer = await shift('Rücknahme', [long, short], 'pool');
+  const running = await shift('Laufende Einteilung', [short], 'pool');
+  await pool.query('UPDATE shifts SET starts=$2,ends=$3 WHERE id=$1', [
+    running, new Date(Date.now() - 600_000).toISOString(), new Date(Date.now() + 600_000).toISOString(),
+  ]);
+  await pool.query("INSERT INTO responses(shift,person,status,answers) VALUES($1,$2,'assigned','[]')",[running,existing.id]);
   const largeDraft = await shift('Großer Altentwurf', longDraft, 'draft');
   const shortDraft = await shift('Altentwurf kurz', [short], 'draft');
   const longSingle = await shift('Altentwurf lang', [long], 'draft');
@@ -74,6 +79,10 @@ test('Neue Qualifikationsschlüssel sind stabil und Altwerte bleiben an ihre kon
   }
   const oldTasks = await Promise.all(requestKeys.map(currentOldRequest));
   const staleTask = oldTasks.find(task => task.name === long)!;
+  const runningSelector = '/?nachweis-schicht=' + running + '&anforderung=1';
+  assert.ok(oldHome.includes('/?nachweis-schicht=' + running));
+  assert.match(await (await visit(runningSelector, old)).text(), /name="qualificationShiftKey"/);
+  assert.doesNotMatch(await (await visit(runningSelector, fresh)).text(), /name="qualificationShiftKey"/);
   await pool.query("UPDATE qualification_requests SET state='withdrawn',revision=revision+1 WHERE person=$1 AND name=$2", [existing.id, long]);
   await pool.query("UPDATE qualification_requests SET state='open',revision=revision+1 WHERE person=$1 AND name=$2", [existing.id, long]);
   assert.equal((await visit('/qualifikation', old, staleTask)).status, 422);
@@ -159,6 +168,9 @@ test('Neue Qualifikationsschlüssel sind stabil und Altwerte bleiben an ihre kon
     const copy = await visit('/dispo/schicht', admin, { ...edit, event: 1, shiftAttempt: attempt, apply: legacy });
     assert.equal(copy.status, 422);
     assert.match(await copy.text(), /data-error-line="1"/);
+    const movedCopy = await visit('/dispo/schicht', admin, { ...edit, event: 1, shiftAttempt: attempt, assign: legacy });
+    assert.equal(movedCopy.status, 422);
+    assert.match(await movedCopy.text(), /<textarea[^>]+name="assign"[^>]+data-error-line="1"/);
     assert.equal((await pool.query('SELECT visibility FROM shifts WHERE id=$1',[draft])).rows[0].visibility, 'draft');
   }
   const invalidDraft = await visit('/dispo/schicht-bearbeiten', admin, { ...edit, shift: shortDraft, apply: 'Funk\n' + raw101 });

@@ -12,7 +12,7 @@ test('Eine Schichtvorlage bereitet einen eigenen Entwurf im selben Einsatz vor',
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility,cancelled_at) VALUES
       (11,10,'Aufbau','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',3,8500,'[]','[]','draft',NULL),
       (12,10,'Einlass','2099-01-04T11:00:00.000Z','2099-01-04T13:00:00.000Z',2,8000,
-        '[{"name":"Erste Hilfe","timing":"apply"},{"name":"Funk","timing":"assign"}]','["Welches Tor?"]','invite',NULL),
+        '[{"name":"erste hilfe","timing":"apply"},{"name":"funk","timing":"assign"}]','["Welches Tor?"]','invite',NULL),
       (13,10,'Abbau','2099-01-05T11:00:00.000Z','2099-01-05T13:00:00.000Z',2,9000,'[]','[]','draft','2099-01-02T10:00:00.000Z'),
       (14,10,'Einweisung','2020-01-05T11:00:00.000Z','2020-01-05T13:00:00.000Z',2,9000,'[]','[]','pool',NULL)`);
   await pool.query('INSERT INTO invitations (shift,person) VALUES (12,$1)', [staff.id]);
@@ -53,8 +53,8 @@ test('Eine Schichtvorlage bereitet einen eigenen Entwurf im selben Einsatz vor',
   for (const [id,title] of [[11,'Aufbau'],[13,'Abbau'],[14,'Einweisung']] as const) await prepare(id,title);
   const { form, shiftAttempt, formContext } = await prepare(12,'Einlass');
   assert.match(form,/<input\b(?=[^>]*\bname="pay")(?=[^>]*\bvalue="80,00")[^>]*>/);
-  assert.match(form,/<textarea[^>]*name="apply"[^>]*>Erste Hilfe<\/textarea>/);
-  assert.match(form,/<textarea[^>]*name="assign"[^>]*>Funk<\/textarea>/);
+  assert.match(form,/<textarea[^>]*name="apply"[^>]*>erste hilfe<\/textarea>/);
+  assert.match(form,/<textarea[^>]*name="assign"[^>]*>funk<\/textarea>/);
   assert.match(form,/<textarea[^>]*name="questions"[^>]*>Welches Tor\?<\/textarea>/);
   const wrong = await visit('/dispo?einsatz=20&schichtvorlage=12',200,admin);
   assert.match(wrong.html,/Schichtvorlage ist in diesem Einsatz nicht verfügbar/);

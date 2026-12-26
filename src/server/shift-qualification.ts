@@ -16,7 +16,11 @@ export function shiftQualificationRef(shift: FormDataEntryValue | null, line: Fo
 }
 
 export async function readShiftQualification(db: Query, person: number, ref: ShiftQualificationRef, context: string) {
-  const shift = await first<Shift>(db, shiftQuery + ' WHERE s.id=$1 AND s.starts::timestamptz>clock_timestamp()', [ref.shift]);
+  const shift = await first<Shift>(db, shiftQuery + `
+    WHERE s.id=$1 AND (s.starts::timestamptz>statement_timestamp() OR
+      (s.ends::timestamptz>statement_timestamp() AND EXISTS (
+        SELECT 1 FROM responses r WHERE r.shift=s.id AND r.person=$2 AND r.status='assigned'
+      )))`, [ref.shift, person]);
   const access = shift && await shiftAccess(db, shift, person);
   if (!shift || !access || access.declined) return;
   const requirement = (JSON.parse(shift.requirements) as Requirement[])[ref.line - 1];

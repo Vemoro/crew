@@ -12,11 +12,19 @@ import { shiftAttempt } from './shift-attempt';
 import { requireShiftQualification, shiftQualificationUnavailable } from './shift-qualification';
 import { ShiftTimeInputError, shiftTimes } from './shift-time';
 
+function taskQualificationId(form: FormData) {
+  try { return id(form, 'qualification'); }
+  catch (error) {
+    if (error instanceof InputError) throw new InputError(qualificationRequestUnavailable);
+    throw error;
+  }
+}
+
 async function qualificationSubmissionName(db: Query, user: Person, form: FormData) {
   const replacement = form.has('qualification');
   if (form.has('requestKey')) {
-    requireInput(user.status === 'active' && !form.has('qualificationShift'), qualificationRequestUnavailable);
-    const target = replacement ? id(form, 'qualification') : form.get('name');
+    requireInput(!form.has('qualificationShift'), qualificationRequestUnavailable);
+    const target = replacement ? taskQualificationId(form) : form.get('name');
     requireInput(typeof target === 'number' || typeof target === 'string' && !target.includes('\0'), qualificationRequestUnavailable);
     return requireOpenQualificationRequest(db, user.id, target, form.get('formContext'), form.get('requestKey'));
   }
@@ -42,6 +50,7 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
     return '/#profil';
   }
   if (path === '/qualifikation') {
+    if (form.has('requestKey')) requireInput(user.status === 'active', qualificationRequestUnavailable);
     requireInput(user.status !== 'rejected', 'Deine Bewerbung wurde abgelehnt.');
     const qualificationName = await qualificationSubmissionName(db, user, form);
     const validUntil = expiration(form);

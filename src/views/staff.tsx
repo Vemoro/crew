@@ -216,9 +216,10 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
     <Box title="Als Nächstes"><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
       render={shift => {
-        const missing = upcomingProofs.get(shift.id);
+        const missing = upcomingProofs.get(shift.id) ?? missingNames(shift).filter(isLegacyQualification);
         return <>{shift.starts <= now && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
           {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
+            {shift.starts <= now && <LegacyQualificationLinks shift={shift} missing={new Set(missing)}/>}
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
           {shift.starts > now && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
             <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/></>}</>;

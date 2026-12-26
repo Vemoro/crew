@@ -31,7 +31,7 @@ export function draftRequirements(form: FormData, stored?: string, copying = fal
     const lines = input.split(/\r?\n/).map((name, index) => ({ name, line: index + 1 })).filter(entry => entry.name.trim());
     if (lines.length > 10) throw new QualificationLineError(timing, lines[10].line, 'Bis zu zehn Qualifikationen je Feld sind möglich.');
     for (const entry of lines) {
-      const existing = original.some(requirement => requirement.name === entry.name && requirement.timing === timing);
+      const existing = original.some(requirement => requirement.name === entry.name && (copying || requirement.timing === timing));
       const legacy = existing && isLegacyQualification(entry.name);
       if (legacy && copying) throw new QualificationLineError(timing, entry.line, 'Korrigiere diese ältere Qualifikationsbezeichnung für den neuen Entwurf.');
       const name = legacy ? entry.name : newQualificationName(entry.name, timing, entry.line);
