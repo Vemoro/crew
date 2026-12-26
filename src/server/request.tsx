@@ -1,3 +1,4 @@
+import { isCalendarDate } from './calendar';
 import type { Pool } from 'pg';
 import { passwordView } from '../views/account';
 import { adminHome, type Failure } from '../views/admin';
@@ -104,7 +105,10 @@ function returnShift(value: unknown) {
 
 function profileQuery(context: string, query: URLSearchParams) {
   const requestKey = query.get('nachforderung') ?? undefined;
-  return { formContext: context, replacementId: requestKey === undefined ? recordId(query.get('nachweis')) : undefined, requestKey };
+  const day = query.get('schichttag');
+  const offerDay = day && isCalendarDate(day) ? day : undefined;
+  return { formContext: context, replacementId: requestKey === undefined ? recordId(query.get('nachweis')) : undefined,
+    requestKey, offerDay, invalidOfferDay: Boolean(day && !offerDay) };
 }
 
 const pdfHeaders = { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="qualifikationsnachweis.pdf"' };
