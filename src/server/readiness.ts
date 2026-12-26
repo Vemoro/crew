@@ -27,6 +27,7 @@ async function readinessState(pool: Pool, authPool: Pool): Promise<ReadinessStat
       (SELECT ROW(${sessionFields}) FROM auth_sessions LIMIT 0),
       (SELECT attempt FROM invitations LIMIT 1), (SELECT declined_at FROM invitations LIMIT 1),
       (SELECT ROW(event,origin,project) FROM event_desk_projects LIMIT 0),
+      (SELECT ROW(id,shift,person,decision,occurred_at) FROM placement_decisions LIMIT 0),
       EXISTS (SELECT 1 FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('invitations')
         AND indimmediate AND indnkeyatts=2) AS invitation_key,
       (SELECT bool_and(indimmediate) FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('responses')) AS response_key`),

@@ -80,6 +80,8 @@ Schema 10 ergänzt den Aufgabenstatus „Ersatz erforderlich“. Vorhandene Nach
 
 Für den Rückweg verwende den passenden Anwendungsstand und einen getrennten Restore der Vorupdate-Sicherung aus Schema 9. Schema 9 bildet den Status „Ersatz erforderlich“ nicht ab. Sichere vor der Umschaltung den Überblick über offene Ersatzfälle aus dem aktuellen Stand und gleiche seit der Sicherung erfasste oder bearbeitete Nachweise und Aufgaben mit der Dispo ab. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 11 speichert neue Einteilungen und Platzfreigaben der Dispo mit Zeitpunkt. Vorhandene Einteilungen bleiben erhalten. Nach erfolgreichem `/ready` weise einer synthetischen Person einen Platz zu und gib ihn wieder frei. Öffne an der Schicht **Besetzungsentscheidungen** und prüfe beide Einträge. Für den Rückweg stelle die Vorupdate-Sicherung mit dem passenden Schema-10-Anwendungsstand getrennt wieder her. Exportiere bei Bedarf betroffene Profile aus Schema 11 und gleiche seit der Sicherung erfasste Einteilungen und Freigaben vor dem Wiederanlauf ab. [Profilexport](personendaten.md#ein-profil-exportieren) · [Sicherung und Wiederherstellung](sicherung.md)
+
 ## Zugang sperren oder wiederherstellen
 
 Personal und Dispo wählen unten in der Navigation bei ihrem Kontonamen **Passwort ändern**. Öffne auf dem Smartphone zuerst **Menü**. Gib das bisherige Passwort ein und bestätige das neue Passwort. Es muss sich vom bisherigen unterscheiden und 12 bis 128 Zeichen ohne Zeilenumbruch enthalten. Anschließend meldet Crew alle bisherigen Sitzungen dieses Kontos ab. Melde dich mit dem neuen Passwort wieder an.

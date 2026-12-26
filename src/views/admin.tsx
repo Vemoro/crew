@@ -9,6 +9,7 @@ import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
 import { InvitationWithdrawals } from './invitation-withdrawals';
+import { PlacementDecisions, type PlacementDecision } from './placement-decisions';
 import { loadQualifications, loadRequests, proofSnapshotColumns, type ProofSnapshot } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
@@ -171,7 +172,9 @@ function DraftQuestions({ stored }: { stored: string }) {
 }
 
 type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
-type PlanningShift = Shift & { replies: NamedReply[]; invited: InvitedPerson[]; starts_in_future: boolean };
+type PlanningShift = Shift & {
+  replies: NamedReply[]; invited: InvitedPerson[]; decisions: PlacementDecision[]; starts_in_future: boolean;
+};
 type PlanningEvent = CrewEvent & { desk_origin?: string; desk_project?: string; shifts: PlanningShift[] };
 
 function planningEvents(db: Query) {
@@ -187,7 +190,11 @@ function planningEvents(db: Query) {
     SELECT json_agg(invited ORDER BY invited.name,invited.id)
     FROM (SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
       FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=slot.id) invited
-    ),'[]'::json) AS invited FROM (${shiftQuery}) slot
+    ),'[]'::json) AS invited,coalesce((
+      SELECT json_agg(entry ORDER BY entry.id)
+      FROM (SELECT d.id,d.person,d.decision,d.occurred_at,p.name FROM placement_decisions d
+        JOIN people p ON p.id=d.person WHERE d.shift=slot.id) entry
+    ),'[]'::json) AS decisions FROM (${shiftQuery}) slot
     ), shifts_by_event AS (
       SELECT event,json_agg(planned ORDER BY starts) AS shifts FROM planned GROUP BY event
     )
@@ -216,8 +223,9 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
   const replyName = (response: NamedReply) => responses.some(other =>
     other.person !== response.person && visibleText(other.name) === visibleText(response.name))
     ? `${response.name} (${response.email})` : response.name;
+  const personLabels = new Map(responses.map(response => [response.person, replyName(response)]));
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
-    personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
+    personLabel={personLabels.get(response.person) ?? response.name} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const editableDraft = shift.visibility === 'draft' && shift.starts_in_future && !shift.cancelled_at && !failure?.shiftStarted;
   const audienceError = editableDraft && failure?.audienceError ? failure.message : undefined;
@@ -254,7 +262,8 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
     {upcoming && shift.visibility === 'invite' && (available.length > 0 ? <Invitation shift={shift} staff={available} formContext={formContext}/>
       : <Empty>{eligible.length ? 'Alle einladbaren Poolmitglieder sind bereits eingeladen.'
         : 'Zurzeit kann kein Poolmitglied eingeladen werden.'}</Empty>)}
-    {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Bewerbungen.</Empty>}</div>;
+    {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Bewerbungen.</Empty>}
+    {shift.visibility !== 'draft' && <PlacementDecisions entries={shift.decisions} labels={personLabels} timezone={timezone}/>}</div>;
 }
 
 function EventReference({ event, formContext, failure }: { event: CrewEvent; formContext: string; failure?: Failure }) {
