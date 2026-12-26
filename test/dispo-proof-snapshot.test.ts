@@ -121,6 +121,7 @@ for (const expires of ['2099-01-01', '2020-01-01']) {
     assert.equal(observedProofReads,1);
     assert.match(during, /id="nachweis-10"/);
     assert.match(during, /hygiene/);
+    assert.match(during, /Kims offene Aufgabe/);
     assert.ok(during.indexOf('Kims offene Aufgabe') < during.indexOf('Kims zurückgenommene Aufgabe'));
     assert.match(during, /Kims zurückgenommene Aufgabe/);
     assert.match(profile(interrupted,remi.id), /In Prüfung/);
