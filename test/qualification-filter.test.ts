@@ -85,6 +85,18 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
     assert.match(await (await visit('/dispo?' + new URLSearchParams({qualifikation: label}))).text(),
       new RegExp(`id="person-${derivative.id}"`));
   }
+  const shortLegacy = qualificationName('ﬃ'.repeat(60));
+  const longLegacy = qualificationName('ﬃ'.repeat(61));
+  await pool.query("INSERT INTO qualifications (id,person,name,valid_until,verified) VALUES (19,$1,$3,'',1),(20,$2,$4,'',1),(21,$2,$5,'',1)",
+    [today.id, permanent.id, shortLegacy, longLegacy, 'j\u030c']);
+  const qualificationHits = async (label: string) => hits(await (await visit('/dispo?' + new URLSearchParams({ qualifikation: label }))).text());
+  assert.deepEqual(await qualificationHits(shortLegacy), [today.id]);
+  assert.deepEqual(await qualificationHits(longLegacy), [permanent.id]);
+  assert.deepEqual(await qualificationHits(longLegacy + ' bezug'), []);
+  assert.deepEqual(await qualificationHits('j\u030c'), [permanent.id]);
+  const oversized = longLegacy + 'ü'.repeat(650);
+  assert.deepEqual(await qualificationHits(oversized), []);
+  assert.match(await (await visit('/dispo?' + new URLSearchParams({ qualifikation: oversized }))).text(), /Kürze die Suchangabe/);
   const invalid = await visit('/dispo?qualifikation=Stapler%00schein');
   assert.equal(invalid.status, 200);
   assert.match(await invalid.text(), /Keine Personen passen zu den Filtern/);

@@ -1,4 +1,4 @@
-import { qualificationFilterLimit, readStaffFilters, staffFilterQuery } from '../server/staff-filters';
+import { readStaffFilters, staffFilterQuery } from '../server/staff-filters';
 import { Field, Hidden, Submit } from './ui';
 
 export function readAdminFilters(params?: URLSearchParams) {
@@ -26,7 +26,9 @@ export function adminSectionsPath(filters: AdminFilters, extra: [string, string]
   return filterPath([...adminFilterParameters(filters), ...extra]);
 }
 
-export function StaffFilters({ query, status, proofPending, qualification, eventQuery }: AdminFilters) {
+export function StaffFilters({ query, status, proofPending, qualification, eventQuery, qualificationError }: AdminFilters & {
+  qualificationError?: string;
+}) {
   return <form method="get" action="/dispo#personal">
     {eventQuery && <Hidden name="einsatzsuche" value={eventQuery}/>}
     <div className="form-grid">
@@ -37,8 +39,8 @@ export function StaffFilters({ query, status, proofPending, qualification, event
       <Field title="Nachweisaufgaben">{control => <select {...control} name="nachweisstatus" defaultValue={proofPending ? 'in-pruefung' : ''}>
         <option value="">Alle Nachweisstände</option><option value="in-pruefung">Nachweis in Prüfung</option>
       </select>}</Field>
-      <Field title="Geprüfte Qualifikation" hint="Genaue Bezeichnung eines heute gültigen Nachweises.">{control =>
-        <input {...control} type="search" name="qualifikation" maxLength={qualificationFilterLimit} defaultValue={qualification}/>}</Field>
+      <Field title="Geprüfte Qualifikation" hint="Genaue Bezeichnung eines heute gültigen Nachweises." error={qualificationError}>{control =>
+        <input {...control} type="search" name="qualifikation" defaultValue={qualification}/>}</Field>
     </div>
     <Submit>Personal filtern</Submit>{(query || status || proofPending || qualification) && <p><a
       href={`${filterPath([['einsatzsuche', eventQuery]])}#personal`}>Filter zurücksetzen</a></p>}
