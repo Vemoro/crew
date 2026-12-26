@@ -58,7 +58,7 @@ export async function checkMobilePlanning(browser: Browser, planning: BrowserCon
         await show(page, `dispo-fehler-${width}-${theme}`, false);
       }
     }
-    await page.goto(origin + "/dispo?suche=Mira&status=&nachweisstatus=&einsatzsuche=Muster");
+    await page.goto(origin + "/dispo?suche=+Mira+&status=&nachweisstatus=&einsatzsuche=+Muster+");
     const menu = page.locator(".mobile-nav");
     await menu.locator("summary").tap();
     await menu.getByRole("link", { name: "Einsätze", exact: true }).tap();
