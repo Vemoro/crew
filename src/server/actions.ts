@@ -228,7 +228,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     case '/dispo/nachweis':
     case '/dispo/nachweis-zuruecknehmen':
       return qualificationReviewLocation(await reviewQualification(db, id(form, 'qualification'), id(form, 'revision'),
-        path === '/dispo/nachweis' ? 1 : 0, localCalendarDate(new Date(), timezone)));
+        path === '/dispo/nachweis' ? 1 : 0, localCalendarDate(new Date(), timezone)), form.get('personalfilter'));
     case '/dispo/nachforderung': {
       const person = id(form, 'person');
       await requestQualification(db, person, qualificationName(field(form, 'name', 100)), field(form, 'note', 1000));
