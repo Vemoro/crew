@@ -42,6 +42,8 @@ Bei passendem Schema prüft `/ready` zusätzlich die Sitzungsrelation über beid
 
 Setze optional `CREW_DESK_ORIGIN` auf die HTTPS-Adresse deiner Desk-Installation ohne Pfad und `CREW_DESK_READ_TOKEN` auf einen Desk-Lesetoken. Unter Compose hinterlegst du beide Werte in der geschützten `.env`. Im nativen Betrieb setzt du sie in der geschützten Umgebung des Crew-Webdienstes. Der Lesetoken kann alle über die Desk-Lese-API freigegebenen Projekte lesen. Halte den Wert von Benutzeroberflächen, Protokollen und Versionsverwaltung fern.
 
+Wenn der Desk-Abruf fehlt, prüfe beim Start das Betriebsprotokoll des Crew-Webdienstes. Bei unvollständiger Konfiguration oder ungültiger Adresse nennt „Crew-Desk-Konfiguration“ die zu korrigierende Einstellung ohne ihren Wert. Korrigiere sie und starte den Webdienst neu. Crew bleibt für die manuelle Einsatzanlage verfügbar. Sind beide Einstellungen leer, bleibt der Abruf ohne Warnung deaktiviert.
+
 Kopiere in Desk die Adresse des geöffneten Projekts. Öffne in der Crew-Disposition **Einsatz anlegen** und wähle nach Eingabe der Adresse **Projekt aus Desk abrufen**. Prüfe den angezeigten Projektbezug, passe gegebenenfalls den Einsatznamen an und ergänze den Einsatzort. Beim Speichern bleiben Desk-Herkunft und freie Referenz getrennt. Lege Schichten anschließend in Crew an. Bei ausgefallenem Desk ist die manuelle Einsatzanlage weiterhin verfügbar.
 
 ## Bestehende PostgreSQL-Installation aktualisieren

@@ -8,12 +8,17 @@ export type DeskConfig = { origin: string; token: string };
 export type DeskProject = { origin: string; id: string; name: string };
 export type DeskDraft = DeskProject & { proof: string };
 
-export function deskConfig(env: NodeJS.ProcessEnv): DeskConfig | undefined {
+export function deskConfig(env: NodeJS.ProcessEnv): { config?: DeskConfig; warning?: string } {
+  const origin = env.CREW_DESK_ORIGIN?.trim();
   const token = env.CREW_DESK_READ_TOKEN?.trim();
-  const url = URL.canParse(env.CREW_DESK_ORIGIN ?? '') ? new URL(env.CREW_DESK_ORIGIN!) : undefined;
-  if (!token || !url || url.href !== url.origin + '/') return;
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname))) return;
-  return { origin: url.origin, token };
+  if (!origin && !token) return {};
+  if (!token) return { warning:'CREW_DESK_READ_TOKEN muss einen Desk-Lesetoken enthalten.' };
+  const url = origin ? URL.parse(origin) : null;
+  const loopback = url?.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+  if (!url || url.href !== url.origin + '/' || (url.protocol !== 'https:' && !loopback)) {
+    return { warning:'CREW_DESK_ORIGIN muss eine HTTPS-Origin ohne Pfad sein. HTTP ist nur für lokale Loopback-Adressen zulässig.' };
+  }
+  return { config:{ origin:url.origin, token } };
 }
 
 export async function fetchDeskProject(config: DeskConfig | undefined, link: string): Promise<DeskProject> {
