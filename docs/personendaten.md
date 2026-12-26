@@ -16,7 +16,11 @@ Bei Compose verwende ein zusätzliches Bind-Mount auf ein geschütztes Verzeichn
 docker compose run --rm --no-deps -v /geschuetzt/crew-export:/export crew bun run people export mira@example.test /export/mira
 ```
 
-Prüfe nach erfolgreichem Abschluss `profil.json` und die dort aufgeführten PDF-Dateien. Wenn der Prozess unterbrochen wurde, prüfe und bereinige mögliche Teildateien im Zielordner eigenständig. Die Kopie kann Daten eines Profils enthalten, das nach dem ersten Lesen bereits bereinigt wurde. Schütze auch diese Kopie bei Übergabe und Aufbewahrung. Bestimme als Betreiber, wie lange du die Exportkopie brauchst und wann du sie entfernst.
+Crew schreibt zuerst in einen geschützten Zwischenordner im selben übergeordneten Verzeichnis. Erst wenn `profil.json` und alle Nachweise vollständig geschrieben sind, erscheint der Export unter dem gewünschten Zielnamen. Ein vorhandenes Ziel bleibt erhalten. Das Dateisystem muss ein Umbenennen ohne Überschreiben unterstützen. Prüfe bei einem Bereitstellungsfehler die Berechtigungen und verwende bei Bedarf ein geeignetes lokales Dateisystem. Wenn die native Laufzeit die geschützte Bereitstellung nicht unterstützt, kannst du den Export wie oben gezeigt mit Crew unter Docker Compose und einem geeigneten Zielverzeichnis ausführen.
+
+Nach einem harten Abbruch vor der Bereitstellung kann neben dem gewünschten Ziel ein Zwischenordner mit dem Präfix `.crew-profilexport-` verbleiben. Blende bei Bedarf versteckte Dateien ein. Der Ordner kann bereits Personendaten enthalten. Halte den Zugriff beschränkt, prüfe, dass kein laufender Export den Ordner verwendet, und lösche den verbliebenen Zwischenordner im geschützten übergeordneten Verzeichnis. Solange das gewünschte Ziel noch frei ist, kannst du den Export mit demselben Ziel erneut ausführen.
+
+Prüfe nach erfolgreichem Abschluss `profil.json` und die dort aufgeführten PDF-Dateien. Die Kopie kann Daten eines Profils enthalten, das nach dem ersten Lesen bereits bereinigt wurde. Schütze auch diese Kopie bei Übergabe und Aufbewahrung. Bestimme als Betreiber, wie lange du die Exportkopie brauchst und wann du sie entfernst.
 
 ## Ein Profil bereinigen
 
