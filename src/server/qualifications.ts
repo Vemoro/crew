@@ -14,17 +14,22 @@ export function qualificationReviewLocation({ id, person }: Pick<Qualification, 
   return `/dispo?profil=${person}&nachweis=${id}#nachweis-${id}`;
 }
 
-export function qualificationRequestKey(context: string, request: Pick<QualificationRequest, 'name' | 'revision'>) {
-  return createHash('sha256').update('crew-request-name\0').update(JSON.stringify([context, request.name, request.revision])).digest('hex');
+export function qualificationRequestKey(context: string, request: Pick<QualificationRequest, 'name' | 'revision'>, replacementId?: number) {
+  const binding: Array<string | number> = [context, request.name, request.revision];
+  if (replacementId !== undefined) binding.push(replacementId);
+  return createHash('sha256').update('crew-request-name\0').update(JSON.stringify(binding)).digest('hex');
 }
 
-export async function requireOpenQualificationRequest(db: Query, person: number, target: string | number,
+export async function requireQualificationRequest(db: Query, person: number, target: string | number,
   context: FormDataEntryValue | null, key: FormDataEntryValue | null) {
   requireInput(typeof context === 'string' && typeof key === 'string', qualificationRequestUnavailable);
-  const name = typeof target === 'number' ? '(SELECT name FROM qualifications WHERE id=$2 AND person=$1)' : '$2';
-  const request = await first<Pick<QualificationRequest, 'name' | 'revision'>>(db, `SELECT name,revision
-    FROM qualification_requests WHERE person=$1 AND name=${name} AND state='open'`, [person, target]);
-  requireInput(request && qualificationRequestKey(context, request) === key, qualificationRequestUnavailable);
+  const existingProof = typeof target === 'number';
+  const name = existingProof ? '(SELECT name FROM qualifications WHERE id=$2 AND person=$1)' : '$2';
+  const request = await first<Pick<QualificationRequest, 'name' | 'revision' | 'state'>>(db, `SELECT name,revision,state
+    FROM qualification_requests WHERE person=$1 AND name=${name}
+    AND (state='open' OR ($3::boolean AND state='replacement_required'))`, [person, target, existingProof]);
+  const replacementId = request?.state === 'replacement_required' && existingProof ? target : undefined;
+  requireInput(request && qualificationRequestKey(context, request, replacementId) === key, qualificationRequestUnavailable);
 }
 
 const nextId = `(SELECT greatest(coalesce((SELECT max(id) FROM qualifications),0),greatest)+1

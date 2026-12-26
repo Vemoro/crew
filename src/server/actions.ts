@@ -5,7 +5,7 @@ import { localCalendarDate } from './calendar';
 import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement } from './planning';
-import { qualificationRequestUnavailable, qualificationReviewLocation, replaceQualification, requestQualification, requireOpenQualificationRequest,
+import { qualificationRequestUnavailable, qualificationReviewLocation, replaceQualification, requestQualification, requireQualificationRequest,
   reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
 import { ShiftTimeInputError, shiftTimes } from './shift-time';
@@ -37,7 +37,7 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
     if (form.has('requestKey')) {
       requireInput(user.status === 'active', qualificationRequestUnavailable);
       const target = qualificationRequestTarget(form);
-      await requireOpenQualificationRequest(db, user.id, target, form.get('formContext'), form.get('requestKey'));
+      await requireQualificationRequest(db, user.id, target, form.get('formContext'), form.get('requestKey'));
     }
     requireInput(user.status !== 'rejected', 'Deine Bewerbung wurde abgelehnt.');
     const validUntil = expiration(form);
