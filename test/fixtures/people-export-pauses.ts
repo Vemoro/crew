@@ -29,11 +29,12 @@ Client.prototype.query = new Proxy(Client.prototype.query, {
 });
 
 const mkdtemp = fs.mkdtempSync;
+const stagingPrefix = join(fs.realpathSync.native(dirname(destination)), '.crew-profilexport-');
 mock.module('node:fs', () => ({
   ...fs,
   mkdtempSync: new Proxy(mkdtemp, {
     apply(create, receiver, args) {
-      if (args[0] === join(dirname(destination), '.crew-profilexport-')) pause('files');
+      if (args[0] === stagingPrefix) pause('files');
       return Reflect.apply(create, receiver, args);
     },
   }),
