@@ -67,3 +67,69 @@ for (const expires of ['2099-01-01', '2020-01-01']) {
     assert.match(profile(full,kimProfile), expires === '2020-01-01' ? /Ersatz erforderlich/ : /Erledigt/);
   });
 }
+
+for (const expires of ['2099-01-01', '2020-01-01']) {
+  test(`Die Dispo-Standardansicht zeigt Nachweis und Aufgabe am selben Lesestand bis ${expires}`, async t => {
+    const { pool, close } = await createTestDatabase();
+    t.after(close);
+    const password = 'synthetic-dispo-standard-proof-snapshot';
+    const admin = await seedPerson(pool, 'dispo@example.test', 'Dispo Beispiel', password, 'admin');
+    const kim = await seedPerson(pool, 'kim@example.test', 'Kim Beispiel', password);
+    const remi = await seedPerson(pool, 'remi@example.test', 'Remi Beispiel', password);
+    await pool.query(`INSERT INTO qualifications(id,person,name,valid_until,verified) VALUES
+      (10,$1,'funk',$3,0),(11,$1,'hygiene','2099-01-01',1),(12,$2,'technik','2099-01-01',0)`, [kim.id,remi.id,expires]);
+    await pool.query(`INSERT INTO qualification_requests(person,name,note,state) VALUES
+      ($1,'funk','Kims Funknachweis','submitted'),($1,'lager','Kims offene Aufgabe','open'),
+      ($1,'aufbau','Kims zurückgenommene Aufgabe','withdrawn'),($2,'technik','Remis Techniknachweis','submitted')`, [kim.id,remi.id]);
+
+    const context = 'synthetic-dispo-standard-proof-context';
+    const secret = 'synthetic-dispo-standard-proof-secret';
+    const render = (db: Query) => adminHome(db,admin,'Europe/Berlin',context,secret,undefined,kim.id);
+    const reader = await pool.connect();
+    const reviewed = Promise.withResolvers<void>();
+    let observedProofReads = 0;
+    async function query(sql: string, values: unknown[] = []) {
+      if (values[0] !== kim.id) return pool.query(sql, values);
+      if (sql.includes('FROM qualifications WHERE person=')) {
+        observedProofReads += 1;
+        const result = await reader.query(sql, values);
+        const form = new FormData();
+        form.set('qualification','10');
+        form.set('revision','1');
+        try {
+          await writeTransaction(pool, db => submitPlanning(db,'/dispo/nachweis',form,'Europe/Berlin',admin.auth_id,secret,context));
+        } finally { reviewed.resolve(); }
+        return result;
+      }
+      if (sql.includes('FROM qualification_requests')) {
+        observedProofReads += 1;
+        await reviewed.promise;
+      }
+      return pool.query(sql, values);
+    }
+
+    let interrupted: string;
+    try {
+      interrupted = await render({query:query as Query['query']});
+    } finally { reader.release(); }
+
+    const profile = (html: string, person: number) => html.split(`id="person-${person}"`)[1]?.split('</details>')[0] ?? '';
+    const during = profile(interrupted,kim.id);
+    assert.match(during, /Prüfung offen/);
+    assert.match(during, /In Prüfung/);
+    assert.doesNotMatch(during, /Erledigt|Ersatz erforderlich/);
+    assert.equal(observedProofReads,1);
+    assert.match(during, /id="nachweis-10"/);
+    assert.match(during, /hygiene/);
+    assert.ok(during.indexOf('Kims offene Aufgabe') < during.indexOf('Kims zurückgenommene Aufgabe'));
+    assert.match(during, /Kims zurückgenommene Aufgabe/);
+    assert.match(profile(interrupted,remi.id), /In Prüfung/);
+
+    const refreshed = await render(pool);
+    const current = profile(refreshed,kim.id);
+    assert.match(current, /Geprüft/);
+    assert.match(current, expires === '2020-01-01' ? /Ersatz erforderlich/ : /Erledigt/);
+    assert.doesNotMatch(current, /Prüfung offen|In Prüfung/);
+    assert.match(profile(refreshed,remi.id), /In Prüfung/);
+  });
+}
