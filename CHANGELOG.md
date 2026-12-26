@@ -1,5 +1,25 @@
 # Änderungen in Crew
 
+## 0.1.3.0
+
+### Personalportal
+
+- Offene Schichtangebote lassen sich nach Kalendertag in der Crew-Zeitzone filtern. Der Filter erfasst auch Schichten, die über Mitternacht laufen.
+- Die Detail-Links offener Angebote nennen Einsatz, Schicht und Termin für Screenreader. Wenn Angebote gleich heißen und dieselben Zeiten zeigen, steht zusätzlich die Schichtkennung auf der Karte und im Linknamen.
+- Im Schichtdetail stammen die eigene Rückmeldung, der Einladungszugriff und die angezeigte Belegung aus demselben Datenbank-Lesestand.
+
+### Disposition
+
+- Beim Hinzufügen einer Schicht kann die Dispo eine Vorlage aus einem anderen Einsatz wählen. Der neue Entwurf übernimmt unter anderem Plätze, Vergütung, Qualifikationen und Pflichtfragen. Beginn und Ende bleiben für den neuen Termin frei.
+- Wer einen Nachweis aus der gefilterten Personalliste prüft oder die Prüfung zurücknimmt, kann von der Prüfkarte zur gleichen Filterauswahl zurückkehren. Die Liste zeigt die aktuellen Treffer.
+- Während veröffentlichte Schichten laufen, zeigt die Dispo den Status „Läuft“ neben dem Empfängerkreis.
+- Die Personalansicht liest Nachweise und Nachforderungen je Profil gemeinsam, damit bei parallelen Prüfungen keine widersprüchlichen Zustände erscheinen.
+- Mehrzeilige Einsatzhinweise lassen sich bis zur gleichen Textgrenze wie einzeilige Hinweise speichern.
+
+### Betrieb
+
+- Das PostgreSQL-Schema bleibt gegenüber 0.1.2.0 auf Version 10. Verwende beim Wechsel zum neuen Quellpaket dieselbe Compose-Projektkennung, Betriebsumgebung und Datenbank. [Update und Rückweg auf 0.1.2.0](docs/installation.md#wechsel-zwischen-0120-und-0130)
+
 ## 0.1.2.0
 
 ### Personalportal

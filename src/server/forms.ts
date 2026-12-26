@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isCalendarDate } from './calendar';
 import { EvidenceInputError, FormFieldError, FormSessionError, InputError, requireInput } from './inputs';
 
 const maxBody = 2_200_000;
@@ -22,7 +23,15 @@ export function replyFormRevision(form: FormData) {
 }
 
 export function field(form: FormData, key: string, max: number, required = true) {
+  return checkedField(form.get(key) ?? "", key, max, required);
+}
+
+export function multilineField(form: FormData, key: string, max: number, required = true) {
   const value = form.get(key) ?? "";
+  return checkedField(typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : value, key, max, required);
+}
+
+function checkedField(value: FormDataEntryValue, key: string, max: number, required: boolean) {
   if (typeof value !== "string") throw new FormFieldError("Ungültige Eingabe.", key);
   const trimmed = value.trim();
   if (trimmed.length > max || (required && !trimmed)) {
@@ -58,13 +67,7 @@ export function expiration(form: FormData) {
   const value = typeof raw === 'string' ? raw.trim() : raw;
   if (value === null || value === '') return '';
   const error = 'Gib ein gültiges Datum mit vierstelliger Jahreszahl ein oder lass das Feld leer.';
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) {
-    throw new EvidenceInputError(error, 'validUntil');
-  }
-  const date = new Date(value + "T00:00:00Z");
-  if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== value) {
-    throw new EvidenceInputError(error, 'validUntil');
-  }
+  if (typeof value !== 'string' || !isCalendarDate(value)) throw new EvidenceInputError(error, 'validUntil');
   return value;
 }
 

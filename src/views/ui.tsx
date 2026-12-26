@@ -19,6 +19,7 @@ const tones: Partial<Record<keyof typeof labels, string>> = {
 };
 
 export type StatusName = keyof typeof labels;
+export const statusLabel = (state: StatusName) => labels[state];
 export const money = (cents: number) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 export function date(value: string, timezone: string) {
   const label = new Intl.DateTimeFormat('de-DE',
@@ -27,8 +28,23 @@ export function date(value: string, timezone: string) {
   return offset ? `${label} (UTC${offset})` : label;
 }
 
+export function visibleText(value: string) {
+  return value.normalize().replace(/\s+/g, ' ').trim();
+}
+
+export function ambiguousShiftIds(shifts: Shift[], labelOf: (shift: Shift) => string) {
+  const idsByLabel = new Map<string, number[]>();
+  for (const shift of shifts) {
+    const label = visibleText(labelOf(shift));
+    const ids = idsByLabel.get(label);
+    if (ids) ids.push(shift.id);
+    else idsByLabel.set(label, [shift.id]);
+  }
+  return new Set([...idsByLabel.values()].filter(ids => ids.length > 1).flat());
+}
+
 export function Status({ state }: { state: StatusName }) {
-  return <span className={`status ${tones[state] ?? 'neutral'}`}><span aria-hidden="true"/>{labels[state]}</span>;
+  return <span className={`status ${tones[state] ?? 'neutral'}`}><span aria-hidden="true"/>{statusLabel(state)}</span>;
 }
 
 export function Box({ title, id, tabIndex, children }: { title: string; id?: string; tabIndex?: number; children: ReactNode }) {
@@ -89,8 +105,8 @@ export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;
 }
 
-export function Qualifications({ entries, today, reviewContext, editable = false, focusId }: {
-  entries: Qualification[]; today: string; reviewContext?: string; editable?: boolean; focusId?: number;
+export function Qualifications({ entries, today, reviewContext, editable = false, focusId, staffFilter }: {
+  entries: Qualification[]; today: string; reviewContext?: string; editable?: boolean; focusId?: number; staffFilter?: string;
 }) {
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
   return <ul className="items">{entries.map(q => <li key={q.id} id={reviewContext !== undefined ? `nachweis-${q.id}` : undefined}
@@ -101,12 +117,14 @@ export function Qualifications({ entries, today, reviewContext, editable = false
     {q.valid_until && q.valid_until < today && <>{' '}<Status state="expired"/></>}
     {q.has_evidence && <>{' '}<a href={reviewContext !== undefined ? `/nachweis/${q.id}/pruefung/${q.revision}` : `/nachweis/${q.id}`}
       aria-label={`PDF herunterladen: ${q.name}`}>PDF herunterladen</a></>}
-    {reviewContext !== undefined && <QualificationReview qualification={q} formContext={reviewContext}/>}
+    {reviewContext !== undefined && <QualificationReview qualification={q} formContext={reviewContext} staffFilter={staffFilter}/>}
+    {q.id === focusId && staffFilter && <p><a href={`/dispo?${staffFilter}#personal`}>Zur gefilterten Personalliste</a></p>}
     {editable && <>{' '}<a href={`/?nachweis=${q.id}#nachweis-ersetzen`} aria-label={`Nachweis bearbeiten: ${q.name}`}>Nachweis bearbeiten</a></>}</li>)}</ul>;
 }
 
-function QualificationReview({ qualification, formContext }: { qualification: Qualification; formContext: string }) {
+function QualificationReview({ qualification, formContext, staffFilter }: { qualification: Qualification; formContext: string; staffFilter?: string }) {
   const fields = <><Hidden name="qualification" value={qualification.id}/><Hidden name="revision" value={qualification.revision}/>
+    {staffFilter && <Hidden name="personalfilter" value={staffFilter}/>}
     <Hidden name="formContext" value={formContext}/></>;
   return qualification.verified ? <Confirmation id={`revoke-${qualification.id}`} toggle="Prüfung zurücknehmen" title="Prüfung zurücknehmen?"
     detail={<p>„{qualification.name}“ gilt danach als ungeprüft. Neue Bewerbungen oder Einteilungen können dadurch gesperrt sein. Bestehende Zusagen bleiben erhalten.</p>}

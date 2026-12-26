@@ -79,6 +79,21 @@ export function portalShifts(db: Query, person: number, now: string) {
     ORDER BY s.starts,r.shift IS NULL`, [person,now]);
 }
 
+interface PortalShiftDetail extends Shift {
+  invitation: string | null;
+  declined: boolean;
+  reply: Reply | null;
+}
+
+export function portalShiftDetail(db: Query, shift: number, person: number) {
+  return first<PortalShiftDetail>(db, `SELECT s.*,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined,row_to_json(r) AS reply
+    FROM (${shiftQuery}) s
+    LEFT JOIN responses r ON r.shift=s.id AND r.person=$2
+    LEFT JOIN invitations i ON s.visibility='invite' AND i.shift=s.id AND i.person=$2
+    WHERE s.id=$1 AND s.starts::timestamptz>clock_timestamp() AND s.cancelled_at IS NULL
+      AND (s.visibility='pool' OR i.shift IS NOT NULL)`, [shift,person]);
+}
+
 export const assignmentOverlapQuery = (endExpression: string, startExpression: string) => `FROM responses booked JOIN shifts planned ON planned.id=booked.shift
   WHERE booked.status='assigned' AND planned.cancelled_at IS NULL AND planned.starts<${endExpression} AND planned.ends>${startExpression}`;
 export const assignmentOverlapNotice = 'Die Person ist zeitgleich bereits eingeteilt.';

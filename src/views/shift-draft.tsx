@@ -1,6 +1,7 @@
 import type { CrewEvent, Requirement, Shift } from '../server/planning';
 import { storedLocalTime, type ShiftTimeErrors } from '../server/shift-time';
 import { ShiftTimeField } from './shift-time';
+import { emptyDraftLink, templateEventLabel, TemplateSelector, type templateState } from './shift-template';
 import { Alert, Field, Form, Hidden, Submit, valueOf } from './ui';
 
 export interface ShiftFormFailure {
@@ -10,21 +11,28 @@ export interface ShiftFormFailure {
   timeErrors?: ShiftTimeErrors;
 }
 
-export function ShiftForm({ event, timezone, attempt, formContext, failure, template }: {
-  event: CrewEvent; timezone: string; attempt: string; formContext: string; failure?: ShiftFormFailure; template?: Shift | null;
+export function ShiftForm({ event, timezone, attempt, formContext, failure, state, hasOtherTemplates }: {
+  event: CrewEvent; timezone: string; attempt: string; formContext: string; failure?: ShiftFormFailure;
+  state: ReturnType<typeof templateState>; hasOtherTemplates: boolean;
 }) {
-  const prepared = template !== undefined;
+  const { prepared, template, source, choices } = state;
   const form = failure?.form ?? (template ? copyDraftFields(template) : undefined);
   return <details open={Boolean(failure) || prepared}>
     <summary id={`schicht-anlegen-${event.id}`} data-entry-focus={prepared || undefined}>Schicht hinzufügen</summary>
+    <p>Zieleinsatz: {templateEventLabel(event)}</p>
     <Alert message={failure?.field || failure?.timeErrors ? undefined : failure?.message} focus={!failure?.form}/>
     {template === null && <Alert message="Die Schichtvorlage ist in diesem Einsatz nicht verfügbar."/>}
     {template && <p>Vorlage „{template.title}“ übernommen. Gib Beginn und Ende des neuen Entwurfs ein.</p>}
-    <Form action="/dispo/schicht"><Hidden name="event" value={event.id}/>
+    {source && <p>Herkunft: {templateEventLabel(source)} · Schicht {template?.id}</p>}
+    {choices ? <TemplateSelector event={event} choices={choices} timezone={timezone}/> : <>
+      {template && <p><a href={emptyDraftLink(event)}>Ohne Vorlage fortfahren</a></p>}
+      {hasOtherTemplates && <p><a href={`/dispo?einsatz=${event.id}&vorlageWaehlen=1#schicht-anlegen-${event.id}`}>
+        Vorlage aus anderem Einsatz wählen</a></p>}
+      <Form action="/dispo/schicht"><Hidden name="event" value={event.id}/>
       <Hidden name="shiftAttempt" value={valueOf(failure?.form, 'shiftAttempt', attempt)}/>
       <Hidden name="formContext" value={formContext}/>
       <ShiftFields timezone={timezone} form={form} failure={failure}/>
-      <Submit>Schichtentwurf speichern</Submit></Form></details>;
+      <Submit>Schichtentwurf speichern</Submit></Form></>}</details>;
 }
 
 function ShiftFields({ timezone, form, failure }: { timezone: string; form?: FormData; failure?: ShiftFormFailure }) {

@@ -2,7 +2,7 @@ import { readDeskDraft } from './desk-projects';
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { localCalendarDate } from './calendar';
-import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
+import { eventCreationRequest, expiration, field, id, lines, multilineField, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement } from './planning';
 import { qualificationRequestUnavailable, qualificationReviewLocation, replaceQualification, requestQualification, requireOpenQualificationRequest,
@@ -175,7 +175,7 @@ async function addEvent(db: Query, form: FormData, creator: string, formContext:
   const result = await db.query<{ id: number }>(`INSERT INTO events
     (title,location,reference,instructions,creation_request,creator_auth_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
   [field(form, 'title', 120), field(form, 'location', 180), field(form, 'reference', 250, false),
-    field(form, 'instructions', 2000, false), request, creator]);
+    multilineField(form, 'instructions', 2000, false), request, creator]);
   const event = result.rows[0].id;
   if (desk) await db.query('INSERT INTO event_desk_projects(event,origin,project) VALUES ($1,$2,$3)', [event, desk.origin, desk.id]);
   return `/dispo#event-${event}`;
@@ -197,7 +197,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     case '/dispo/einsatz-referenz': return updateEventReference(db, form);
     case '/dispo/einsatz-korrigieren': {
       const event = id(form, 'event');
-      await correctEvent(db, event, id(form, 'revision'), field(form, 'location', 180), field(form, 'instructions', 2000, false));
+      await correctEvent(db, event, id(form, 'revision'), field(form, 'location', 180), multilineField(form, 'instructions', 2000, false));
       return `/dispo#event-${event}`;
     }
     case '/dispo/schicht-zuruecknehmen':
@@ -228,7 +228,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     case '/dispo/nachweis':
     case '/dispo/nachweis-zuruecknehmen':
       return qualificationReviewLocation(await reviewQualification(db, id(form, 'qualification'), id(form, 'revision'),
-        path === '/dispo/nachweis' ? 1 : 0, localCalendarDate(new Date(), timezone)));
+        path === '/dispo/nachweis' ? 1 : 0, localCalendarDate(new Date(), timezone)), form.get('personalfilter'));
     case '/dispo/nachforderung': {
       const person = id(form, 'person');
       await requestQualification(db, person, qualificationName(field(form, 'name', 100)), field(form, 'note', 1000));
