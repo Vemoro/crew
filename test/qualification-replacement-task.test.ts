@@ -54,8 +54,10 @@ test('Ersatznachforderung bindet Formular, Nachweis und Aufgabe an ihren aktuell
     const before = await snapshot();
     const response = await visit('/qualifikation', cookie, fields);
     assert.equal(response.status, 422);
-    assert.match(await response.text(), message);
+    const html = await response.text();
+    assert.match(html, message);
     assert.deepEqual(await snapshot(), before);
+    return html;
   }
   async function unavailable(link: string, cookie: string) {
     const html = await (await visit(link, cookie)).text();
@@ -111,7 +113,8 @@ test('Ersatznachforderung bindet Formular, Nachweis und Aufgabe an ihren aktuell
   const removed = await prepare(removedLink, session);
   await pool.query('DELETE FROM qualifications WHERE id=10');
   await unavailable(removedLink, session);
-  await reject(session, removed);
+  assert.match(await reject(session, removed), /href="\/#profil">Zum aktuellen Profil<\/a>/);
+  await reject(session, { name: 'funk', formContext: removed.formContext });
   await reject(session, { name: 'Funk', formContext: removed.formContext, requestKey: removed.requestKey });
   await pool.query("INSERT INTO qualifications(id,person,name,valid_until) VALUES (12,$1,'funk','2099-01-01')", [own.id]);
   await unavailable(removedLink, session);
