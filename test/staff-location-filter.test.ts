@@ -65,7 +65,7 @@ test('Ortsfilter nutzt nur offene eigene Angebote und beschränkt weder Portal n
   assert.match(detail, /href="\/\?schichttag=2099-01-03&amp;ort=Musterhalle#schichten">\s*Zur gefilterten Schichtliste/);
   assert.match(open(await get(cookie, '/?schichttag=2099-01-04&ort=Musterhalle')),
     /Keine offenen Schichtangebote für diesen Tag an diesem Einsatzort/);
-  const invalidDetail = await get(cookie, '/schichten/3?schichttag=2099-02-29&ort=Musterhalle');
+  const invalidDetail = await get(cookie, '/schichten/3?schichttag=2099-02-29');
   assert.match(invalidDetail, /href="\/#schichten">\s*Alle offenen Schichten/);
   assert.match(invalidDetail, /Ufermarkt/);
   await get(cookie, '/schichten/4?ort=Fremder+Ort', 404);
@@ -74,5 +74,9 @@ test('Ortsfilter nutzt nur offene eigene Angebote und beschränkt weder Portal n
   const multiline = open(await get(cookie, '/?ort=' + encodeURIComponent('Marktplatz\r\nTor 2')));
   assert.match(multiline, /Ufermarkt · Abbau/);
   assert.doesNotMatch(multiline, /Stadtfest · Aufbau/);
+  await pool.query('UPDATE events SET location=$1 WHERE id=1', ['Neue Halle']);
+  const renamed = await get(cookie, `/schichten/2?schichttag=${day}&ort=Musterhalle`);
+  assert.match(renamed, /href="\/\?schichttag=2099-01-03&amp;ort=Musterhalle#schichten">/);
+  assert.match(open(await get(cookie, `/?schichttag=${day}&ort=Musterhalle`)), /Dieser Einsatzort ist für offene Schichten nicht mehr verfügbar/);
   assert.equal(Number((await pool.query('SELECT count(*) FROM responses')).rows[0].count), 3);
 });

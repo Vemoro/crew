@@ -335,8 +335,7 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const answeredQuestions = questions.slice(0, savedAnswers.length);
   const released = response?.status === 'withdrawn' && Boolean(response.released_by_dispo);
   const full = shift.filled >= shift.slots;
-  const location = filters?.location === locationFilterValue(shift.location) ? filters?.location : undefined;
-  const query = offerFilterQuery(filters?.day, location);
+  const query = offerFilterQuery(filters?.day, filters?.location);
   return page({ user, formContext, title: shift.title, children: <><a href={`/${query}#schichten`}>
     {query ? 'Zur gefilterten Schichtliste' : 'Alle offenen Schichten'}</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/>
