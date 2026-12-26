@@ -10,7 +10,7 @@ import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { eventCreationRequest, field, formSessionContext, id, readForm, requireFormSession } from './forms';
 import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
-import { AvailabilityConflictError, EventRepeatError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
+import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, PlanningRepeatError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
 import { createReadinessHandler } from './readiness';
 import { qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
 import { ShiftTimeInputError } from './shift-time';
@@ -29,8 +29,11 @@ function staffFormReturn(user: Person, path: string, form?: FormData) {
 }
 
 function failureReturn(user: Person | undefined, path: string, error: InputError, form?: FormData) {
-  if (user?.role === 'admin' && error instanceof EventRepeatError) {
-    return { href: `/dispo#event-${error.event}`, label: 'Zum vorhandenen Einsatz' };
+  if (user?.role === 'admin' && error instanceof PlanningRepeatError) {
+    return {
+      href: `/dispo#${error.target}-${error.id}`,
+      label: error.target === 'event' ? 'Zum vorhandenen Einsatz' : 'Zur vorhandenen Schicht',
+    };
   }
   if (user?.role === 'staff') return staffFormReturn(user, path, form);
 }
@@ -287,7 +290,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     if (path === '/anmelden' || (!user && path === '/registrieren')) return authView(path, registrationOpen,
       { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined, switchingAccount: Boolean(user), staleSession });
-    const planning = error instanceof EventRepeatError ? undefined : await renderPlanningFailure(pool, user, path, form, error, timezone, context, secret, Boolean(config.desk));
+    const planning = error instanceof PlanningRepeatError ? undefined : await renderPlanningFailure(pool, user, path, form, error, timezone, context, secret, Boolean(config.desk));
     if (planning) return planning;
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {

@@ -3,8 +3,8 @@ import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { localCalendarDate } from './calendar';
 import { eventCreationRequest, expiration, field, id, lines, replyFormRevision, requireFormSession } from './forms';
-import { AvailabilityConflictError, EventRepeatError, EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
-import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement } from './planning';
+import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, PlanningRepeatError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
+import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement, type Shift } from './planning';
 import { qualificationRequestUnavailable, qualificationReviewLocation, replaceQualification, requestQualification, requireOpenQualificationRequest,
   reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
@@ -78,8 +78,12 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   const event = id(form, 'event');
   const attempt = shiftAttempt(form.get('shiftAttempt'), secret, event, creator);
   if (!attempt) throw new ShiftAttemptError('Das Schichtformular ist nicht mehr aktuell. Nutze das geöffnete Formular für einen neuen Versuch.');
-  const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE event=$1 AND draft_request=$2', [event, attempt]);
-  if (previous) return `/dispo#shift-${previous.id}`;
+  const previous = await first<StoredShiftDraft>(db, `
+    SELECT id,title,starts,ends,slots,cents,requirements,questions FROM shifts WHERE event=$1 AND draft_request=$2`, [event, attempt]);
+  if (previous) {
+    if (formContext && form.get('formContext') === formContext) checkShiftRepeat(previous, form, timezone);
+    return `/dispo#shift-${previous.id}`;
+  }
   requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Schichtentwurf erneut am aktuellen Einsatz ein.');
   const values = draftValues(form, timezone);
   requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1 FOR UPDATE', [event]), 'Einsatz nicht gefunden.');
@@ -117,6 +121,37 @@ function draftValues(form: FormData, timezone: string, stored?: { starts: string
     }
   }
   return [title, starts, ends, slots, cents, JSON.stringify([...requirements.values()]), JSON.stringify(lines(form, 'questions'))] as const;
+}
+
+type StoredShiftDraft = Pick<Shift, 'id' | 'title' | 'starts' | 'ends' | 'slots' | 'cents' | 'requirements' | 'questions'>;
+
+function requirementSet(json: string) {
+  const requirements = JSON.parse(json) as Requirement[];
+  return JSON.stringify(requirements.map(({ name, timing }) => [name, timing]).sort());
+}
+
+function checkShiftRepeat(previous: StoredShiftDraft, form: FormData, timezone: string) {
+  let values: ReturnType<typeof draftValues>;
+  try {
+    values = draftValues(form, timezone, previous);
+  } catch (error) {
+    if (!(error instanceof InputError)) throw error;
+    throw new PlanningRepeatError('shift', previous.id, 'Die erneut übermittelten Angaben sind unvollständig oder ungültig.');
+  }
+  const [title, starts, ends, slots, cents, requirements, questions] = values;
+  const comparisons = [
+    ['Titel', title, previous.title],
+    ['Beginn', starts, previous.starts],
+    ['Ende', ends, previous.ends],
+    ['Plätze', slots, previous.slots],
+    ['Vergütung', cents, previous.cents],
+    ['Qualifikationen', requirementSet(requirements), requirementSet(previous.requirements)],
+    ['Pflichtfragen', questions, JSON.stringify(JSON.parse(previous.questions))],
+  ] as const;
+  const changed = comparisons.filter(([, submitted, stored]) => submitted !== stored).map(([field]) => field);
+  if (changed.length) {
+    throw new PlanningRepeatError('shift', previous.id, `Abweichend von der aktuell gespeicherten Schicht: ${changed.join(', ')}.`);
+  }
 }
 
 const changedDraft = 'Der Schichtentwurf hat sich geändert. Prüfe den aktuellen Stand.';
@@ -188,7 +223,7 @@ function checkEventRepeat(prior: StoredEvent, form: FormData, request: string, c
     input = eventInput(form, request, context, secret);
   } catch (error) {
     if (!(error instanceof InputError)) throw error;
-    throw new EventRepeatError(prior.id, 'Die erneut übermittelten Angaben sind unvollständig oder ungültig.');
+    throw new PlanningRepeatError('event', prior.id, 'Die erneut übermittelten Angaben sind unvollständig oder ungültig.');
   }
   const stored = [prior.title, prior.location, prior.reference];
   const changed = ['Name', 'Ort', 'Referenz'].filter((_, index) => input.fields[index] !== stored[index]);
@@ -198,7 +233,7 @@ function checkEventRepeat(prior: StoredEvent, form: FormData, request: string, c
     changed.push('Desk-Projektbezug');
   }
   if (changed.length) {
-    throw new EventRepeatError(prior.id, `Abweichend vom aktuell gespeicherten Einsatz: ${changed.join(', ')}.`);
+    throw new PlanningRepeatError('event', prior.id, `Abweichend vom aktuell gespeicherten Einsatz: ${changed.join(', ')}.`);
   }
 }
 

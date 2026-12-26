@@ -11,7 +11,7 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
   const origin = 'http://127.0.0.1:8080';
   const secret = process.env.CREW_AUTH_SECRET;
   process.env.CREW_AUTH_SECRET = 'synthetic-crew-shift-attempt-secret';
-  const handle = createCrewHandler(pool, pool, webConfig({ CREW_ORIGIN: origin }));
+  const handle = createCrewHandler(pool, pool, webConfig({ CREW_ORIGIN: origin }), 'Europe/Berlin');
   if (secret === undefined) delete process.env.CREW_AUTH_SECRET;
   else process.env.CREW_AUTH_SECRET = secret;
   const password = 'synthetic-crew-shift-test-password';
@@ -48,10 +48,11 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
     return { shiftAttempt: formAttempt(body), formContext: sessionContext(body) };
   };
   const post = (fields: FormFields, cookie = admin, source = origin) => visit('/dispo/schicht', cookie, fields, source);
-  const shifts = async () => (await pool.query('SELECT id,event,title,draft_request FROM shifts ORDER BY id')).rows;
+  const shifts = async () => (await pool.query('SELECT * FROM shifts ORDER BY id')).rows;
   const revisions = async () => (await pool.query('SELECT revision FROM events ORDER BY id')).rows.map(row => row.revision);
   const draft = { event: 1, title: 'Muster Schicht', slots: 1, pay: '14,00',
-    starts: '2099-05-09T12:00', ends: '2099-05-09T13:00' };
+    starts: '2099-05-09T12:00', ends: '2099-05-09T13:00', apply: 'Funk\nErste Hilfe', assign: 'Ausweis',
+    questions: 'Tor?\nTreffpunkt?' };
   const fields = { ...draft, ...await reopen() };
   const old = await post(draft);
   assert.equal(old.status, 422);
@@ -107,6 +108,34 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
   assert.match(location ?? '', /^\/dispo#shift-\d+$/);
   const confirmed = await shifts();
   assert.equal(confirmed.length, 1);
+  const equivalent = await post({ ...fields, pay: '14', title: ' Muster Schicht ', apply: '  ERSTE HILFE\r\nFunk',
+    questions: 'Tor?\r\nTreffpunkt?' });
+  assert.equal(equivalent.headers.get('location'), location);
+
+  const changedFields = [
+    [{ title: 'Andere Eingabe' }, /Titel/],
+    [{ starts: '2099-05-09T12:15' }, /Beginn/],
+    [{ ends: '2099-05-09T13:15' }, /Ende/],
+    [{ slots: 2 }, /Plätze/],
+    [{ pay: '19.50' }, /Vergütung/],
+    [{ apply: 'Funk' }, /Qualifikationen/],
+    [{ assign: 'Führerschein' }, /Qualifikationen/],
+    [{ questions: 'Treffpunkt?\nTor?' }, /Pflichtfragen/],
+    [{ starts: '' }, /unvollständig oder ungültig/],
+  ] as const;
+  async function checkRepeat(data: FormFields, destination: string | null, label: RegExp) {
+    const changed = await post(data);
+    assert.equal(changed.status, 422, String(label));
+    const html = await changed.text();
+    const alert = /<p role="alert">([^<]+)<\/p>/.exec(html)?.[1] ?? '';
+    assert.match(alert, /bereits angelegt/);
+    assert.match(alert, /übernimmt keine Änderungen/);
+    assert.match(alert, label);
+    assert.ok(html.includes('href="' + destination + '">Zur vorhandenen Schicht</a>'));
+    assert.doesNotMatch(html, /Andere Eingabe/);
+  }
+  for (const [changes, label] of changedFields) await checkRepeat({ ...fields, ...changes }, location, label);
+
   assert.equal((await post({ ...fields, title: 'Andere Eingabe', starts: '' }, signedInAgain)).headers.get('location'), location);
   assert.equal((await post(fields, peer)).status, 422);
   assert.equal((await post({ ...fields, event: 2 })).status, 422);
@@ -126,6 +155,42 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
   assert.notEqual(retried.headers.get('location'), location);
   assert.equal((await shifts()).length, 2);
   assert.deepEqual(await revisions(), [3, 1]);
+
+  const update = await visit('/dispo/schicht-bearbeiten', admin, {
+    ...fields, shift: confirmed[0].id, revision: confirmed[0].placement_revision, slots: 3,
+  });
+  assert.equal(update.status, 303);
+  const updated = await shifts();
+  const afterEdit = await revisions();
+  assert.equal(updated[0].slots, 3);
+  await checkRepeat(fields, location, /Plätze/);
+  assert.equal((await post({ ...fields, slots: 3 })).headers.get('location'), location);
+  assert.deepEqual(await shifts(), updated);
+  assert.deepEqual(await revisions(), afterEdit);
+
+  const repeatedHour = { ...draft, ...await reopen(), starts: '2099-10-25T02:25', ends: '2099-10-25T02:55',
+    startsChoice: '2099-10-25T00:25:00.000Z', endsChoice: '2099-10-25T01:55:00.000Z' };
+  const timeResult = await post(repeatedHour);
+  assert.equal(timeResult.status, 303);
+  const timeLocation = timeResult.headers.get('location');
+  assert.equal((await post(repeatedHour)).headers.get('location'), timeLocation);
+  await checkRepeat({ ...repeatedHour, startsChoice: '2099-10-25T01:25:00.000Z' }, timeLocation, /Beginn/);
+  await checkRepeat({ ...repeatedHour, endsChoice: '2099-10-25T00:55:00.000Z' }, timeLocation, /Ende/);
+  await checkRepeat({ ...repeatedHour, startsChoice: '' }, timeLocation, /unvollständig oder ungültig/);
+
+  for (const update of [
+    "visibility='pool'",
+    "starts='2025-01-03T11:00:00.000Z',ends='2025-01-03T12:00:00.000Z'",
+    "cancelled_at='2025-01-03T13:00:00.000Z'",
+  ]) {
+    await pool.query('UPDATE shifts SET ' + update + ' WHERE id=$1', [confirmed[0].id]);
+    const stored = await shifts();
+    await checkRepeat({ ...fields, title: 'Andere Eingabe' }, location, /Titel/);
+    assert.deepEqual(await shifts(), stored);
+    const page = await visit(location!.split('#')[0], admin);
+    assert.match(await page.text(), new RegExp('id="shift-' + confirmed[0].id + '"'));
+    assert.doesNotMatch(await (await post(fields, peer)).text(), /Zur vorhandenen Schicht/);
+  }
 });
 
 test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar', async t => {
