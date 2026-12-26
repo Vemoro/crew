@@ -1,3 +1,5 @@
+const searchKey = (text: string) => text.toLocaleLowerCase('de-DE').normalize('NFC');
+
 for (const search of document.querySelectorAll<HTMLElement>('[data-invitation-search]')) {
   const dialog = search.closest('dialog');
   const input = search.querySelector<HTMLInputElement>('input[type="search"]');
@@ -8,11 +10,11 @@ for (const search of document.querySelectorAll<HTMLElement>('[data-invitation-se
   const placeholder = new Option('Poolmitglied auswählen', '');
   placeholder.disabled = true;
   const candidates = Array.from(select.options, option => ({
-    option, text: option.text.toLocaleLowerCase('de-DE'),
+    option, text: searchKey(option.text),
   }));
   const filter = () => {
     const selection = select.value;
-    const needle = input.value.trim().toLocaleLowerCase('de-DE');
+    const needle = searchKey(input.value.trim());
     const matches = candidates.filter(candidate => candidate.text.includes(needle)).map(candidate => candidate.option);
     select.replaceChildren(placeholder, ...matches);
     select.value = matches.some(option => option.value === selection) ? selection : '';

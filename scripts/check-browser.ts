@@ -203,6 +203,8 @@ try {
   await admin.getByRole("button", { name: "Schicht veröffentlichen" }).click();
   await admin.getByRole("button", { name: "Poolmitglied einladen" }).waitFor();
   await checkMobilePlanning(browser, planning, origin, show, engine);
+  await database.pool.query("UPDATE people SET name=$1 WHERE email=$2", ["Mira Nörd", "mira@example.test"]);
+  await admin.reload();
   const inviteButton = admin.getByRole("button", { name: "Poolmitglied einladen" });
   await inviteButton.click();
   const inviteDialog = admin.getByRole("dialog", { name: "Poolmitglied einladen" });
@@ -217,10 +219,11 @@ try {
   await inviteButton.and(admin.locator(":focus")).waitFor();
   await inviteButton.click();
   assert.equal(await inviteSearch.inputValue(), "");
-  await inviteSearch.fill("MIRA");
-  await inviteDialog.getByRole("combobox").selectOption({ label: "Mira Nord · mira@example.test" });
+  await inviteSearch.fill("NO\u0308RD");
+  await inviteDialog.getByRole("combobox").selectOption({ label: "Mira Nörd · mira@example.test" });
   await inviteDialog.getByRole("button", { name: "Einladung im Portal bereitstellen" }).click();
-  await admin.getByText("Eingeladen: Mira Nord", { exact: true }).waitFor();
+  await admin.getByText("Eingeladen: Mira Nörd", { exact: true }).waitFor();
+  await database.pool.query("UPDATE people SET name=$1 WHERE email=$2", ["Mira Nord", "mira@example.test"]);
   await admin.getByText("Alle einladbaren Poolmitglieder sind bereits eingeladen.", { exact: true }).waitFor();
   assert.equal(await inviteButton.count(), 0);
   await staff.reload();
