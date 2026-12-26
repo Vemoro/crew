@@ -58,6 +58,7 @@ test("Die Dispo findet künftige freie Plätze beider Empfängerkreise und errei
   const continued = (await visit("/dispo?plaetze=frei&einsatz=20&herkunftsschicht=10%3A11", { cookie: admin })).body;
   assert.deepEqual(cardIds(continued), []);
   assert.match(continued, /id="schicht-anlegen-20"[^]*Vorlage „Aufbau“ übernommen/);
+  assert.match(continued, /Keine künftige veröffentlichte Schicht mit freien Plätzen passt zur Auswahl/);
   const oldForm = await visit("/dispo/schicht-zuruecknehmen?plaetze=frei", { cookie: admin, expected: 422,
     data: { shift: 13, revision: 99, formContext: profileFormContext(filtered) } });
   assert.match(oldForm.body, /href="#shift-13">Zur Schicht mit der Fehlermeldung/);

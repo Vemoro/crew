@@ -64,6 +64,7 @@ export async function checkMobilePlanning(browser: Browser, planning: BrowserCon
         await checkWidth(page, width);
         await error.scrollIntoViewIfNeeded();
         await show(page, `dispo-fehler-${width}-${theme}`, false);
+        await checkFreePlaces(page, true);
       }
     }
     await page.goto(origin + "/dispo?suche=+Mira+&status=&nachweisstatus=&einsatzsuche=+Muster+");
@@ -76,6 +77,19 @@ export async function checkMobilePlanning(browser: Browser, planning: BrowserCon
   } finally {
     await context.close();
   }
+}
+
+export async function checkFreePlaces(page: Page, touch = false) {
+  const filter = page.getByRole("link", { name: "Nur Schichten mit freien Plätzen", exact: true });
+  if (touch) await filter.tap();
+  else await filter.press("Enter");
+  await page.waitForURL(target => target.searchParams.get("plaetze") === "frei");
+  await page.locator("#shift-2").waitFor();
+  assert.equal(await page.locator("#shift-1").count(), 0);
+  const reset = page.getByRole("link", { name: "Alle Schichten anzeigen", exact: true });
+  if (touch) await reset.tap();
+  else await reset.press("Enter");
+  await page.locator("#shift-1").waitFor();
 }
 
 async function checkWidth(page: Page, width: number) {

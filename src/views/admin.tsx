@@ -387,7 +387,8 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       failure={newEventFailure} desk={desk} existing={events.filter(event => desk?.draft
         && event.desk_origin === desk.draft.origin && event.desk_project === desk.draft.id)}/>
       {(events.length > 0 || eventQuery || onlyFree) && <EventFilter {...criteria}/>}
-      {eventViews.every(view => view === null) && (onlyFree ? <Empty>Keine künftige veröffentlichte Schicht mit freien Plätzen passt zur Auswahl.</Empty>
-        : eventQuery && <Empty>Keine Einsätze passen zur Suche.</Empty>)}
+      {onlyFree && !matchingEvents.some(event => event.shifts.some(hasFreePlaces)) &&
+        <Empty>Keine künftige veröffentlichte Schicht mit freien Plätzen passt zur Auswahl.</Empty>}
+      {!onlyFree && eventQuery && matchingEvents.length === 0 && <Empty>Keine Einsätze passen zur Suche.</Empty>}
       {eventViews}</Box></> });
 }
