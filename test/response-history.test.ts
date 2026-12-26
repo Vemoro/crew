@@ -47,7 +47,7 @@ test('Rückmeldungen wechseln am Schichtende in den persönlichen Verlauf', asyn
 });
 
 function responses(html: string) {
-  const section = /<section id="bewerbungen">([\s\S]*?)<\/section>/.exec(html);
+  const section = /<section id="bewerbungen"[^>]*>([\s\S]*?)<\/section>/.exec(html);
   assert.ok(section);
   return section[1];
 }
