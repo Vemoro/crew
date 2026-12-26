@@ -6,9 +6,16 @@ import { staffHome } from '../src/views/staff';
 import { createTestDatabase, seedPerson } from './runtime';
 
 function section(html: string, id: string) {
-  const part = html.split(`id="${id}"`)[1]?.split('</section>')[0];
-  assert.ok(part, id);
-  return part;
+  const start = html.indexOf(`<section id="${id}"`);
+  assert.notEqual(start, -1, id);
+  const tags = /<\/?section\b[^>]*>/g;
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let tag = tags.exec(html); tag; tag = tags.exec(html)) {
+    depth += tag[0].startsWith('</') ? -1 : 1;
+    if (depth === 0) return html.slice(start, tag.index);
+  }
+  assert.fail('Kein Ende für den Abschnitt ' + id);
 }
 
 function proof(html: string, id: 'aufgaben' | 'profil') {
