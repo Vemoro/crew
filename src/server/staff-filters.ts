@@ -1,5 +1,5 @@
 export function readStaffFilters(params?: URLSearchParams) {
-  const query = params?.get('suche')?.trim().slice(0,254) ?? '';
+  const query = params?.get('suche')?.trim().slice(0,254).replace(/[\uD800-\uDBFF]$/u,'').trimEnd() ?? '';
   const requestedStatus = params?.get('status');
   const status = requestedStatus === 'pending' || requestedStatus === 'active' ? requestedStatus : '';
   return { query, status, proofPending: params?.get('nachweisstatus') === 'in-pruefung' };
