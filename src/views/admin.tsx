@@ -99,9 +99,14 @@ function Invitation({ shift, staff, formContext }: { shift: Shift; staff: Staff[
     <dialog id={id} aria-labelledby={`${id}-title`}><h3 id={`${id}-title`}>Poolmitglied einladen</h3>
       <Form action="/dispo/einladen"><Hidden name="shift" value={shift.id}/><Hidden name="formContext" value={formContext}/>
         <Hidden name="revision" value={shift.placement_revision}/>
-        <Field title="Poolmitglied">{control => <select {...control} name="person" autoFocus>
+        <div hidden data-invitation-search>
+          <Field title="Name oder E-Mail-Adresse">{control => <input {...control} type="search" maxLength={254}
+            aria-controls={`${id}-person`} />}</Field>
+          <span className="muted" role="status"/>
+        </div>
+        <Field title="Poolmitglied" inputId={`${id}-person`}>{control => <select {...control} name="person" autoFocus>
         {staff.map(person => <option key={person.id} value={person.id}>{person.name} · {person.email}</option>)}</select>}</Field>
-        <div className="dialog-actions"><button className="quiet" type="submit" formMethod="dialog">Abbrechen</button><Submit>Einladung im Portal bereitstellen</Submit></div>
+        <div className="dialog-actions"><button className="quiet" type="submit" formMethod="dialog" formNoValidate>Abbrechen</button><Submit>Einladung im Portal bereitstellen</Submit></div>
       </Form></dialog></>;
 }
 
