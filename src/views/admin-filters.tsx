@@ -10,7 +10,7 @@ export function readAdminFilters(params?: URLSearchParams) {
   };
 }
 
-type AdminFilters = ReturnType<typeof readAdminFilters>;
+export type AdminFilters = ReturnType<typeof readAdminFilters>;
 
 function filterPath(entries: [string, string][]) {
   const query = new URLSearchParams(entries.filter(([, value]) => value)).toString();
@@ -21,8 +21,13 @@ function staffParameters({ query, status, proofPending }: AdminFilters): [string
   return [['suche', query], ['status', status], ['nachweisstatus', proofPending ? 'in-pruefung' : '']];
 }
 
-export function adminSectionsPath(filters: AdminFilters) {
-  return filterPath([...staffParameters(filters), ['einsatzsuche', filters.eventQuery]]);
+export function adminFilterParameters(filters: AdminFilters): [string, string][] {
+  const entries: [string, string][] = [...staffParameters(filters), ['einsatzsuche', filters.eventQuery]];
+  return entries.filter(([, value]) => value !== '');
+}
+
+export function adminSectionsPath(filters: AdminFilters, extra: [string, string][] = []) {
+  return filterPath([...adminFilterParameters(filters), ...extra]);
 }
 
 export function StaffFilters({ query, status, proofPending, eventQuery }: AdminFilters) {

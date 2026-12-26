@@ -5,7 +5,7 @@ import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import type { DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
-import { adminSectionsPath, EventFilter, readAdminFilters, StaffFilters } from './admin-filters';
+import { adminSectionsPath, EventFilter, readAdminFilters, StaffFilters, type AdminFilters } from './admin-filters';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
@@ -184,7 +184,7 @@ function planningShifts(db: Query) {
     ),'[]'::json) AS replies FROM (${shiftQuery}) slot ORDER BY slot.starts`);
 }
 
-async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
+async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, filters: AdminFilters, repeated: boolean, failure?: Failure) {
   const responses = shift.replies;
   const invited = await rows<{ id: number; name: string; email: string; invitation: string; declined: boolean }>(db,
     `SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
@@ -221,7 +221,7 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
     <Alert message={audienceError || (draftFieldError && editableDraft) ? undefined : alert}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
-    <p><a href={`/dispo?einsatz=${shift.event}&schichtvorlage=${shift.id}#schicht-anlegen-${shift.event}`}
+    <p><a href={`${adminSectionsPath(filters, [['einsatz', String(shift.event)], ['schichtvorlage', String(shift.id)]])}#schicht-anlegen-${shift.event}`}
       aria-label={`${label} als Vorlage verwenden`}>Als Vorlage verwenden</a></p>
     {shift.visibility === 'draft' && !shift.cancelled_at && <DraftQuestions stored={shift.questions}/>}
     {editableDraft && <EditDraft shift={shift} timezone={timezone} formContext={formContext}
@@ -324,7 +324,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       ? selected.find(shift => String(shift.id) === templateId) ?? null : undefined;
     const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
     const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
-    const renderShift = (shift: PlanningShift) => planningShift(db,shift,staff,timezone,formContext,
+    const renderShift = (shift: PlanningShift) => planningShift(db,shift,staff,timezone,formContext,criteria,
       ambiguous.has(shift.id),
       failure?.shift === shift.id ? failure : undefined);
     const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);

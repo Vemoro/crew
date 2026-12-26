@@ -48,7 +48,11 @@ test('Dispo sucht Einsätze unabhängig vom Personalfilter und behält vorhanden
   assert.match(location, /id="shift-31"[^]*Aktueller Entwurf/);
   const template = /href="([^"]*schichtvorlage=31[^"]*)"/.exec(location)?.[1];
   assert.ok(template);
-  assert.match(await page(template.replaceAll('&amp;', '&')), /Vorlage „Aktueller Entwurf“ übernommen/);
+  const sameTemplate = new URL(template.replaceAll('&amp;', '&'), origin);
+  assert.equal(sameTemplate.searchParams.get('einsatzsuche'), 'HALLE');
+  const prepared = await page(sameTemplate.pathname + sameTemplate.search);
+  assert.deepEqual(eventIds(prepared), [30,10]);
+  assert.match(prepared, /Vorlage „Aktueller Entwurf“ übernommen/);
   assert.match(location, /Frühere und zurückgenommene Schichten[^]*Alter Aufbau/);
 
   const combined = await page('/dispo?einsatzsuche=muster&suche=Mira&status=active&nachweisstatus=in-pruefung');
