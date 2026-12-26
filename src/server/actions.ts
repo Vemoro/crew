@@ -190,8 +190,10 @@ function checkEventRepeat(prior: StoredEvent, form: FormData, request: string, c
     if (!(error instanceof InputError)) throw error;
     throw new EventRepeatError(prior.id, 'Die erneut übermittelten Angaben sind unvollständig oder ungültig.');
   }
-  const stored = [prior.title, prior.location, prior.reference, prior.instructions];
-  const changed = ['Name', 'Ort', 'Referenz', 'Hinweise'].filter((_, index) => input.fields[index] !== stored[index]);
+  const stored = [prior.title, prior.location, prior.reference];
+  const changed = ['Name', 'Ort', 'Referenz'].filter((_, index) => input.fields[index] !== stored[index]);
+  const normalized = (text: string) => text.replace(/\r\n?/g, '\n');
+  if (normalized(input.fields[3]) !== normalized(prior.instructions)) changed.push('Hinweise');
   if ((input.desk?.origin ?? null) !== prior.desk_origin || (input.desk?.id ?? null) !== prior.desk_project) {
     changed.push('Desk-Projektbezug');
   }
