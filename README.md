@@ -43,6 +43,8 @@ Bei einer offenen Nachforderung führt „Bezeichnung übernehmen“ zum vorausg
 
 Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personalpool aus. Zum Abbau lädt sie ausgewählte Personen ein. Mira beantwortet für den Aufbau die Frage nach dem Treffpunkt. Nach ihrer Einteilung stehen die bestätigte Schicht und 80 € erwartete Vergütung im Portal. [Durchgespielter Musterfall](scripts/check-browser.ts)
 
+Vor der Bestätigung einer Schichtrücknahme zeigt Crew Einsatz, Termin und die bereits belegten Plätze. Bei einem Konflikt führt „Zur Schicht mit der Fehlermeldung“ zum betroffenen Eintrag. Solange die Schicht bevorsteht und noch offen ist, lässt sich die Rückfrage dort mit der aktuellen Belegung erneut öffnen.
+
 ## Funktionen
 
 | Bereich | Was du in Crew erledigst |
