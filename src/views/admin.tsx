@@ -262,6 +262,8 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
     {upcoming && shift.visibility === 'invite' && (available.length > 0 ? <Invitation shift={shift} staff={available} formContext={formContext}/>
       : <Empty>{eligible.length ? 'Alle einladbaren Poolmitglieder sind bereits eingeladen.'
         : 'Zurzeit kann kein Poolmitglied eingeladen werden.'}</Empty>)}
+    {upcoming && shift.visibility !== 'draft' && shift.filled >= shift.slots && responses.some(response => response.status === 'interested') &&
+      <p>Es liegen Interessen vor. Alle Plätze sind besetzt.</p>}
     {replies.length ? <ul className="items">{replies}</ul> : <Empty>Noch keine Bewerbungen.</Empty>}</div>;
 }
 
