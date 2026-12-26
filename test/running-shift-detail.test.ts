@@ -11,11 +11,12 @@ test('Eigene laufende Schichten behalten einen lesenden Detailzugriff bis zum En
   const password = 'synthetic-running-detail-password';
   const owner = await seedPerson(db, 'mira@example.test', 'Mira Nord', password);
   const other = await seedPerson(db, 'leni@example.test', 'Leni West', password);
+  const outsider = await seedPerson(db, 'andi@example.test', 'Andi Süd', password);
   const starts = '2026-01-03T08:00:00.000Z';
   const ends = '2099-01-03T12:00:00.000Z';
   await db.query("INSERT INTO events (id,title,location,instructions) VALUES (10,'Stadtfest West','Musterhalle','Treffpunkt Tor 4')");
   await db.query(`INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility,cancelled_at) VALUES
-    (11,10,'Aufbau',$1,$2,2,8000,'[]','["Tor?"]','pool',NULL),
+    (11,10,'Aufbau',$1,$2,2,8000,'[{"name":"funk","timing":"assign"}]','["Tor?"]','pool',NULL),
     (12,10,'Einlass',$1,$2,2,8000,'[]','[]','invite',NULL),
     (13,10,'Abbau',$1,$2,2,8000,'[]','[]','pool',$3),
     (14,10,'Sicherung',$1,$2,2,8000,'[]','[]','pool',NULL),
@@ -30,6 +31,7 @@ test('Eigene laufende Schichten behalten einen lesenden Detailzugriff bis zum En
   const view=(person: typeof owner,id: number,time: Date) => shiftView(db,person,id,timezone,formContext,{ readingTime: time });
   const before = await view(owner,11,new Date(Date.parse(starts)-1));
   assert.match(before ?? '', /Meine Antworten/);
+  assert.match(before ?? '', /Vor der Einteilung erforderlich<\/h2><p>funk/);
   await writeTransaction(db, tx => correctEvent(tx,10,1,'Anderer Ort','Anderer Treffpunkt'));
   const snapshot = (await db.query('SELECT * FROM responses ORDER BY shift,person')).rows;
   for (const id of [11,12]) {
@@ -47,11 +49,17 @@ test('Eigene laufende Schichten behalten einen lesenden Detailzugriff bis zum En
   assert.doesNotMatch(portal,/action="\/absagen"/);
   const origin = await database.start();
   const visit = (path: string, cookie = '') => fetch(origin + path, { redirect: 'manual', proxy: false, headers: { Cookie: cookie } });
+  const loginPage = await visit('/anmelden?schicht=11');
+  assert.equal(loginPage.status,200);
+  const loginHtml = await loginPage.text();
+  assert.match(loginHtml,/name="schicht" value="11"/);
+  assert.doesNotMatch(loginHtml,/Treffpunkt Tor 4|Musterhalle/);
   async function login(email: string) {
     const response = await fetch(origin + '/anmelden', {
-      method:'POST', headers:{ origin }, redirect:'manual', proxy:false, body:encodeForm({ email, password }),
+      method:'POST', headers:{ origin }, redirect:'manual', proxy:false, body:encodeForm({ email, password, schicht:11 }),
     });
     assert.equal(response.status,303);
+    assert.equal(response.headers.get('location'),'/schichten/11');
     const cookie = response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
     assert.ok(cookie);
     return cookie;
@@ -62,13 +70,18 @@ test('Eigene laufende Schichten behalten einen lesenden Detailzugriff bis zum En
   assert.doesNotMatch(await signedOut.text(), /Treffpunkt Tor 4/);
   const personal = await login(owner.email);
   const interested = await login(other.email);
+  const unrelated = await login(outsider.email);
   for (const id of [11,12]) {
     const detail = await visit(`/schichten/${id}`,personal);
     assert.equal(detail.status,200);
     assert.match(await detail.text(),/Treffpunkt Tor 4/);
-    const hidden = await visit(`/schichten/${id}`,interested);
-    assert.equal(hidden.status,404);
-    assert.doesNotMatch(await hidden.text(),/Treffpunkt Tor 4|Musterhalle/);
+    assert.match(detail.headers.get('cache-control') ?? '', /no-store/);
+    for (const cookie of [interested, unrelated]) {
+      const hidden = await visit(`/schichten/${id}`,cookie);
+      assert.equal(hidden.status,404);
+      assert.doesNotMatch(await hidden.text(),/Treffpunkt Tor 4|Musterhalle/);
+    }
   }
+  for (const id of [13,14,15]) assert.equal((await visit(`/schichten/${id}`,personal)).status,404);
   assert.deepEqual((await db.query('SELECT * FROM responses ORDER BY shift,person')).rows,snapshot);
 });
