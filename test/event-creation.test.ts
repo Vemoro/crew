@@ -113,6 +113,11 @@ test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich
   assert.notEqual(token(foreignHtml), form.creationRequest);
   const stored = await events();
   assert.deepEqual(stored, [{ id: Number(location?.split('-').at(-1)), ...fields, instructions, revision: 1 }]);
+  await pool.query('UPDATE events SET instructions=$1 WHERE id=$2', [fields.instructions, stored[0].id]);
+  const legacy = await events();
+  assert.equal(legacy[0].instructions, fields.instructions);
+  assert.equal((await post({ ...form, instructions })).headers.get('location'), location);
+  assert.deepEqual(await events(), legacy);
 
   const separate = await open();
   assert.notEqual(separate.creationRequest, form.creationRequest);
@@ -120,7 +125,7 @@ test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich
     AS $$ BEGIN RAISE EXCEPTION 'synthetic rollback'; END; $$;
     CREATE TRIGGER refuse_event AFTER INSERT ON events FOR EACH ROW EXECUTE FUNCTION refuse_event();`);
   assert.equal((await post(separate)).status, 500);
-  assert.deepEqual(await events(), stored);
+  assert.deepEqual(await events(), legacy);
   await pool.query('DROP TRIGGER refuse_event ON events; DROP FUNCTION refuse_event();');
   const retry = await post(separate);
   assert.equal(retry.status, 303);
