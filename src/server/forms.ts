@@ -22,7 +22,15 @@ export function replyFormRevision(form: FormData) {
 }
 
 export function field(form: FormData, key: string, max: number, required = true) {
+  return checkedField(form.get(key) ?? "", key, max, required);
+}
+
+export function multilineField(form: FormData, key: string, max: number, required = true) {
   const value = form.get(key) ?? "";
+  return checkedField(typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : value, key, max, required);
+}
+
+function checkedField(value: FormDataEntryValue, key: string, max: number, required: boolean) {
   if (typeof value !== "string") throw new FormFieldError("Ungültige Eingabe.", key);
   const trimmed = value.trim();
   if (trimmed.length > max || (required && !trimmed)) {
