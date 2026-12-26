@@ -2,14 +2,14 @@ import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { reviewStaffFilter, staffFilterLimit, staffFilterQuery } from '../server/staff-filters';
-import { rows, type Query } from '../server/db';
+import { readDatabaseTime, rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import { qualificationName } from '../server/inputs';
 import type { DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
 import { adminSectionsPath, EventFilter, hasFreePlaces, readAdminFilters, StaffFilters, type AdminFilters } from './admin-filters';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
-  type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
+  type CrewEvent, type OverviewShift, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
 import { templateState } from './shift-template';
 import { InvitationWithdrawals } from './invitation-withdrawals';
@@ -168,12 +168,13 @@ function DraftQuestions({ stored }: { stored: string }) {
 }
 
 type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
-type PlanningShift = Shift & { replies: NamedReply[]; invited: InvitedPerson[]; starts_in_future: boolean };
+type PlanningShift = OverviewShift & { replies: NamedReply[]; invited: InvitedPerson[] };
 type PlanningEvent = CrewEvent & { desk_origin?: string; desk_project?: string; shifts: PlanningShift[] };
 
-function planningEvents(db: Query) {
+function planningEvents(db: Query, now: string) {
   return rows<PlanningEvent>(db, `WITH planned AS (
-    SELECT slot.*,slot.starts::timestamptz>statement_timestamp() AS starts_in_future,coalesce((
+    SELECT slot.*,slot.starts::timestamptz>$1::timestamptz AS starts_in_future,
+      slot.ends::timestamptz>$1::timestamptz AS ends_in_future,coalesce((
     SELECT json_agg(reply ORDER BY CASE reply.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,reply.name)
     FROM (SELECT r.*,p.name,p.email,p.access_suspended,
       CASE WHEN r.status='interested' THEN
@@ -190,14 +191,14 @@ function planningEvents(db: Query) {
     )
     SELECT e.*,d.origin AS desk_origin,d.project AS desk_project,coalesce(s.shifts,'[]'::json) AS shifts
     FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id
-    LEFT JOIN shifts_by_event s ON s.event=e.id ORDER BY e.id DESC`);
+    LEFT JOIN shifts_by_event s ON s.event=e.id ORDER BY e.id DESC`, [now]);
 }
 
-async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, filters: AdminFilters, repeated: boolean, running: boolean, failure?: Failure) {
+async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, filters: AdminFilters, repeated: boolean, failure?: Failure) {
   const { replies: responses, invited } = shift;
-  const now = new Date().toISOString();
-  const upcoming = shift.starts > now && !shift.cancelled_at && !failure?.shiftStarted;
-  const needsQualification = shift.ends > now && !shift.cancelled_at;
+  const upcoming = shift.starts_in_future && !shift.cancelled_at && !failure?.shiftStarted;
+  const needsQualification = shift.ends_in_future && !shift.cancelled_at;
+  const running = shift.visibility !== 'draft' && needsQualification && !shift.starts_in_future;
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const invitedIds = new Set(invited.map(person => person.id));
   const available = eligible.filter(person => !invitedIds.has(person.id));
@@ -218,7 +219,7 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
     personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
     conflictBase={conflictBase}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
-  const editableDraft = shift.visibility === 'draft' && shift.starts_in_future && !shift.cancelled_at && !failure?.shiftStarted;
+  const editableDraft = shift.visibility === 'draft' && upcoming;
   const audienceError = editableDraft && failure?.audienceError ? failure.message : undefined;
   if (failure?.type === 'draft-edit' && failure.form && valueOf(failure.form, 'revision') !== String(shift.placement_revision)) {
     failure = { type: 'draft-edit', message: 'Der Schichtentwurf hat sich geändert. Prüfe den aktuellen Stand.' };
@@ -308,8 +309,8 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const criteria = readAdminFilters(filters);
   if (failure) criteria.onlyFree = false;
   const { query, status, proofPending, qualification, eventQuery, onlyFree } = criteria;
-  const time = readingTime ?? new Date();
-  const today = localCalendarDate(time, timezone);
+  const now = readingTime?.toISOString() ?? await readDatabaseTime(db);
+  const today = localCalendarDate(new Date(now), timezone);
   const listFilter = staffFilterQuery(criteria);
   const qualificationError = qualification && listFilter.length > staffFilterLimit ? 'Die Suchangabe ist zu lang. Kürze die Suchangabe.' : undefined;
   const qualificationKey = qualificationError || qualification.includes('\0') ? null : qualificationName(qualification);
@@ -326,7 +327,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       )) THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`,
       [proofPending, qualificationKey, today, originalKey]),
-    planningEvents(db),
+    planningEvents(db, now),
   ]);
   const shifts = events.flatMap(event => event.shifts);
   const needle = query.toLocaleLowerCase('de-DE');
@@ -341,7 +342,6 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     staffFilter: person.id === openPerson && reviewTarget ? reviewFilter || listFilter : listFilter,
   })));
   const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
-  const now = time.toISOString();
   const ambiguous = ambiguousShiftIds(shifts, shift => shiftLabel(shift, timezone));
   const eventNeedle = eventQuery.toLocaleLowerCase('de-DE').normalize('NFC');
   const matchingEvents = events.filter(event => !eventNeedle || [event.title, event.location, event.reference]
@@ -350,16 +350,16 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     const selected = onlyFree ? event.shifts.filter(hasFreePlaces) : event.shifts;
     const template = templateState(event, events, shifts, filters);
     if (onlyFree && !selected.length && !template.prepared) return null;
-    const active = onlyFree ? selected : selected.filter(shift => !shift.cancelled_at && shift.ends > now);
-    const history = onlyFree ? [] : selected.filter(shift => shift.cancelled_at || shift.ends <= now);
+    const active = onlyFree ? selected : selected.filter(shift => !shift.cancelled_at && shift.ends_in_future);
+    const history = onlyFree ? [] : selected.filter(shift => shift.cancelled_at || !shift.ends_in_future);
     const renderShift = (shift: PlanningShift) => planningShift(db,shift,staff,timezone,formContext,criteria,
-      ambiguous.has(shift.id), !onlyFree && shift.visibility !== 'draft' && !shift.cancelled_at && shift.starts <= now && shift.ends > now,
+      ambiguous.has(shift.id),
       failure?.shift === shift.id ? failure : undefined);
     const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       {event.desk_project && <p><a href={event.desk_origin + '/#projects/' + event.desk_project}>Desk-Projekt öffnen</a></p>}
-      <Correction event={event} shifts={event.shifts.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
+      <Correction event={event} shifts={event.shifts.filter(shift => !shift.cancelled_at && shift.starts_in_future)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id, template.template)}

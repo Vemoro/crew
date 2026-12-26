@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
-import { rows, type Query } from '../server/db';
+import { readDatabaseTime, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
 import { changedInterest, missingRequirements, missingRequirementsForShift, overlappingAssignments,
   portalShiftDetail, portalShifts, type PortalShift, type Shift, type Requirement } from '../server/planning';
@@ -215,16 +215,16 @@ function OpenOffers({ open, timezone, filters, verified, assignments }: {
 }
 
 export async function staffHome(db: Query, user: Person, timezone: string,
-  profileOptions: ProfileOptions & { requestKey?: string; offerFilters?: OfferSelection }, time = new Date()) {
+  profileOptions: ProfileOptions & { requestKey?: string; offerFilters?: OfferSelection }, readingTime?: Date) {
   const { requestKey, legacyRef, offerFilters = { day: undefined, location: undefined, invalidDay: false }, ...options } = profileOptions;
-  const today = localCalendarDate(time, timezone);
+  const now = readingTime?.toISOString() ?? await readDatabaseTime(db);
+  const today = localCalendarDate(new Date(now), timezone);
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, formContext: profileOptions.formContext, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
       {user.review_note && <p>{user.review_note}</p>}</Box>
       <Profile user={user} qualifications={await loadQualifications(db, user.id)} today={today} {...options}
         requestMissing={requestKey !== undefined} replacementRequest={isReplacementRequestKey(requestKey)} legacyMissing={legacyRef !== undefined}/></> });
-  const now = time.toISOString();
   const [shifts, { qualifications, requests }, legacy] = await Promise.all([
     portalShifts(db, user.id, now), loadProofSnapshot(db, user.id, false),
     !requestKey && legacyRef ? readShiftQualification(db, user.id, legacyRef, profileOptions.formContext) : undefined,
@@ -240,18 +240,18 @@ export async function staffHome(db: Query, user: Person, timezone: string,
     : shift.declined ? 'declined' : shift.released_by_dispo ? 'released' : shift.reply_status ?? 'interested';
   const replyStatus = (shift: PortalShift) => <p><Status state={state(shift)}/>
     {shift.cancelled_at && shift.declined && <> <Status state="declined"/></>}</p>;
-  const currentAssignments = responses.filter(shift => shift.ends > now && state(shift) === 'assigned');
-  const upcoming = currentAssignments.filter(shift => shift.starts > now);
+  const currentAssignments = responses.filter(shift => shift.ends_in_future && state(shift) === 'assigned');
+  const upcoming = currentAssignments.filter(shift => shift.starts_in_future);
   const open = shifts.filter(shift => shift.offered && (shift.reply_status === null || !['assigned','interested'].includes(state(shift))));
   const verified = qualifications.filter(qualification => qualification.verified === 1);
   const missingNames = (shift: Shift) => missingRequirementsForShift(shift, verified, timezone).map(requirement => requirement.name);
   const upcomingProofs = new Map(upcoming
     .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
-  const tasks = responses.filter(shift => state(shift) === 'interested' && shift.starts > now)
+  const tasks = responses.filter(shift => state(shift) === 'interested' && shift.starts_in_future)
     .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
   const responsesByStart = shifts.filter(shift => shift.reply_status !== null || shift.closed_invitation);
-  const current = responsesByStart.filter(shift => shift.ends > now);
-  const history = responsesByStart.filter(shift => shift.ends <= now).reverse();
+  const current = responsesByStart.filter(shift => shift.ends_in_future);
+  const history = responsesByStart.filter(shift => !shift.ends_in_future).reverse();
   return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
     {openQualificationTasks > 0 && <p><a href="#aufgaben">{openQualificationTasks === 1
       ? '1 offene Nachweisaufgabe' : `${openQualificationTasks} offene Nachweisaufgaben`}</a></p>}
@@ -260,19 +260,19 @@ export async function staffHome(db: Query, user: Person, timezone: string,
     <Box title="Als Nächstes" id="einteilungen" tabIndex={-1}><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
       render={shift => {
         const missing = upcomingProofs.get(shift.id) ?? missingNames(shift).filter(isLegacyQualification);
-        return <>{shift.starts <= now && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
+        return <>{!shift.starts_in_future && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
           {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
-            {shift.starts <= now && <LegacyQualificationLinks shift={shift} missing={new Set(missing)}/>}
+            {!shift.starts_in_future && <LegacyQualificationLinks shift={shift} missing={new Set(missing)}/>}
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
           <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
-          {shift.starts > now && <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/>}</>;
+          {shift.starts_in_future && <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/>}</>;
       }}/></Box>
     <OpenOffers open={open} timezone={timezone} filters={offerFilters} verified={verified} assignments={currentAssignments}/>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
       render={shift => <>{replyStatus(shift)}
-        {((shift.offered && ['interested', 'assigned'].includes(state(shift))) || (state(shift) === 'declined' && shift.starts > now)) &&
+        {((shift.offered && ['interested', 'assigned'].includes(state(shift))) || (state(shift) === 'declined' && shift.starts_in_future)) &&
           <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
-        {state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
+        {state(shift) === 'interested' && shift.starts_in_future && <Form action="/absagen" secondary>
         <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={shift.reply_revision!}/>
         <Hidden name="formContext" value={profileOptions.formContext}/>
         <Submit>Interesse zurückziehen</Submit></Form>}</>}/>
