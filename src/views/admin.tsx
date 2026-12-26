@@ -7,7 +7,7 @@ import { eventCreationRequest } from '../server/forms';
 import { qualificationName } from '../server/inputs';
 import type { DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
-import { adminSectionsPath, EventFilter, readAdminFilters, StaffFilters, type AdminFilters } from './admin-filters';
+import { adminSectionsPath, EventFilter, hasFreePlaces, readAdminFilters, StaffFilters, type AdminFilters } from './admin-filters';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
@@ -112,9 +112,9 @@ function Invitation({ shift, staff, formContext }: { shift: Shift; staff: Staff[
       </Form></dialog></>;
 }
 
-function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQualification, missing, formContext }: {
+function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQualification, missing, formContext, conflictBase }: {
   shift: Shift; response: NamedReply; personLabel: string; shiftLabel: string;
-  upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string;
+  upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string; conflictBase: string;
 }) {
   const answers = JSON.parse(response.answers) as string[];
   const questions = JSON.parse(shift.questions) as string[];
@@ -130,7 +130,7 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
     {response.status === 'interested' && upcoming && response.conflicting_shift !== null &&
-      <AssignmentConflict hint={`assignment-conflict-${shift.id}-${response.person}`} target={response.conflicting_shift}
+      <AssignmentConflict hint={`assignment-conflict-${shift.id}-${response.person}`} href={`${conflictBase}#shift-${response.conflicting_shift}`}
         showAction={canConfirm} label={`Besetzung bestätigen: ${target}`}/>}
     {canConfirm && response.conflicting_shift === null &&
       <Form action="/dispo/einteilen"><ReplyFields shift={shift} response={response} formContext={formContext}/>
@@ -144,8 +144,8 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
   </li>;
 }
 
-function AssignmentConflict({ hint, target, showAction, label }: { hint: string; target: number; showAction: boolean; label: string }) {
-  return <><p id={hint}>{assignmentOverlapNotice}{' '}<a href={`#shift-${target}`}>Zur überschneidenden Schicht</a></p>
+function AssignmentConflict({ hint, href, showAction, label }: { hint: string; href: string; showAction: boolean; label: string }) {
+  return <><p id={hint}>{assignmentOverlapNotice}{' '}<a href={href}>Zur überschneidenden Schicht</a></p>
     {showAction && <button type="button" aria-label={label} aria-disabled="true" aria-describedby={hint}>Besetzung bestätigen</button>}</>;
 }
 
@@ -213,8 +213,10 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
   const replyName = (response: NamedReply) => responses.some(other =>
     other.person !== response.person && visibleText(other.name) === visibleText(response.name))
     ? `${response.name} (${response.email})` : response.name;
+  const conflictBase = filters.onlyFree || filters.eventQuery ? adminSectionsPath({ ...filters, eventQuery: '', onlyFree: false }) : '';
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
     personLabel={replyName(response)} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
+    conflictBase={conflictBase}
     missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const editableDraft = shift.visibility === 'draft' && shift.starts_in_future && !shift.cancelled_at && !failure?.shiftStarted;
   const audienceError = editableDraft && failure?.audienceError ? failure.message : undefined;
@@ -304,7 +306,8 @@ function NewEvent({ open, formContext, failure, desk, existing }: {
 
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions, readingTime?: Date) {
   const criteria = readAdminFilters(filters);
-  const { query, status, proofPending, qualification, eventQuery } = criteria;
+  if (failure) criteria.onlyFree = false;
+  const { query, status, proofPending, qualification, eventQuery, onlyFree } = criteria;
   const time = readingTime ?? new Date();
   const today = localCalendarDate(time, timezone);
   const listFilter = staffFilterQuery(criteria);
@@ -344,22 +347,23 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const matchingEvents = events.filter(event => !eventNeedle || [event.title, event.location, event.reference]
     .some(value => value.toLocaleLowerCase('de-DE').normalize('NFC').includes(eventNeedle)));
   const eventViews = await Promise.all(matchingEvents.map(async event => {
-    const selected = event.shifts;
+    const selected = onlyFree ? event.shifts.filter(hasFreePlaces) : event.shifts;
     const template = templateState(event, events, shifts, filters);
-    const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
-    const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
+    if (onlyFree && !selected.length && !template.prepared) return null;
+    const active = onlyFree ? selected : selected.filter(shift => !shift.cancelled_at && shift.ends > now);
+    const history = onlyFree ? [] : selected.filter(shift => shift.cancelled_at || shift.ends <= now);
     const renderShift = (shift: PlanningShift) => planningShift(db,shift,staff,timezone,formContext,criteria,
-      ambiguous.has(shift.id), shift.visibility !== 'draft' && !shift.cancelled_at && shift.starts <= now && shift.ends > now,
+      ambiguous.has(shift.id), !onlyFree && shift.visibility !== 'draft' && !shift.cancelled_at && shift.starts <= now && shift.ends > now,
       failure?.shift === shift.id ? failure : undefined);
     const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       {event.desk_project && <p><a href={event.desk_origin + '/#projects/' + event.desk_project}>Desk-Projekt öffnen</a></p>}
-      <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
+      <Correction event={event} shifts={event.shifts.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id, template.template)}
-        formContext={formContext} filters={criteria} state={template} hasOtherTemplates={selected.length < shifts.length}
+        formContext={formContext} filters={criteria} state={template} hasOtherTemplates={event.shifts.length < shifts.length}
         failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
       {historyViews.length > 0 && <details data-shift-history="true" open={history.some(shift => shift.id === failure?.shift)}>
         <summary>Frühere und zurückgenommene Schichten</summary>{historyViews}</details>}</article>;
@@ -382,7 +386,8 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext}
       failure={newEventFailure} desk={desk} existing={events.filter(event => desk?.draft
         && event.desk_origin === desk.draft.origin && event.desk_project === desk.draft.id)}/>
-      {(events.length > 0 || eventQuery) && <EventFilter {...criteria}/>}
-      {eventQuery && eventViews.length === 0 && <Empty>Keine Einsätze passen zur Suche.</Empty>}
+      {(events.length > 0 || eventQuery || onlyFree) && <EventFilter {...criteria}/>}
+      {eventViews.every(view => view === null) && (onlyFree ? <Empty>Keine künftige veröffentlichte Schicht mit freien Plätzen passt zur Auswahl.</Empty>
+        : eventQuery && <Empty>Keine Einsätze passen zur Suche.</Empty>)}
       {eventViews}</Box></> });
 }
