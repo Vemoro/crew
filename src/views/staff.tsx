@@ -38,13 +38,8 @@ const qualificationSelect = `SELECT id,person,name,valid_until,verified,revision
   FROM qualifications`;
 const requestSelect = 'SELECT name,note,state,revision FROM qualification_requests';
 
-export async function loadQualifications(db: Query, person: number) {
+async function loadQualifications(db: Query, person: number) {
   return rows<Qualification>(db, `${qualificationSelect} WHERE person=$1 ORDER BY name`, [person]);
-}
-
-export async function loadRequests(db: Query, person: number, includeWithdrawn = false) {
-  return rows<QualificationRequest>(db, `${requestSelect}
-    WHERE person=$1 AND ($2=1 OR state<>'withdrawn') ORDER BY state IN ('done','withdrawn'),name`, [person, includeWithdrawn ? 1 : 0]);
 }
 
 export interface ProofSnapshot { qualifications: Qualification[]; requests: QualificationRequest[] }
@@ -56,9 +51,9 @@ export function proofSnapshotColumns(person: '$1' | 'people.id', includeWithdraw
       ORDER BY r.state IN ('done','withdrawn'),r.name) AS requests`;
 }
 
-async function loadPortalProofs(db: Query, person: number) {
+export async function loadProofSnapshot(db: Query, person: number, includeWithdrawn: boolean) {
   // Both lists must see the same commit when Dispo reviews a proof.
-  const [snapshot] = await rows<ProofSnapshot>(db, `SELECT ${proofSnapshotColumns('$1', false)}`, [person]);
+  const [snapshot] = await rows<ProofSnapshot>(db, `SELECT ${proofSnapshotColumns('$1', includeWithdrawn)}`, [person]);
   return snapshot;
 }
 
@@ -173,7 +168,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       {user.review_note && <p>{user.review_note}</p>}</Box>
       <Profile user={user} qualifications={await loadQualifications(db, user.id)} today={today} {...options} requestMissing={requestKey !== undefined}/></> });
   const now = time.toISOString();
-  const [shifts, { qualifications, requests }] = await Promise.all([portalShifts(db, user.id, now), loadPortalProofs(db, user.id)]);
+  const [shifts, { qualifications, requests }] = await Promise.all([portalShifts(db, user.id, now), loadProofSnapshot(db, user.id, false)]);
   const completedRequests = requests.filter(request => request.state === 'done');
   const openQualificationTasks = requests.filter(request => request.state === 'open' || request.state === 'replacement_required').length;
   const responses = shifts.filter(shift => shift.reply_status !== null);

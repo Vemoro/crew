@@ -9,7 +9,7 @@ import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
 import { InvitationWithdrawals } from './invitation-withdrawals';
-import { loadQualifications, loadRequests, proofSnapshotColumns, type ProofSnapshot } from './staff';
+import { loadProofSnapshot, proofSnapshotColumns, type ProofSnapshot } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, page, valueOf } from './ui';
 
@@ -22,8 +22,7 @@ type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_sus
 type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
 
 async function staffReview(db: Query, person: Staff, formContext: string, today: string, failure?: Failure, selected = false, reviewTarget?: string) {
-  const [qualifications,requests] = person.proofs ? [person.proofs.qualifications, person.proofs.requests]
-    : await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
+  const { qualifications, requests } = person.proofs ?? await loadProofSnapshot(db, person.id, true);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const nameError = failure?.type === 'request' && failure.field === 'name' ? failure.message : undefined;
   const noteError = failure?.type === 'request' && failure.field === 'note' ? failure.message : undefined;
