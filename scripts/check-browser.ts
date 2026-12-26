@@ -154,7 +154,7 @@ try {
     assert.equal(await capacity.inputValue(), previous);
     await capacity.fill(slots);
     await draftEditor.getByRole('button', { name: 'Änderungen speichern', exact: true }).click();
-    await admin.locator('#shift-1').getByText(`0 von ${slots} Plätzen besetzt`, { exact: false }).waitFor();
+    await admin.locator('#shift-1 .facts').filter({ hasText: `0 von ${slots} Plätzen besetzt` }).waitFor();
   }
   await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
   await admin.getByText("Wähle aus, wer die Schicht sehen soll.").waitFor();
