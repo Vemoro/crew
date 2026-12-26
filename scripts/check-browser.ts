@@ -289,8 +289,11 @@ try {
   await staff.reload();
   assert.match(await staff.locator(".overview").innerText(), /80,00\s€/);
   await staff.getByText("Durch die Dispo freigegeben", { exact: true }).waitFor();
-  await secondShift.getByRole("button", { name: "Schicht zurücknehmen", exact: true }).click();
-  await admin.getByRole("dialog", { name: "Schicht zurücknehmen?" }).getByRole("button", { name: "Rücknahme bestätigen" }).click();
+  await secondShift.getByRole("button", { name: /^Schicht zurücknehmen:/ }).click();
+  const adminCancellation = admin.getByRole("dialog", { name: "Schicht zurücknehmen?" });
+  await adminCancellation.getByText(/Stadtfest West · Abbau/).waitFor();
+  await adminCancellation.getByText("0 von 1 Plätzen besetzt",{ exact: true }).waitFor();
+  await adminCancellation.getByRole("button", { name: "Rücknahme bestätigen" }).click();
   await secondShift.getByText("Schicht zurückgenommen", { exact: true }).waitFor();
   await staff.reload();
   await staff.getByText("Schicht zurückgenommen", { exact: true }).waitFor();
