@@ -13,11 +13,14 @@ const origin = "http://localhost:8080";
 const password = "synthetic-restore-password";
 const requestNote = "Bitte aktuellen Staplernachweis einreichen.";
 const evidence = "%PDF-1.4\n% Crew synthetischer Nachweis\n%%EOF\n";
+const invitationShift = 3;
+const withdrawnPerson = 2;
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const composeArgs = (project: string, args: string[]) => ["compose", "-f", fileURLToPath(new URL("../compose.yaml", import.meta.url)), "-p", project, ...args];
 const composeOptions = {
   env: { ...process.env, CREW_PORT: "0", CREW_ORIGIN: origin, CREW_REGISTRATION: "open", CREW_TRUSTED_PROXY: "",
-    CREW_DB_PASSWORD: "synthetic-restore-db-password", CREW_AUTH_SECRET: "synthetic-restore-auth-secret-for-tests" },
+    CREW_DB_PASSWORD: "synthetic-restore-db-password", CREW_AUTH_SECRET: "synthetic-restore-auth-secret-for-tests",
+    CREW_DESK_ORIGIN: "", CREW_DESK_READ_TOKEN: "" },
   cwd: repository,
   encoding: "utf8" as const,
   windowsHide: true,
@@ -70,6 +73,17 @@ function requestSnapshot(project: string) {
   };
 }
 
+function invitationSnapshot(project: string) {
+  const result = sql(project, `SELECT json_build_object('revision',s.placement_revision,'invitations',coalesce((
+    SELECT json_agg(i ORDER BY i.person) FROM (
+      SELECT person,attempt,declined_at FROM invitations WHERE shift=s.id
+    ) i
+  ),'[]'::json)) FROM shifts s WHERE s.id=${invitationShift};`, "--tuples-only", "--no-align");
+  return JSON.parse(result) as {
+    revision: number; invitations: Array<{ person: number; attempt: string; declined_at: string | null }>;
+  };
+}
+
 function formContext(html: string) {
   const value = html.match(/name="formContext" value="([a-f0-9]{64})"/)?.[1];
   assert.ok(value);
@@ -118,6 +132,35 @@ async function verify(base: string, taskStatus = "Ersatz erforderlich") {
   assert.equal((await fetch(base + "/nachweis/1", { headers: { Cookie: other } })).status, 404);
 }
 
+async function verifyInvitation(base: string, expected: 200 | 404, stage: string) {
+  const ready = await fetch(base + "/ready");
+  assert.equal(ready.status, 200, stage);
+  await ready.text();
+  const cases = [["mira@example.test", expected], ["leni@example.test", 200], ["noa@example.test", 404]] as const;
+  for (const [email, status] of cases) {
+    const cookie = await login(base, email);
+    const response = await fetch(`${base}/schichten/${invitationShift}`, { redirect: "manual", headers: { Cookie: cookie } });
+    assert.equal(response.status, status, `${stage}, ${email}`);
+    const body = await response.text();
+    if (status === 200) assert.match(body, /<h1>Einladung zum Funkdienst<\/h1>/);
+    else assert.doesNotMatch(body, /Einladung zum Funkdienst/);
+  }
+}
+
+async function withdrawInvitation(base: string) {
+  const cookie = await login(base, "dispo@example.test");
+  const planning = await view(base, "/dispo", cookie);
+  const dialogId = `invitation-withdraw-${invitationShift}-${withdrawnPerson}`;
+  const dialog = planning.match(new RegExp(`<dialog id="${dialogId}"[^]*?</dialog>`))?.[0];
+  assert.ok(dialog);
+  assert.match(dialog, /action="\/dispo\/einladung-zuruecknehmen"/);
+  const invitation = dialog.match(/name="invitation" value="([a-f0-9-]{36})"/)?.[1];
+  assert.ok(invitation);
+  await submit(base, "/dispo/einladung-zuruecknehmen", cookie, {
+    shift: String(invitationShift), person: String(withdrawnPerson), invitation, formContext: formContext(dialog),
+  });
+}
+
 async function finishRestoredRequest(base: string, original: ReturnType<typeof requestSnapshot>) {
   const staff = await login(base, "mira@example.test");
   const home = await view(base, "/", staff);
@@ -151,7 +194,7 @@ try {
   sql(source, `
     INSERT INTO people (id,email,name,role,status) VALUES
       (1,'dispo@example.test','Dispo','admin','active'),(2,'mira@example.test','Mira Nord','staff','active'),
-      (3,'leni@example.test','Leni','staff','active');
+      (3,'leni@example.test','Leni','staff','active'),(4,'noa@example.test','Noa','staff','active');
     INSERT INTO auth_accounts ("userId","providerId","accountId",password)
       SELECT auth_id,'credential',auth_id::text,'${hash}' FROM people;
     INSERT INTO qualifications (id,person,name,verified,evidence,valid_until,revision)
@@ -161,13 +204,17 @@ try {
     INSERT INTO events (title,location) VALUES ('Stadtfest West','Musterhalle');
     INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
       (1,'Aufbau','2099-01-01T10:00:00.000Z','2099-01-01T14:00:00.000Z',2,8000,'[]','["Welcher Treffpunkt?"]','invite'),
-      (1,'Abbau','2099-01-01T15:00:00.000Z','2099-01-01T17:00:00.000Z',1,4500,'[]','[]','pool');
-    INSERT INTO invitations VALUES (1,2);
+      (1,'Abbau','2099-01-01T15:00:00.000Z','2099-01-01T17:00:00.000Z',1,4500,'[]','[]','pool'),
+      (1,'Einladung zum Funkdienst','2099-01-02T10:00:00.000Z','2099-01-02T12:00:00.000Z',2,6400,'[]','[]','invite');
+    INSERT INTO invitations (shift,person) VALUES (1,2),(${invitationShift},${withdrawnPerson}),(${invitationShift},3);
     INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','["Tor 4"]');
   `);
   const oldCookie = { Cookie: await login(sourceBase, "mira@example.test") };
   const untouchedCookie = { Cookie: await login(sourceBase, "mira@example.test") };
   await verify(sourceBase);
+  await verifyInvitation(sourceBase, 200, "Quelle vor der Sicherung");
+  const invitationsInDump = invitationSnapshot(source);
+  assert.deepEqual(invitationsInDump.invitations.map(invite => invite.person), [withdrawnPerson, 3]);
   const original = requestSnapshot(source);
   assert.deepEqual(original, { person: 2, name: "staplerschein", state: "replacement_required",
     request_revision: 3, proof_id: 1, proof_revision: 4, verified: 1, valid_until: "2000-01-01" });
@@ -185,10 +232,22 @@ try {
   const logout = await fetch(liveSource + "/abmelden", { method: "POST", redirect: "manual",
     headers: { ...oldCookie, Origin: origin }, body: new URLSearchParams({ formContext: context }) });
   assert.equal(logout.status, 303);
+  await withdrawInvitation(liveSource);
+  await verifyInvitation(liveSource, 404, "Quelle nach der Rücknahme");
+  const changedInvitations = {
+    revision: invitationsInDump.revision + 1,
+    invitations: invitationsInDump.invitations.filter(invite => invite.person !== withdrawnPerson),
+  };
+  assert.deepEqual(invitationSnapshot(source), changedInvitations);
   maintenance(target, "invalidate-sessions");
   const targetBase = await start(target);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: oldCookie })).status, 404);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: untouchedCookie })).status, 404);
+  await verifyInvitation(targetBase, 200, "Wiederanlauf vor dem Abgleich");
+  assert.deepEqual(invitationSnapshot(target), invitationsInDump);
+  await withdrawInvitation(targetBase);
+  await verifyInvitation(targetBase, 404, "Wiederanlauf nach dem Abgleich");
+  assert.deepEqual(invitationSnapshot(target), changedInvitations);
   await verify(targetBase);
   assert.deepEqual(requestSnapshot(target), original);
   await finishRestoredRequest(targetBase, original);
@@ -198,12 +257,18 @@ try {
   assert.equal((await fetch(liveSource + "/nachweis/1", { headers: oldCookie })).status, 404);
   assert.equal((await fetch(liveSource + "/nachweis/1", { headers: untouchedCookie })).status, 200);
   await verify(liveSource);
+  await verifyInvitation(liveSource, 404, "Quelle nach dem Abgleich auf dem Ziel");
+  assert.deepEqual(invitationSnapshot(source), changedInvitations);
   assert.deepEqual(requestSnapshot(source), original);
   maintenance(fallback, "invalidate-sessions");
-  await verify(await start(fallback));
+  const fallbackBase = await start(fallback);
+  await verify(fallbackBase);
+  await verifyInvitation(fallbackBase, 200, "Unveränderte Vergleichskopie");
+  assert.deepEqual(invitationSnapshot(fallback), invitationsInDump);
   assert.deepEqual(requestSnapshot(fallback), original);
   const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim();
   console.log("Compose-Restore: Sitzungen, Konten, PDF, Einladungen, Rückmeldungen, Besetzung und Ersatznachforderung geprüft.");
+  console.log("Einzelrücknahme: Quelle 200 → 404, Wiederanlauf 200 → 404, Vergleichskopie 200. Weitere Einladung 200, fremdes Konto 404.");
   console.log(`Quellstand ${commit}, Laufzeitimage ${compose(source, ["images", "-q", "crew"])}.`);
 } finally {
   for (const project of [target, broken, fallback, source]) {
