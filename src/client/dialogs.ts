@@ -127,7 +127,10 @@ function sectionQuery(search: string) {
   const params = new URLSearchParams(search);
   for (const key of ['suche', 'status', 'nachweisstatus', 'einsatzsuche']) {
     const values = params.getAll(key);
-    if (values.length === 1 && values[0] === '') params.delete(key);
+    if (values.length !== 1) continue;
+    const value = key === 'suche' || key === 'einsatzsuche' ? values[0].trim() : values[0];
+    if (value) params.set(key, value);
+    else params.delete(key);
   }
   params.sort();
   return params.toString();
