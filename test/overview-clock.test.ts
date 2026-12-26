@@ -38,11 +38,11 @@ async function fixture(t: TestContext) {
   const other = await seedPerson(pool, 'kim@example.test', 'Kim Beispiel', 'synthetic-overview-password');
   await pool.query("INSERT INTO events(id,title,location) VALUES (10,'Stadtfest','Musterhalle')");
   await pool.query(`INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility,cancelled_at) VALUES
-    (11,10,'Eigene Einteilung',$1,$2,1,8000,'[]','[]','pool',NULL),
+    (11,10,'Eigene Einteilung','2099-01-03T00:00:00+01:00','2099-01-03T00:01:00+01:00',1,8000,'[]','[]','pool',NULL),
     (12,10,'Zurückgenommen',$1,$2,1,4000,'[]','[]','pool',$3),
     (13,10,'Eigene Einladung','2099-01-03T10:00:00.000Z','2099-01-03T11:00:00.000Z',1,5000,'[]','[]','invite',NULL),
     (14,10,'Andere Einladung','2099-01-03T10:00:00.000Z','2099-01-03T11:00:00.000Z',1,5000,'[]','[]','invite',NULL),
-    (15,10,'Entwurf',$1,$2,1,5000,'[]','[]','draft',NULL)`, [start,end,before]);
+    (15,10,'Entwurf','2099-01-02T23:00:00Z','2099-01-02T23:01:00Z',1,5000,'[]','[]','draft',NULL)`, [start,end,before]);
   await pool.query("INSERT INTO responses(shift,person,status,answers) VALUES (11,$1,'assigned','[]'),(12,$1,'assigned','[]')", [staff.id]);
   await pool.query('INSERT INTO invitations(shift,person) VALUES (13,$1),(14,$2)', [staff.id,other.id]);
   await pool.query("INSERT INTO qualifications(id,person,name,valid_until,verified) VALUES (10,$1,'funk','2099-01-02',1)", [staff.id]);
