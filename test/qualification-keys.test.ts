@@ -116,9 +116,11 @@ test('Neue Qualifikationsschlüssel sind stabil und Altwerte bleiben an ihre kon
   const invitation = (await pool.query('SELECT attempt FROM invitations WHERE shift=$1 AND person=$2',[privateOffer, existing.id])).rows[0].attempt;
   assert.equal((await visit('/einladung-ablehnen', old, { shift: privateOffer, invitation, formContext: privateSelection.formContext })).status, 303);
   assert.equal((await visit('/qualifikation', old, privateSelection)).status, 422);
-  const invented = await visit('/qualifikation', fresh, { name: long, formContext: recentContext });
-  assert.equal(invented.status, 422);
-  assert.match(await invented.text(), /name="name"[^>]*|Bezeichnung und normalisierte Form/);
+  for (const name of [long, raw101]) {
+    const invented = await visit('/qualifikation', fresh, { name, formContext: recentContext });
+    assert.equal(invented.status, 422);
+    assert.match(await invented.text(), /Bezeichnung und normalisierte Form/);
+  }
   assert.equal((await pool.query('SELECT id FROM qualifications WHERE person=$1', [recent.id])).rowCount, 0);
   assert.match(await (await visit('/schichten/' + offered, fresh)).text(), /Bezeichnung aus Schichtanforderung übernehmen/);
   for (const line of [1, 2]) assert.equal((await visit('/qualifikation', fresh, await selection(fresh, offered, line))).status, 303);
@@ -141,6 +143,7 @@ test('Neue Qualifikationsschlüssel sind stabil und Altwerte bleiben an ihre kon
   }
   const state = (person: number) => pool.query('SELECT name,state FROM qualification_requests WHERE person=$1', [person]);
   assert.deepEqual((await state(existing.id)).rows.map(({name,state})=>[name,state]).sort(), [[long,'submitted'],[short,'submitted']].sort());
+  assert.deepEqual((await pool.query('SELECT name FROM qualifications WHERE person=$1', [existing.id])).rows.map(row=>row.name).sort(), [long,short].sort());
   assert.deepEqual((await state(recent.id)).rows.map(({name,state})=>[name,state]).sort(), [[normal100,'submitted'],['ǰ','submitted']].sort());
   assert.deepEqual((await pool.query('SELECT name FROM qualifications WHERE person=$1', [recent.id])).rows.map(row=>row.name).sort(), [long,short,normal100,'ǰ'].sort());
   for (const id of (await pool.query('SELECT id FROM qualifications WHERE person=$1', [recent.id])).rows.map(row=>row.id)) {
