@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { first, type Query } from './db';
 import { EvidenceInputError, QualificationEditError, requireInput } from './inputs';
+import { reviewStaffFilter } from './staff-filters';
 
 export interface Qualification {
   id: number; person: number; name: string; valid_until: string; verified: number; revision: number; has_evidence: boolean;
@@ -10,8 +11,11 @@ export interface QualificationRequest { name: string; note: string; state: 'open
 
 export const qualificationRequestUnavailable = 'Diese Nachforderung ist nicht mehr verfügbar.';
 
-export function qualificationReviewLocation({ id, person }: Pick<Qualification, 'id' | 'person'>) {
-  return `/dispo?profil=${person}&nachweis=${id}#nachweis-${id}`;
+export function qualificationReviewLocation({ id, person }: Pick<Qualification, 'id' | 'person'>, filter?: FormDataEntryValue | null) {
+  const params = new URLSearchParams({ profil:String(person), nachweis:String(id) });
+  const staffFilter = reviewStaffFilter(filter);
+  if (staffFilter) params.set('personalfilter',staffFilter);
+  return `/dispo?${params}#nachweis-${id}`;
 }
 
 export function qualificationRequestKey(context: string, request: Pick<QualificationRequest, 'name' | 'revision'>) {

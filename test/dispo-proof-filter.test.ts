@@ -78,4 +78,49 @@ test('Dispo filtert eingereichte Nachforderungen zusammen mit Suche und Bewerbun
   assert.deepEqual((await pool.query('SELECT state FROM qualification_requests WHERE person=$1 ORDER BY name', [first.id])).rows,
     [{ state:'done' }, { state:'replacement_required' }]);
   await check('/dispo#personal', all);
+
+  const search = 'suche=KiM&status=active&nachweisstatus=in-pruefung';
+  const list = '/dispo?' + search;
+  const returnLink = list.replaceAll('&','&amp;') + '#personal';
+  await pool.query("UPDATE qualification_requests SET state='submitted' WHERE person=$1",[first.id]);
+  await pool.query('UPDATE qualifications SET verified=0 WHERE person=$1',[first.id]);
+  const personPage = await check(list,[first.id]);
+  assert.match(personPage,new RegExp(`name="personalfilter" value="${search.replaceAll('&','&amp;')}"`));
+  assert.doesNotMatch(personPage,/Zur gefilterten Personalliste/);
+  const fields = async (qualification: number) => ({
+    qualification, revision:(await pool.query('SELECT revision FROM qualifications WHERE id=$1',[qualification])).rows[0].revision,
+    formContext: profileFormContext(personPage),
+  });
+  const locationFor = (id: number) => '/dispo?' + new URLSearchParams({
+    profil:String(first.id), nachweis:String(id), personalfilter:search,
+  }) + '#nachweis-' + id;
+  const savedFields = { ...await fields(10), personalfilter:search+'&ziel=https://example.test' };
+  const reviewed = await visit('/dispo/nachweis',dispo,savedFields);
+  assert.equal(reviewed.status,303);
+  assert.equal(reviewed.headers.get('location'),locationFor(10));
+  const reviewedHtml = await (await visit(locationFor(10),dispo)).text();
+  assert.ok(reviewedHtml.includes(`href="${returnLink}"`));
+  assert.ok(reviewedHtml.includes('id="nachweis-10" tabindex="-1" data-entry-focus="true"'));
+  await check(list,[first.id]);
+  const stale = await visit('/dispo/nachweis',dispo,savedFields);
+  assert.equal(stale.status,422);
+  assert.match(await stale.text(),/Der Nachweis hat sich geändert/);
+  const withdrawn = await visit('/dispo/nachweis-zuruecknehmen',dispo,{ ...await fields(10),personalfilter:search });
+  assert.equal(withdrawn.status,303);
+  assert.equal(withdrawn.headers.get('location'),locationFor(10));
+  assert.ok((await (await visit(locationFor(10),dispo)).text()).includes(`href="${returnLink}"`));
+  await check(list,[first.id]);
+  const last = await visit('/dispo/nachweis',dispo,{ ...await fields(11),personalfilter:search });
+  assert.equal(last.headers.get('location'),locationFor(11));
+  const lastHtml = await (await visit(locationFor(11),dispo)).text();
+  assert.ok(lastHtml.includes('id="nachweis-11" tabindex="-1" data-entry-focus="true"'));
+  assert.ok(lastHtml.includes(`href="${returnLink}"`));
+  assert.match(await check(list,[]),/Filter zurücksetzen/);
+  const lastWithdrawal = await visit('/dispo/nachweis-zuruecknehmen',dispo,{ ...await fields(11),personalfilter:search });
+  assert.equal(lastWithdrawal.headers.get('location'),locationFor(11));
+  await check(list,[]);
+  for (const cookie of [staff,undefined]) assert.equal((await visit(locationFor(11),cookie)).status,303);
+  const fakeFilter = await visit('/dispo/nachweis',dispo,{ ...await fields(10),personalfilter:'https://example.test?profil=100&status=unknown' });
+  assert.equal(fakeFilter.headers.get('location'),`/dispo?profil=${first.id}&nachweis=10#nachweis-10`);
+  assert.doesNotMatch(await (await visit(fakeFilter.headers.get('location')!,dispo)).text(),/Zur gefilterten Personalliste/);
 });

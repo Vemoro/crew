@@ -1,6 +1,7 @@
 import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
+import { readStaffFilters, reviewStaffFilter, staffFilterQuery } from '../server/staff-filters';
 import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import type { DeskDraft } from '../server/desk-projects';
@@ -22,7 +23,10 @@ type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_sus
   & { application_revision: number; proofs: ProofSnapshot | null };
 type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
 
-async function staffReview(db: Query, person: Staff, formContext: string, today: string, failure?: Failure, selected = false, reviewTarget?: string) {
+async function staffReview(db: Query, person: Staff, formContext: string, today: string, options: {
+  failure?: Failure; selected: boolean; reviewTarget?: string; staffFilter: string;
+}) {
+  const { failure, selected, reviewTarget, staffFilter } = options;
   const { qualifications, requests } = person.proofs ?? await loadProofSnapshot(db, person.id, true);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const nameError = failure?.type === 'request' && failure.field === 'name' ? failure.message : undefined;
@@ -37,7 +41,8 @@ async function staffReview(db: Query, person: Staff, formContext: string, today:
     <p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
     {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
     {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
-    <Qualifications entries={qualifications} today={today} reviewContext={formContext} focusId={focusQualification}/><Requests entries={requests} actions={(request,index) => (request.state === 'open' || request.state === 'replacement_required') &&
+    <Qualifications entries={qualifications} today={today} reviewContext={formContext} focusId={focusQualification}
+      staffFilter={staffFilter}/><Requests entries={requests} actions={(request,index) => (request.state === 'open' || request.state === 'replacement_required') &&
       <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
         action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
         detail={<><p><strong>{request.name}</strong> · {person.name}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
@@ -289,7 +294,8 @@ function StaffFilters({ query, status, proofPending }: { query: string; status: 
 }
 
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions, readingTime?: Date) {
-  const proofPending = filters?.get('nachweisstatus') === 'in-pruefung';
+  const staffFilters = readStaffFilters(filters);
+  const { query, status, proofPending } = staffFilters;
   const [staff,events,shifts] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
       CASE WHEN $1 AND EXISTS (
@@ -299,19 +305,20 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     rows<CrewEvent & { desk_origin?: string; desk_project?: string }>(db,`SELECT e.*,d.origin AS desk_origin,d.project AS desk_project
       FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id ORDER BY e.id DESC`), planningShifts(db),
   ]);
-  const query = filters?.get('suche')?.trim().slice(0,254) ?? '';
-  const requestedStatus = filters?.get('status');
-  const status = requestedStatus === 'pending' || requestedStatus === 'active' ? requestedStatus : '';
   const needle = query.toLocaleLowerCase('de-DE');
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
     (!proofPending || person.proofs !== null) &&
     (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
   const reviewTarget = filters?.get('nachweis') ?? undefined;
+  const listFilter = staffFilterQuery(staffFilters);
+  const reviewFilter = reviewStaffFilter(filters?.get('personalfilter'));
   const time = readingTime ?? new Date();
   const today = localCalendarDate(time, timezone);
-  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,
-    failure?.person === person.id ? failure : undefined, person.id === openPerson,
-    person.id === openPerson ? reviewTarget : undefined)));
+  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,{
+    failure: failure?.person === person.id ? failure : undefined, selected: person.id === openPerson,
+    reviewTarget: person.id === openPerson ? reviewTarget : undefined,
+    staffFilter: person.id === openPerson && reviewTarget ? reviewFilter || listFilter : listFilter,
+  })));
   const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
   const now = time.toISOString();
   const ambiguous = ambiguousShiftIds(shifts, shift => shiftLabel(shift, timezone));
