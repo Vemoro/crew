@@ -101,6 +101,13 @@ try {
   await adminNav.getByRole("group", { name: "Einsatzplanung" }).getByRole("link", { name: "Einsätze" }).waitFor();
   await adminNav.getByRole("group", { name: "Konto und Hilfe" }).getByRole("button", { name: "Abmelden" }).waitFor();
   assert.equal(await adminNav.getByRole("link").first().textContent(), "Übersicht");
+  const qualificationFilter = admin.getByLabel("Geprüfte Qualifikation");
+  await qualificationFilter.fill("ü".repeat(670));
+  await admin.getByRole("button", { name: "Personal filtern" }).click();
+  await admin.locator('input[name="qualifikation"][aria-invalid="true"]').waitFor();
+  await admin.waitForFunction(() => document.activeElement?.getAttribute("name") === "qualifikation", undefined, { timeout: 5000 });
+  await admin.getByRole("link", { name: "Filter zurücksetzen", exact: true }).click();
+  assert.equal(await qualificationFilter.inputValue(), "");
   await admin.getByText("Mira Nord", { exact: false }).first().click();
   await admin.getByLabel("Entscheidung").selectOption("active");
   await admin.getByRole("button", { name: "Entscheidung speichern" }).click();
