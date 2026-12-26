@@ -81,6 +81,7 @@ async function erasePerson(db: Query, email: string, confirmedId: number) {
   await db.query('DELETE FROM qualifications WHERE person=$1', [person.id]);
   await db.query('DELETE FROM invitations WHERE person=$1', [person.id]);
   await db.query('DELETE FROM responses WHERE person=$1', [person.id]);
+  await db.query('DELETE FROM unavailable_days WHERE person=$1', [person.id]);
   await db.query('DELETE FROM people WHERE id=$1', [person.id]);
   return true;
 }

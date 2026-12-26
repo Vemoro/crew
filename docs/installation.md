@@ -88,11 +88,13 @@ Schema 11 ergänzt nicht verfügbare Tage im Poolprofil. Vorhandene Freitexte, E
 
 ### Wechsel zwischen 0.1.2.0 und 0.1.3.0
 
+Der direkte Wechsel über dieselbe Datenbank gilt, wenn beide Quellpakete PostgreSQL-Schema 10 verwenden. Für einen Entwicklungsstand mit Schema 11 gilt der Rückweg aus dem Absatz zu Schema 11.
+
 Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennung. Verwende dieselbe Kennung beim neuen Quellstand mit `-p`. Übernimm die bisherige Betriebsumgebung einschließlich `.env` oder `--env-file`, gegebenenfalls vorhandene Compose-Ergänzungen und dasselbe PostgreSQL-Volume. Der Standard-Projektname kann sich beim Entpacken in ein neues Verzeichnis ändern.
 
 Stoppe und sichere den bisherigen Dienst wie oben beschrieben. Führe Build, Migration und Start aus dem entpackten Quellstand mit der bisherigen Projektkennung aus. Hinter der Zugriffssperre prüfst du `/ready`, die Anmeldung und einen bekannten Einsatz im vorhandenen Bestand.
 
-Beide Versionen verwenden PostgreSQL-Schema 10. Für die Rückkehr auf 0.1.2.0 stoppe den Webdienst und sichere den aktuellen Stand. Baue das Image erneut aus dem geprüften Quellstand von 0.1.2.0 und starte es mit derselben Betriebsumgebung und Datenbank. Bei Compose erzwingt `up --build -d crew` den Build vor dem Start. So bleiben Einträge seit dem Update erhalten. Wenn die Datenbank selbst beschädigt ist, verwende den [getrennten Wiederanlauf aus einer Sicherung](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel). Prüfe vor der Freigabe erneut Bereitschaft, Anmeldung, Bestand und die angezeigte Version 0.1.2.0.
+Für die Rückkehr auf 0.1.2.0 stoppe den Webdienst und sichere den aktuellen Stand. Baue das Image erneut aus dem geprüften Quellstand von 0.1.2.0 und starte es mit derselben Betriebsumgebung und Datenbank. Bei Compose erzwingt `up --build -d crew` den Build vor dem Start. So bleiben Einträge seit dem Update erhalten. Wenn die Datenbank selbst beschädigt ist, verwende den [getrennten Wiederanlauf aus einer Sicherung](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel). Prüfe vor der Freigabe erneut Bereitschaft, Anmeldung, Bestand und die angezeigte Version 0.1.2.0.
 
 ## Zugang sperren oder wiederherstellen
 

@@ -67,6 +67,10 @@ test('Readiness prüft Sitzungen über beide Laufzeitverbindungen und Rückmeldu
   await pool.query('ALTER TABLE unavailable_days DROP CONSTRAINT unavailable_days_person_day_key');
   await check(handle,500);
   await pool.query('ALTER TABLE unavailable_days ADD UNIQUE(person,day)');
+  await check(handle,200);
+  await pool.query('ALTER TABLE unavailable_days ADD CONSTRAINT unavailable_days_deferred UNIQUE(person,day) DEFERRABLE');
+  await check(handle,500);
+  await pool.query('ALTER TABLE unavailable_days DROP CONSTRAINT unavailable_days_deferred');
   const limitedAuth=createCrewHandler(pool,limited,config);
   const limitedBusiness=createCrewHandler(limited,pool,config);
   await check(limitedAuth,200);

@@ -95,6 +95,7 @@ test('Personal verwaltet nur eigene Tage, die Dispo kann trotz Hinweis einteilen
     cli('export', person.email, output);
     assert.deepEqual(JSON.parse(readFileSync(join(output,'profil.json'),'utf8')).unavailable_days, dates);
   }
+  await pool.query('ALTER TABLE unavailable_days DROP CONSTRAINT unavailable_days_person_fkey');
   cli('erase', mira.email, String(mira.id));
   assert.deepEqual((await days()).map(row => [row.person,row.day]), [[lena.id,'2099-07-16']]);
   cli('erase', lena.email, String(lena.id));
