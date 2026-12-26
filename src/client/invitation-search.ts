@@ -21,7 +21,12 @@ for (const search of document.querySelectorAll<HTMLElement>('[data-invitation-se
 
   input.addEventListener('input', filter);
   input.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+    if (event.isComposing) return;
+    if (event.key === 'Enter') event.preventDefault();
+    if (event.key === 'Escape' && dialog.open) {
+      event.preventDefault();
+      dialog.close();
+    }
   });
   dialog.addEventListener('close', () => {
     input.value = '';
