@@ -1,5 +1,5 @@
 import { adminFailure } from './admin-failure';
-import { isCalendarDate } from './calendar';
+import { readOfferFilters } from '../views/offer-filters';
 import type { Pool } from 'pg';
 import { passwordView, versionView } from '../views/account';
 import { adminHome, adminShiftPage } from '../views/admin';
@@ -123,11 +123,9 @@ function returnShift(value: unknown) {
 
 function profileQuery(context: string, query: URLSearchParams) {
   const requestKey = query.get('nachforderung') ?? undefined;
-  const day = query.get('schichttag');
-  const offerDay = day && isCalendarDate(day) ? day : undefined;
   const replacementId = requestKey === undefined ? recordId(query.get('nachweis')) : undefined;
   const legacyRef = !requestKey && !replacementId ? shiftQualificationRef(query.get('nachweis-schicht'), query.get('anforderung')) : undefined;
-  return { formContext: context, replacementId, requestKey, legacyRef, offerDay, invalidOfferDay: Boolean(day && !offerDay) };
+  return { formContext: context, replacementId, requestKey, legacyRef, offerFilters: readOfferFilters(query) };
 }
 
 const pdfHeaders = { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="qualifikationsnachweis.pdf"' };
@@ -293,7 +291,7 @@ function createFailureHandler(pool: Pool, config: ReturnType<typeof webConfig>, 
     if (planning) return planning;
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
-      return (error instanceof ShiftStartedError ? null : await shiftView(pool, user, shift, timezone, context, interestFailure(error, form))) ?? notice(message, user, context, responseReturn);
+      return (error instanceof ShiftStartedError ? null : await shiftView(pool, user, shift, timezone, context, { failure: interestFailure(error, form) })) ?? notice(message, user, context, responseReturn);
     }
     return notice(message, user, context, failureReturn(user, path, error, form));
   }

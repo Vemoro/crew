@@ -26,8 +26,8 @@ test('Das Demo-Personalportal zeigt Fachinformationen ohne Bearbeitungsaktionen'
   const timezone = 'Europe/Berlin';
   const now = new Date('2099-01-01T10:00:00Z');
   const overview = await staffHome(pool, staff, timezone, { formContext: context, demo: true }, now);
-  const detail = await shiftView(pool, staff, 12, timezone, context, undefined, now.toISOString(), true);
-  const legacy = await shiftView(pool, staff, 15, timezone, context, undefined, now.toISOString(), true);
+  const detail = await shiftView(pool, staff, 12, timezone, context, { readingTime: now.toISOString(), demo: true });
+  const legacy = await shiftView(pool, staff, 15, timezone, context, { readingTime: now.toISOString(), demo: true });
   assert.ok(detail);
   assert.ok(legacy);
 
