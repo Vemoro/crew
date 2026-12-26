@@ -115,7 +115,7 @@ test("Schichtinteresse ist an die geladene Rückmeldung und die Anmeldesitzung g
   const beforeLastPlacement = await load(sameAccount, 4);
   await db.query("INSERT INTO responses (shift,person,status,answers) VALUES (4,$1,'assigned','[]')", [leni.id]);
   const portal = await visit("/", sameAccount);
-  assert.match(portal.text, /href="\/schichten\/4">Für die Nachbesetzung vormerken/);
+  assert.match(portal.text, /href="\/schichten\/4" aria-label="Für die Nachbesetzung vormerken: [^"]+">Für die Nachbesetzung vormerken/);
   const full = await visit("/schichten/4", sameAccount);
   assert.match(full.text, /Für die Nachbesetzung vormerken[\s\S]*Alle Plätze sind belegt[\s\S]*Interesse für die Nachbesetzung melden/);
   assert.equal((await visit("/interesse", sameAccount, beforeLastPlacement)).status, 303);

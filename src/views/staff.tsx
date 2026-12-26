@@ -6,7 +6,7 @@ import { replyFormRevision } from '../server/forms';
 import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, portalShifts, type PortalShift, type Shift } from '../server/planning';
 import { qualificationRequestKey, type Qualification, type QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, date, money, page, valueOf, type StatusName } from './ui';
+  Submit, ambiguousShiftIds, date, money, page, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -146,9 +146,17 @@ function ShiftList<Item extends Shift>({ shifts, render, timezone, empty }: { sh
     <ShiftFacts shift={shift} timezone={timezone}/>{render(shift)}</li>)}</ul> : <Empty>{empty}</Empty>;
 }
 
-function Offer({ shift, missing }: { shift: Shift; missing: string[] }) {
-  return <>{missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
-    <a href={`/schichten/${shift.id}`}>{shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen'}</a></>;
+function offerLabel(shift: Shift, timezone: string) {
+  return `${shift.event_title} · ${shift.title} · ${date(shift.starts, timezone)} bis ${date(shift.ends, timezone)}`;
+}
+
+function Offer({ shift, missing, timezone, repeated }: { shift: Shift; missing: string[]; timezone: string; repeated: boolean }) {
+  const action = shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen';
+  const identifier = `Schicht #${shift.id}`;
+  const label = `${action}: ${offerLabel(shift, timezone)}${repeated ? ` · ${identifier}` : ''}`;
+  return <>{repeated && <p className="muted">{identifier}</p>}
+    {missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
+    <a href={`/schichten/${shift.id}`} aria-label={label}>{action}</a></>;
 }
 
 function Cancellation({ shift, revision, formContext }: { shift: Shift; revision: number; formContext: string }) {
@@ -194,6 +202,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const open = shifts.filter(shift => shift.offered && (shift.reply_status === null || !['assigned','interested'].includes(state(shift))));
   const shownOffers = day ? open.filter(shift => localCalendarDate(new Date(shift.starts), timezone) <= day
     && localCalendarDate(new Date(Date.parse(shift.ends) - 1), timezone) >= day) : open;
+  const ambiguousOffers = ambiguousShiftIds(shownOffers, shift => offerLabel(shift, timezone));
   const verified = qualifications.filter(qualification => qualification.verified === 1);
   const missingNames = (shift: Shift) => missingRequirementsForShift(shift, verified, timezone).map(requirement => requirement.name);
   const upcomingProofs = new Map(upcoming
@@ -220,7 +229,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     <Box title="Offene Schichten" id="schichten"><OfferDayFilter day={day} invalid={invalidOfferDay} timezone={timezone}/>
       <ShiftList shifts={shownOffers} timezone={timezone} empty={day ? 'Keine offenen Schichtangebote für diesen Tag.'
         : 'Zurzeit gibt es keine neuen Schichtangebote für dich.'}
-      render={shift => <Offer shift={shift} missing={missingRequirementsForShift(shift, verified, timezone)
+      render={shift => <Offer shift={shift} timezone={timezone} repeated={ambiguousOffers.has(shift.id)} missing={missingRequirementsForShift(shift, verified, timezone)
         .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>}/></Box>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
       render={shift => <>{replyStatus(shift)}

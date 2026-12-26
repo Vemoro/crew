@@ -27,6 +27,21 @@ export function date(value: string, timezone: string) {
   return offset ? `${label} (UTC${offset})` : label;
 }
 
+export function visibleText(value: string) {
+  return value.normalize().replace(/\s+/g, ' ').trim();
+}
+
+export function ambiguousShiftIds(shifts: Shift[], labelOf: (shift: Shift) => string) {
+  const idsByLabel = new Map<string, number[]>();
+  for (const shift of shifts) {
+    const label = visibleText(labelOf(shift));
+    const ids = idsByLabel.get(label);
+    if (ids) ids.push(shift.id);
+    else idsByLabel.set(label, [shift.id]);
+  }
+  return new Set([...idsByLabel.values()].filter(ids => ids.length > 1).flat());
+}
+
 export function Status({ state }: { state: StatusName }) {
   return <span className={`status ${tones[state] ?? 'neutral'}`}><span aria-hidden="true"/>{labels[state]}</span>;
 }

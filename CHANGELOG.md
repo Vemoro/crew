@@ -1,5 +1,23 @@
 # Änderungen in Crew
 
+## 0.1.3.0
+
+### Personalportal
+
+- Offene Schichtangebote lassen sich nach Kalendertag in der Crew-Zeitzone filtern. Der Filter erfasst auch Schichten, die über Mitternacht laufen.
+- Die Detail-Links offener Angebote nennen Einsatz, Schicht und Termin für Screenreader. Wenn Angebote gleich heißen und dieselben Zeiten zeigen, steht zusätzlich die Schichtkennung auf der Karte und im Linknamen.
+- Im Schichtdetail stammen die eigene Rückmeldung, der Einladungszugriff und die angezeigte Belegung aus demselben Datenbank-Lesestand.
+
+### Disposition
+
+- Veröffentlichte Schichten erhalten ab dem Schichtbeginn den Status „Läuft“. Ihr Empfängerkreis bleibt sichtbar.
+- Die Personalansicht liest Nachweise und Nachforderungen je Profil gemeinsam, damit bei parallelen Prüfungen keine widersprüchlichen Zustände erscheinen.
+- Mehrzeilige Einsatzhinweise lassen sich bis zur gleichen Textgrenze wie einzeilige Hinweise speichern.
+
+### Betrieb
+
+- Das PostgreSQL-Schema bleibt gegenüber 0.1.2.0 auf Version 10. Die [Aktualisierungsanleitung](docs/installation.md#bestehende-postgresql-installation-aktualisieren) beschreibt Sicherung und Abnahme.
+
 ## 0.1.2.0
 
 ### Personalportal
