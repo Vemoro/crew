@@ -13,6 +13,8 @@ import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } fr
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
 import { createReadinessHandler } from './readiness';
 import { qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
+import { QualificationLineError, requirePublishableQualifications } from './qualification-names';
+import { shiftQualificationRef } from './shift-qualification';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
 
@@ -22,6 +24,7 @@ const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
 
 function staffFormReturn(user: Person, path: string, form?: FormData) {
   if (path === '/absagen' || path === '/interesse' || path === '/einladung-ablehnen') return responseReturn;
+  if (path === '/qualifikation' && form?.has('qualificationShift')) return { href: '/#schichten', label: 'Zu den offenen Schichten' };
   if (path === '/qualifikation' && form?.has('requestKey')) return user.status === 'active'
     ? { href: '/#aufgaben', label: 'Zu den aktuellen Nachweisaufgaben' }
     : { href: '/#bewerbungen', label: 'Zu meiner Bewerbung' };
@@ -104,7 +107,9 @@ function returnShift(value: unknown) {
 
 function profileQuery(context: string, query: URLSearchParams) {
   const requestKey = query.get('nachforderung') ?? undefined;
-  return { formContext: context, replacementId: requestKey === undefined ? recordId(query.get('nachweis')) : undefined, requestKey };
+  const replacementId = requestKey === undefined ? recordId(query.get('nachweis')) : undefined;
+  const legacyRef = !requestKey && !replacementId ? shiftQualificationRef(query.get('nachweis-schicht'), query.get('anforderung')) : undefined;
+  return { formContext: context, replacementId, requestKey, legacyRef };
 }
 
 const pdfHeaders = { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="qualifikationsnachweis.pdf"' };
@@ -134,13 +139,14 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
   if (event && ['/dispo/schicht', '/dispo/einsatz-korrigieren'].includes(path) && await first(pool, 'SELECT 1 FROM events WHERE id=$1', [event])) {
     return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message,
       form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined,
-      timeErrors: error instanceof ShiftTimeInputError ? error.fields : undefined };
+      timeErrors: error instanceof ShiftTimeInputError ? error.fields : undefined, line: error instanceof QualificationLineError ? error.line : undefined };
   }
-  if (shift && path === '/dispo/schicht-bearbeiten' && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
-    const formError = error instanceof FormFieldError || error instanceof ShiftTimeInputError;
+  if (shift && (path === '/dispo/schicht-bearbeiten' || path === '/dispo/sichtbarkeit' && error instanceof QualificationLineError)
+    && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
+    const formError = path === '/dispo/schicht-bearbeiten' && (error instanceof FormFieldError || error instanceof ShiftTimeInputError);
     return { type: 'draft-edit', shift, message, form: formError ? form : undefined,
       field: error instanceof FormFieldError ? error.field : undefined,
-      timeErrors: error instanceof ShiftTimeInputError ? error.fields : undefined };
+      timeErrors: error instanceof ShiftTimeInputError ? error.fields : undefined, line: error instanceof QualificationLineError ? error.line : undefined };
   }
   if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen',
     '/dispo/einladung-zuruecknehmen','/dispo/sichtbarkeit'].includes(path)
@@ -170,11 +176,12 @@ async function reviewPublication(pool: Pool, session: string, form: FormData, ti
   const shift = id(form, 'shift');
   const audience = publishAudience(form.get('audience'));
   const revision = id(form, 'revision');
-  const draft = await first<PublishDraft>(pool,
-    `SELECT s.title,e.title AS event_title,s.starts,s.ends FROM shifts s JOIN events e ON e.id=s.event
+  const draft = await first<PublishDraft & { requirements: string }>(pool,
+    `SELECT s.title,e.title AS event_title,s.starts,s.ends,s.requirements FROM shifts s JOIN events e ON e.id=s.event
      WHERE s.id=$1 AND s.placement_revision=$2 AND s.visibility='draft'
        AND s.starts::timestamptz>statement_timestamp() AND s.cancelled_at IS NULL`, [shift, revision]);
   requireInput(draft, 'Der Schichtentwurf hat sich geändert, wurde bereits veröffentlicht oder hat begonnen.');
+  requirePublishableQualifications(draft.requirements);
   return publishShiftPreview(current, shift, revision, draft, audience, formSessionContext(session), timezone);
 }
 
@@ -195,6 +202,15 @@ function noticePage(message: string, registrationOpen: boolean, user?: Person, f
   link = { href: user?.role === 'admin' ? '/dispo' : '/', label: 'Zur Übersicht' }) {
   return page({ user, formContext, registrationOpen, title: 'Hinweis', children:
     <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={link.href}>{link.label}</a></div> });
+}
+
+function qualificationFailure(error: InputError, form: FormData, context: string): Parameters<typeof staffHome>[3] {
+  const field = error instanceof EvidenceInputError ? error.field
+    : error instanceof FormFieldError && error.field === 'name' ? 'name' : undefined;
+  const legacyRef = shiftQualificationRef(form.get('qualificationShift'), form.get('qualificationLine'));
+  return field ? { formContext: context, evidenceFailure: { message: error.message, form, field },
+    replacementId: recordId(form.get('qualification')), requestKey: qualificationFormKey(form), legacyRef }
+    : { formContext: context, qualificationError: error.message, legacyRef };
 }
 
 function interestFailure(error: InputError, form: FormData) {
@@ -273,10 +289,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (error instanceof AvailabilityConflictError && user?.role === 'staff') {
       return staffHome(pool, user, timezone, { formContext: context, availabilityConflict: { message, value: error.value } });
     }
-    if (user?.role === 'staff' && form && (error instanceof EvidenceInputError || error instanceof QualificationEditError)) {
-      return staffHome(pool, user, timezone, error instanceof EvidenceInputError
-        ? { formContext: context, evidenceFailure: { message, form, field: error.field }, replacementId: recordId(form.get('qualification')), requestKey: qualificationFormKey(form) }
-        : { formContext: context, qualificationError: message });
+    if (user?.role === 'staff' && form && path === '/qualifikation' && (error instanceof EvidenceInputError ||
+      error instanceof QualificationEditError || error instanceof FormFieldError && error.field === 'name')) {
+      return staffHome(pool, user, timezone, qualificationFailure(error, form, context));
     }
     if (path === '/anmelden' || (!user && path === '/registrieren')) return authView(path, registrationOpen,
       { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined, switchingAccount: Boolean(user), staleSession });

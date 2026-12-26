@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { first, type Query } from './db';
-import { EvidenceInputError, QualificationEditError, requireInput } from './inputs';
+import { EvidenceInputError, QualificationEditError, qualificationName, requireInput } from './inputs';
 
 export interface Qualification {
   id: number; person: number; name: string; valid_until: string; verified: number; revision: number; has_evidence: boolean;
@@ -21,10 +21,15 @@ export function qualificationRequestKey(context: string, request: Pick<Qualifica
 export async function requireOpenQualificationRequest(db: Query, person: number, target: string | number,
   context: FormDataEntryValue | null, key: FormDataEntryValue | null) {
   requireInput(typeof context === 'string' && typeof key === 'string', qualificationRequestUnavailable);
-  const name = typeof target === 'number' ? '(SELECT name FROM qualifications WHERE id=$2 AND person=$1)' : '$2';
-  const request = await first<Pick<QualificationRequest, 'name' | 'revision'>>(db, `SELECT name,revision
-    FROM qualification_requests WHERE person=$1 AND name=${name} AND state='open'`, [person, target]);
-  requireInput(request && qualificationRequestKey(context, request) === key, qualificationRequestUnavailable);
+  const name = typeof target === 'number'
+    ? '(SELECT get_name.name FROM qualifications get_name WHERE id=$2 AND person=$1)'
+    : 'ANY($2::text[])';
+  const candidates = typeof target === 'number' ? target : [target, qualificationName(target)];
+  const requests = await db.query<Pick<QualificationRequest, 'name' | 'revision'>>(`SELECT name,revision
+    FROM qualification_requests WHERE person=$1 AND name=${name} AND state='open'`, [person, candidates]);
+  const request = requests.rows.find(value => qualificationRequestKey(context, value) === key);
+  requireInput(request, qualificationRequestUnavailable);
+  return request.name;
 }
 
 const nextId = `(SELECT greatest(coalesce((SELECT max(id) FROM qualifications),0),greatest)+1

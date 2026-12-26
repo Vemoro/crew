@@ -47,5 +47,5 @@ export function verifyPasswordLength(password: string) {
 }
 
 export function qualificationName(value: string) {
-  return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de');
+  return value.normalize('NFKC').toLocaleLowerCase('de').normalize('NFKC').trim().replace(/\s+/g, ' ');
 }

@@ -347,7 +347,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
-      <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id)}
+      <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id, template)}
         formContext={formContext} template={template} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
       {historyViews.length > 0 && <details data-shift-history="true" open={history.some(shift => shift.id === failure?.shift)}>
         <summary>Frühere und zurückgenommene Schichten</summary>{historyViews}</details>}</article>;

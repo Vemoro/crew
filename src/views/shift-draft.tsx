@@ -7,6 +7,7 @@ export interface ShiftFormFailure {
   message: string;
   form?: FormData;
   field?: string;
+  line?: number;
   timeErrors?: ShiftTimeErrors;
 }
 
@@ -45,9 +46,9 @@ function ShiftFields({ timezone, form, failure }: { timezone: string; form?: For
         <Field title="Vergütung pro Person in Euro" error={error('pay')}>{control => <input {...control} name="pay" inputMode="decimal"
           maxLength={10} required autoFocus={Boolean(error('pay'))} defaultValue={valueOf(form,'pay')}/>}</Field></div>
       <Field title="Vor Bewerbung nötig (eine Qualifikation pro Zeile)" error={error('apply')}>{control => <textarea {...control}
-        name="apply" maxLength={2000} autoFocus={Boolean(error('apply'))} defaultValue={valueOf(form,'apply')}/>}</Field>
+        name="apply" data-error-line={error('apply') ? failure?.line : undefined} maxLength={Math.max(2000, valueOf(form,'apply').length)} autoFocus={Boolean(error('apply'))} defaultValue={valueOf(form,'apply')}/>}</Field>
       <Field title="Vor Einteilung nötig (eine Qualifikation pro Zeile)" error={error('assign')}>{control => <textarea {...control}
-        name="assign" maxLength={2000} autoFocus={Boolean(error('assign'))} defaultValue={valueOf(form,'assign')}/>}</Field>
+        name="assign" data-error-line={error('assign') ? failure?.line : undefined} maxLength={Math.max(2000, valueOf(form,'assign').length)} autoFocus={Boolean(error('assign'))} defaultValue={valueOf(form,'assign')}/>}</Field>
       <Field title="Pflichtfragen (eine Frage pro Zeile)" hint="Bis zu zehn Fragen mit je 200 Zeichen." error={error('questions')}>
         {control => <textarea {...control} name="questions"
           autoFocus={Boolean(error('questions'))} defaultValue={valueOf(form,'questions')}/>}</Field>
