@@ -10,6 +10,11 @@ export interface Qualification {
 export interface QualificationRequest { name: string; note: string; state: 'open' | 'submitted' | 'replacement_required' | 'done' | 'withdrawn'; revision: number }
 
 export const qualificationRequestUnavailable = 'Diese Nachforderung ist nicht mehr verfügbar.';
+const replacementRequestPrefix = 'ersatz-';
+
+export function isReplacementRequestKey(key?: string) {
+  return Boolean(key?.startsWith(replacementRequestPrefix));
+}
 
 export function qualificationReviewLocation({ id, person }: Pick<Qualification, 'id' | 'person'>, filter?: FormDataEntryValue | null) {
   const params = new URLSearchParams({ profil:String(person), nachweis:String(id) });
@@ -18,20 +23,24 @@ export function qualificationReviewLocation({ id, person }: Pick<Qualification, 
   return `/dispo?${params}#nachweis-${id}`;
 }
 
-export function qualificationRequestKey(context: string, request: Pick<QualificationRequest, 'name' | 'revision'>) {
-  return createHash('sha256').update('crew-request-name\0').update(JSON.stringify([context, request.name, request.revision])).digest('hex');
+export function qualificationRequestKey(context: string, request: Pick<QualificationRequest, 'name' | 'revision'>, replacementId?: number) {
+  const binding: Array<string | number> = [context, request.name, request.revision];
+  if (replacementId !== undefined) binding.push(replacementId);
+  const digest = createHash('sha256').update('crew-request-name\0').update(JSON.stringify(binding)).digest('hex');
+  return replacementId === undefined ? digest : replacementRequestPrefix + digest;
 }
 
-export async function requireOpenQualificationRequest(db: Query, person: number, target: string | number,
+export async function requireQualificationRequest(db: Query, person: number, target: string | number,
   context: FormDataEntryValue | null, key: FormDataEntryValue | null) {
   requireInput(typeof context === 'string' && typeof key === 'string', qualificationRequestUnavailable);
-  const name = typeof target === 'number'
-    ? '(SELECT get_name.name FROM qualifications get_name WHERE id=$2 AND person=$1)'
-    : 'ANY($2::text[])';
-  const candidates = typeof target === 'number' ? target : [target, qualificationName(target)];
-  const requests = await db.query<Pick<QualificationRequest, 'name' | 'revision'>>(`SELECT name,revision
-    FROM qualification_requests WHERE person=$1 AND name=${name} AND state='open'`, [person, candidates]);
-  const request = requests.rows.find(value => qualificationRequestKey(context, value) === key);
+  const existingProof = typeof target === 'number';
+  const name = existingProof ? '(SELECT name FROM qualifications WHERE id=$2 AND person=$1)' : 'ANY($2::text[])';
+  const candidates = existingProof ? target : [target, qualificationName(target)];
+  const requests = await db.query<Pick<QualificationRequest, 'name' | 'revision' | 'state'>>(`SELECT name,revision,state
+    FROM qualification_requests WHERE person=$1 AND name=${name}
+    AND (state='open' OR ($3::boolean AND state='replacement_required'))`, [person, candidates, existingProof]);
+  const request = requests.rows.find(value => qualificationRequestKey(context, value,
+    value.state === 'replacement_required' && existingProof ? target : undefined) === key);
   requireInput(request, qualificationRequestUnavailable);
   return request.name;
 }

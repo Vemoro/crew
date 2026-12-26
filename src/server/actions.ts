@@ -5,7 +5,7 @@ import { localCalendarDate } from './calendar';
 import { eventCreationRequest, expiration, field, id, lines, multilineField, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation } from './planning';
-import { qualificationRequestUnavailable, qualificationReviewLocation, replaceQualification, requestQualification, requireOpenQualificationRequest,
+import { qualificationRequestUnavailable, qualificationReviewLocation, replaceQualification, requestQualification, requireQualificationRequest,
   reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { draftRequirements, newQualificationName, requirePublishableQualifications } from './qualification-names';
 import { shiftAttempt } from './shift-attempt';
@@ -26,7 +26,7 @@ async function qualificationSubmissionName(db: Query, user: Person, form: FormDa
     requireInput(!form.has('qualificationShift'), qualificationRequestUnavailable);
     const target = replacement ? taskQualificationId(form) : form.get('name');
     requireInput(typeof target === 'number' || typeof target === 'string' && !target.includes('\0'), qualificationRequestUnavailable);
-    return requireOpenQualificationRequest(db, user.id, target, form.get('formContext'), form.get('requestKey'));
+    return requireQualificationRequest(db, user.id, target, form.get('formContext'), form.get('requestKey'));
   }
   if (form.has('qualificationShift')) {
     requireInput(user.status === 'active', shiftQualificationUnavailable);
