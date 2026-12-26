@@ -9,7 +9,7 @@ import { writeTransaction } from "../src/server/db";
 import { checkEvidence } from "./browser-evidence";
 import { checkFreePlaces, checkMobilePlanning } from "./browser-mobile";
 import { checkDisconnection, checkInstallability } from "./browser-pwa";
-import { checkAccessibility, checkMobileNavigation } from "./browser-accessibility";
+import { checkAccessibility, checkFilteredMobileNavigation, checkMobileNavigation } from "./browser-accessibility";
 
 export type ShowScreenshot = (page: Page, name: string, fullPage?: boolean) => Promise<void>;
 
@@ -254,6 +254,7 @@ try {
   await staffMobile.emulateMedia({ colorScheme: "light" });
   await show(staffMobile, "personal-handy-hell");
   await checkMobileNavigation(staffMobile, show);
+  await checkFilteredMobileNavigation(staffMobile, future);
   await staffMobile.setViewportSize({ width: 360, height: 800 });
   const estimate = staffMobile.locator(".overview strong").nth(1);
   const amountFits = await estimate.evaluate(element => {

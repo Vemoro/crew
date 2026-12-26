@@ -61,7 +61,7 @@ const mobileMenu = document.querySelector<HTMLDetailsElement>('.mobile-nav');
 const confirmationCancel = document.querySelector<HTMLButtonElement>('[data-confirmation-cancel]');
 const trigger = mobileMenu?.querySelector('summary');
 const navigationLinks = [...document.querySelectorAll<HTMLAnchorElement>('.sidebar nav a')];
-const desktopPanel = document.querySelector('.desktop-nav');
+const desktopPanel = document.querySelector<HTMLElement>('.desktop-nav');
 let lastFocused = document.activeElement;
 
 document.addEventListener('focusin', event => {
@@ -131,10 +131,12 @@ document.addEventListener('keydown', event => {
 });
 function sectionQuery(search: string) {
   const params = new URLSearchParams(search);
-  for (const key of ['suche', 'status', 'nachweisstatus', 'qualifikation', 'einsatzsuche']) {
+  for (const key of ['suche', 'status', 'nachweisstatus', 'qualifikation', 'einsatzsuche', 'ort', 'schichttag']) {
     const values = params.getAll(key);
     if (values.length !== 1) continue;
-    const value = ['suche', 'einsatzsuche', 'qualifikation'].includes(key) ? values[0].trim() : values[0];
+    let value = values[0];
+    if (['suche', 'einsatzsuche', 'qualifikation'].includes(key)) value = value.trim();
+    if (key === 'ort') value = value.replace(/\r\n?/g, '\n');
     if (value) params.set(key, value);
     else params.delete(key);
   }
@@ -142,7 +144,7 @@ function sectionQuery(search: string) {
   return params.toString();
 }
 
-mobileMenu?.addEventListener('click', event => {
+function followSectionLink(event: MouseEvent) {
   const link = event.target instanceof Element ? event.target.closest('a') : undefined;
   if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const destination = new URL(link.href);
@@ -153,8 +155,11 @@ mobileMenu?.addEventListener('click', event => {
   event.preventDefault();
   if (destination.href !== location.href) history.pushState(null, '', destination);
   markCurrentSection();
-  mobileMenu.open = false;
+  if (mobileMenu) mobileMenu.open = false;
   target.tabIndex = -1;
   target.focus({ preventScroll: true });
   target.scrollIntoView();
-});
+}
+
+mobileMenu?.addEventListener('click', followSectionLink);
+if (location.pathname === '/') desktopPanel?.addEventListener('click', followSectionLink);

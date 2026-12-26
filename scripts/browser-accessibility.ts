@@ -49,3 +49,23 @@ export async function checkMobileNavigation(page: Page, show: ShowScreenshot) {
   await page.setViewportSize(viewport);
   await page.waitForFunction(() => document.activeElement?.matches('.mobile-nav summary'));
 }
+
+export async function checkFilteredMobileNavigation(page: Page, day: string) {
+  const previous = page.url();
+  const url = new URL('/', previous);
+  url.search = new URLSearchParams({ schichttag: day, ort: '' }).toString();
+  url.hash = 'schichten';
+  await page.goto(url.href);
+  const menu = page.locator('.mobile-nav');
+  for (const [label, id] of [['Aufgaben', 'aufgaben'], ['Schichten', 'schichten']]) {
+    await menu.locator('summary').click();
+    const link = menu.getByRole('link', { name: label, exact: true, includeHidden: true });
+    await link.click();
+    assert.equal(new URL(page.url()).search, `?schichttag=${day}`);
+    assert.equal(await menu.getAttribute('open'), null);
+    assert.equal(await link.getAttribute('aria-current'), 'location');
+    assert.ok(await page.locator('#' + id).evaluate(node => document.activeElement === node));
+  }
+  assert.equal(await page.getByLabel('Schichttag').inputValue(), day);
+  await page.goto(previous);
+}

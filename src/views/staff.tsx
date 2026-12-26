@@ -206,7 +206,7 @@ function OpenOffers({ open, timezone, filters, verified, assignments }: {
     : location && day ? 'Keine offenen Schichtangebote für diesen Tag an diesem Einsatzort.'
     : day ? 'Keine offenen Schichtangebote für diesen Tag.' : 'Zurzeit gibt es keine neuen Schichtangebote für dich.';
   const query = offerFilterQuery(day, location);
-  return <Box title="Offene Schichten" id="schichten"><OfferFilters {...filters} locations={locations} timezone={timezone}/>
+  return <Box title="Offene Schichten" id="schichten" tabIndex={-1}><OfferFilters {...filters} locations={locations} timezone={timezone}/>
     <ShiftList shifts={shown} timezone={timezone} empty={empty}
       render={shift => <><AssignmentConflicts shifts={overlappingAssignments(shift, assignments)} timezone={timezone} href="#einteilungen"/>
         <Offer shift={shift} timezone={timezone} repeated={ambiguous.has(shift.id)} query={query}
@@ -252,7 +252,8 @@ export async function staffHome(db: Query, user: Person, timezone: string,
   const responsesByStart = shifts.filter(shift => shift.reply_status !== null || shift.closed_invitation);
   const current = responsesByStart.filter(shift => shift.ends_in_future);
   const history = responsesByStart.filter(shift => !shift.ends_in_future).reverse();
-  return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
+  return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze',
+    staffSectionQuery: offerFilterQuery(offerFilters.day, offerFilters.location), children: <>{heading}
     {openQualificationTasks > 0 && <p><a href="#aufgaben">{openQualificationTasks === 1
       ? '1 offene Nachweisaufgabe' : `${openQualificationTasks} offene Nachweisaufgaben`}</a></p>}
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
@@ -268,7 +269,7 @@ export async function staffHome(db: Query, user: Person, timezone: string,
           {shift.starts_in_future && <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/>}</>;
       }}/></Box>
     <OpenOffers open={open} timezone={timezone} filters={offerFilters} verified={verified} assignments={currentAssignments}/>
-    <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
+    <Box title="Meine Rückmeldungen" id="bewerbungen" tabIndex={-1}><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
       render={shift => <>{replyStatus(shift)}
         {((shift.offered && ['interested', 'assigned'].includes(state(shift))) || (state(shift) === 'declined' && shift.starts_in_future)) &&
           <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}

@@ -56,13 +56,22 @@ test('Ortsfilter nutzt nur offene eigene Angebote und beschränkt weder Portal n
   assert.match(stale, /href="\/#schichten">Ortsfilter zurücksetzen/);
   assert.doesNotMatch(stale, /Fremder Ort|Schicht ansehen/);
   const day = '2099-01-03';
-  const both = open(await get(cookie, `/?schichttag=${day}&ort=Musterhalle`));
+  const bothView = await get(cookie, `/?schichttag=${day}&ort=Musterhalle`);
+  const both = open(bothView);
   assert.match(both, /href="\/schichten\/2\?schichttag=2099-01-03&amp;ort=Musterhalle"/);
   assert.match(both, /href="\/\?ort=Musterhalle#schichten">Tagesfilter zurücksetzen/);
   assert.match(both, /href="\/\?schichttag=2099-01-03#schichten">Ortsfilter zurücksetzen/);
   assert.match(both, /<option value="Marktplatz">Marktplatz<\/option>/);
+  for (const section of ['schichten', 'bewerbungen', 'aufgaben', 'profil']) {
+    const link = `href="/?schichttag=${day}&amp;ort=Musterhalle#${section}"`;
+    assert.equal(bothView.split('<nav').slice(1).filter(nav => nav.split('</nav>')[0].includes(link)).length, 2);
+  }
+  const invalidOverview = await get(cookie, '/?schichttag=2099-02-29&ort=A%26B%2BC');
+  assert.ok(invalidOverview.includes('href="/?ort=A%26B%2BC#aufgaben"'));
+  assert.ok(!invalidOverview.includes('schichttag=2099-02-29&amp;ort=A%26B%2BC#'));
   const detail = await get(cookie, `/schichten/2?schichttag=${day}&ort=Musterhalle`);
   assert.match(detail, /href="\/\?schichttag=2099-01-03&amp;ort=Musterhalle#schichten">\s*Zur gefilterten Schichtliste/);
+  assert.ok(detail.includes('href="/#aufgaben"'));
   assert.match(open(await get(cookie, '/?schichttag=2099-01-04&ort=Musterhalle')),
     /Keine offenen Schichtangebote für diesen Tag an diesem Einsatzort/);
   const invalidDetail = await get(cookie, '/schichten/3?schichttag=2099-02-29');
