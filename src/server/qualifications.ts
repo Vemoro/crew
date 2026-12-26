@@ -62,6 +62,9 @@ async function submitRequest(db: Query, person: number, name: string) {
 }
 
 export async function submitQualification(db: Query, person: number, name: string, validUntil: string, evidence: Buffer | null) {
+  const requiresReplacement = await first(db, `SELECT 1 FROM qualification_requests
+    WHERE person=$1 AND name=$2 AND state='replacement_required'`, [person, name]);
+  requireInput(!requiresReplacement, qualificationRequestUnavailable);
   await requirePlace(db, person, name, 'Alle 30 Plätze für Qualifikationen sind belegt oder durch Nachforderungen reserviert.');
   const created = await db.query(`INSERT INTO qualifications (id,person,name,valid_until,evidence)
     VALUES (${nextId},$1,$2,$3,$4) ON CONFLICT (person,name) DO NOTHING`, [person, name, validUntil, evidence]);
