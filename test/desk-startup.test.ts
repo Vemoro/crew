@@ -59,6 +59,8 @@ test('Der Webprozess meldet fehlerhafte Desk-Einstellungen vor dem ersten Reques
     { address:desk.url.origin, readToken:'', warning:'CREW_DESK_READ_TOKEN' },
     { address:'', readToken:token, warning:'CREW_DESK_ORIGIN' },
     { address:desk.url.origin+'/synthetic-path', readToken:token, warning:'CREW_DESK_ORIGIN' },
+    { address:desk.url.origin+'/synthetic-path/..', readToken:token, warning:'CREW_DESK_ORIGIN' },
+    { address:'http://synthetic-remote-desk.example.test', readToken:token, warning:'CREW_DESK_ORIGIN' },
     { address:desk.url.origin, readToken:token, warning:'', valid:true },
   ];
   for (const [index, { address, readToken, warning, valid }] of cases.entries()) {

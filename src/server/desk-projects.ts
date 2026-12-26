@@ -13,7 +13,7 @@ export function deskConfig(env: NodeJS.ProcessEnv): { config?: DeskConfig; warni
   const token = env.CREW_DESK_READ_TOKEN?.trim();
   if (!origin && !token) return {};
   if (!token) return { warning:'CREW_DESK_READ_TOKEN muss einen Desk-Lesetoken enthalten.' };
-  const url = origin ? URL.parse(origin) : null;
+  const url = origin && /^https?:\/\/[^\s/\\?#]+\/?$/i.test(origin) ? URL.parse(origin) : null;
   const loopback = url?.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
   if (!url || url.href !== url.origin + '/' || (url.protocol !== 'https:' && !loopback)) {
     return { warning:'CREW_DESK_ORIGIN muss eine HTTPS-Origin ohne Pfad sein. HTTP ist nur für lokale Loopback-Adressen zulässig.' };
