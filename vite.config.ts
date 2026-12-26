@@ -10,6 +10,7 @@ export default defineConfig({
   ssr: { external: ['bun'] },
   plugins: [tanstackStart(), react(), nitro({
     preset: 'bun',
+    plugins: ['./src/server/desk-startup.ts'],
     routeRules: {
       '/service-worker.js': { headers: { ...assetHeaders, 'Content-Security-Policy': "default-src 'none'; connect-src 'self'" } },
       '/manifest.webmanifest': { headers: { ...assetHeaders, 'Content-Type': 'application/manifest+json; charset=utf-8' } },
