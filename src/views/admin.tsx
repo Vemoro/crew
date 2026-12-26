@@ -172,9 +172,11 @@ function DraftQuestions({ stored }: { stored: string }) {
 
 type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
 type PlanningShift = Shift & { replies: NamedReply[]; invited: InvitedPerson[]; starts_in_future: boolean };
+type PlanningEvent = CrewEvent & { desk_origin?: string; desk_project?: string; shifts: PlanningShift[] };
 
-function planningShifts(db: Query) {
-  return rows<PlanningShift>(db, `SELECT slot.*,slot.starts::timestamptz>statement_timestamp() AS starts_in_future,coalesce((
+function planningEvents(db: Query) {
+  return rows<PlanningEvent>(db, `WITH planned AS (
+    SELECT slot.*,slot.starts::timestamptz>statement_timestamp() AS starts_in_future,coalesce((
     SELECT json_agg(reply ORDER BY CASE reply.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,reply.name)
     FROM (SELECT r.*,p.name,p.email,p.access_suspended,
       CASE WHEN r.status='interested' THEN
@@ -185,7 +187,13 @@ function planningShifts(db: Query) {
     SELECT json_agg(invited ORDER BY invited.name,invited.id)
     FROM (SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
       FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=slot.id) invited
-    ),'[]'::json) AS invited FROM (${shiftQuery}) slot ORDER BY slot.starts`);
+    ),'[]'::json) AS invited FROM (${shiftQuery}) slot
+    ), shifts_by_event AS (
+      SELECT event,json_agg(planned ORDER BY starts) AS shifts FROM planned GROUP BY event
+    )
+    SELECT e.*,d.origin AS desk_origin,d.project AS desk_project,coalesce(s.shifts,'[]'::json) AS shifts
+    FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id
+    LEFT JOIN shifts_by_event s ON s.event=e.id ORDER BY e.id DESC`);
 }
 
 async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
@@ -306,15 +314,15 @@ function StaffFilters({ query, status, proofPending }: { query: string; status: 
 
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions) {
   const proofPending = filters?.get('nachweisstatus') === 'in-pruefung';
-  const [staff,events,shifts] = await Promise.all([
+  const [staff,events] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
       CASE WHEN $1 AND EXISTS (
         SELECT 1 FROM qualification_requests request WHERE request.person=people.id AND request.state='submitted'
       ) THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`, [proofPending]),
-    rows<CrewEvent & { desk_origin?: string; desk_project?: string }>(db,`SELECT e.*,d.origin AS desk_origin,d.project AS desk_project
-      FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id ORDER BY e.id DESC`), planningShifts(db),
+    planningEvents(db),
   ]);
+  const shifts = events.flatMap(event => event.shifts);
   const query = filters?.get('suche')?.trim().slice(0,254) ?? '';
   const requestedStatus = filters?.get('status');
   const status = requestedStatus === 'pending' || requestedStatus === 'active' ? requestedStatus : '';
@@ -334,7 +342,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const templateId = filters?.get('schichtvorlage');
   const templateEvent = filters?.get('einsatz');
   const eventViews = await Promise.all(events.map(async event => {
-    const selected = shifts.filter(shift => shift.event === event.id);
+    const selected = event.shifts;
     const template = templateId && templateEvent === String(event.id)
       ? selected.find(shift => String(shift.id) === templateId) ?? null : undefined;
     const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
