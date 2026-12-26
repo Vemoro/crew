@@ -46,7 +46,7 @@ Kopiere in Desk die Adresse des geöffneten Projekts. Öffne in der Crew-Disposi
 
 ### Desk-Projektbezug an einem bestehenden Einsatz ändern
 
-Öffne am Einsatz **Desk-Projektbezug bearbeiten**. Gib den Link zum gewünschten Projekt ein und wähle **Projekt aus Desk abrufen**. Vergleiche Herkunft und Projektkennung des bisherigen Bezugs mit dem neuen Ziel in der Vorschau. Mit **Bezug speichern** übernimmst du das geprüfte Projekt. Crew führt dich anschließend zum Einsatz zurück. Die freie Referenz und die Schichten bleiben erhalten.
+Öffne am Einsatz **Desk-Projektbezug bearbeiten**. Gib den Link zum gewünschten Projekt ein und wähle **Projekt aus Desk abrufen**. Prüfe das neue Ziel in der Vorschau. Wenn bereits ein Bezug besteht, vergleiche Herkunft und Projektkennung. Mit **Bezug speichern** übernimmst du das geprüfte Projekt. Crew führt dich anschließend zum Einsatz zurück. Die freie Referenz und die Schichten bleiben erhalten.
 
 Zum Entfernen der Verknüpfung wähle **Bezug lösen** und bestätige die Rückfrage. Das Lösen funktioniert auch bei ausgefallenem oder deaktiviertem Desk-Abruf. Wenn Crew zwischenzeitlich eine Änderung am Einsatz meldet, öffne den aktuellen Projektbezug und wiederhole die Prüfung.
 
