@@ -3,20 +3,36 @@ import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { localCalendarDate } from './calendar';
 import { eventCreationRequest, expiration, field, id, lines, multilineField, replyFormRevision, requireFormSession } from './forms';
-import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
-import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement } from './planning';
+import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, requireInput, ShiftAttemptError } from './inputs';
+import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation } from './planning';
 import { qualificationRequestUnavailable, qualificationReviewLocation, replaceQualification, requestQualification, requireOpenQualificationRequest,
   reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
+import { draftRequirements, newQualificationName, requirePublishableQualifications } from './qualification-names';
 import { shiftAttempt } from './shift-attempt';
+import { requireShiftQualification, shiftQualificationUnavailable } from './shift-qualification';
 import { ShiftTimeInputError, shiftTimes } from './shift-time';
 
-function qualificationRequestTarget(form: FormData) {
-  try {
-    return form.has('qualification') ? id(form, 'qualification') : qualificationName(field(form, 'name', 100));
-  } catch (error) {
+function taskQualificationId(form: FormData) {
+  try { return id(form, 'qualification'); }
+  catch (error) {
     if (error instanceof InputError) throw new InputError(qualificationRequestUnavailable);
     throw error;
   }
+}
+
+async function qualificationSubmissionName(db: Query, user: Person, form: FormData) {
+  const replacement = form.has('qualification');
+  if (form.has('requestKey')) {
+    requireInput(!form.has('qualificationShift'), qualificationRequestUnavailable);
+    const target = replacement ? taskQualificationId(form) : form.get('name');
+    requireInput(typeof target === 'number' || typeof target === 'string' && !target.includes('\0'), qualificationRequestUnavailable);
+    return requireOpenQualificationRequest(db, user.id, target, form.get('formContext'), form.get('requestKey'));
+  }
+  if (form.has('qualificationShift')) {
+    requireInput(user.status === 'active', shiftQualificationUnavailable);
+    return requireShiftQualification(db, user.id, form);
+  }
+  return replacement ? '' : newQualificationName(form.get('name'));
 }
 
 export async function submitStaff(db: Query, user: Person, path: string, form: FormData, timezone: string) {
@@ -34,12 +50,9 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
     return '/#profil';
   }
   if (path === '/qualifikation') {
-    if (form.has('requestKey')) {
-      requireInput(user.status === 'active', qualificationRequestUnavailable);
-      const target = qualificationRequestTarget(form);
-      await requireOpenQualificationRequest(db, user.id, target, form.get('formContext'), form.get('requestKey'));
-    }
+    if (form.has('requestKey')) requireInput(user.status === 'active', qualificationRequestUnavailable);
     requireInput(user.status !== 'rejected', 'Deine Bewerbung wurde abgelehnt.');
+    const qualificationName = await qualificationSubmissionName(db, user, form);
     const validUntil = expiration(form);
     const file = form.get('evidence');
     let evidence = null;
@@ -53,7 +66,7 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
       const keep = form.get('keepEvidence') === 'yes';
       if (keep && evidence) throw new EvidenceInputError('Wähle entweder die vorhandene PDF oder eine neue Datei.');
       await replaceQualification(db, user.id, id(form, 'qualification'), id(form, 'revision'), validUntil, evidence, keep);
-    } else await submitQualification(db, user.id, qualificationName(field(form, 'name', 100)), validUntil, evidence);
+    } else await submitQualification(db, user.id, qualificationName, validUntil, evidence);
     return '/#profil';
   }
   if (path !== '/interesse' && path !== '/absagen' && path !== '/einladung-ablehnen') return null;
@@ -78,20 +91,24 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   const event = id(form, 'event');
   const attempt = shiftAttempt(form.get('shiftAttempt'), secret, event, creator);
   if (!attempt) throw new ShiftAttemptError('Das Schichtformular ist nicht mehr aktuell. Nutze das geöffnete Formular für einen neuen Versuch.');
-  const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE event=$1 AND draft_request=$2', [event, attempt]);
+  const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE event=$1 AND draft_request=$2', [event, attempt.request]);
   if (previous) return `/dispo#shift-${previous.id}`;
   requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Schichtentwurf erneut am aktuellen Einsatz ein.');
-  const values = draftValues(form, timezone);
+  const template = attempt.template && await first<{ requirements: string }>(db,
+    'SELECT requirements FROM shifts WHERE id=$1 AND placement_revision=$2',
+    [attempt.template.id, attempt.template.revision]);
+  if (attempt.template && !template) throw new ShiftAttemptError('Die Schichtvorlage hat sich geändert. Öffne sie erneut.');
+  const values = draftValues(form, timezone, undefined, template?.requirements);
   requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1 FOR UPDATE', [event]), 'Einsatz nicht gefunden.');
   const created = await first<{ id: number }>(db, `INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request)
     SELECT $1,$2,$3,$4,$5,$6,$7,$8,'draft',$9 WHERE $3::text::timestamptz>clock_timestamp() RETURNING id`,
-  [event, ...values, attempt]);
+  [event, ...values, attempt.request]);
   requireInput(created, 'Die Schicht muss in der Zukunft starten und danach enden.');
   await db.query('UPDATE events SET revision=revision+1 WHERE id=$1', [event]);
   return `/dispo#shift-${created.id}`;
 }
 
-function draftValues(form: FormData, timezone: string, stored?: { starts: string; ends: string }) {
+function draftValues(form: FormData, timezone: string, stored?: { starts: string; ends: string; requirements: string }, template?: string) {
   const title = field(form, 'title', 120);
   const { starts, ends } = shiftTimes(form, timezone, stored);
   if (ends <= starts) throw new ShiftTimeInputError({ ends: 'Das Ende muss nach dem Beginn liegen.' });
@@ -105,18 +122,7 @@ function draftValues(form: FormData, timezone: string, stored?: { starts: string
   }
   const [euros, fraction = ''] = pay.split('.');
   const cents = Number(euros) * 100 + Number(fraction.padEnd(2, '0'));
-  const requirements = new Map<string, Requirement>();
-  for (const timing of ['apply', 'assign'] as const) {
-    const names = lines(form, timing);
-    if (names.some(value => value.length > 100)) {
-      throw new FormFieldError('Qualifikationen dürfen höchstens 100 Zeichen lang sein.', timing);
-    }
-    for (const value of names) {
-      const name = qualificationName(value);
-      if (!requirements.has(name)) requirements.set(name, { name, timing });
-    }
-  }
-  return [title, starts, ends, slots, cents, JSON.stringify([...requirements.values()]), JSON.stringify(lines(form, 'questions'))] as const;
+  return [title, starts, ends, slots, cents, draftRequirements(form, stored?.requirements ?? template, template !== undefined), JSON.stringify(lines(form, 'questions'))] as const;
 }
 
 const changedDraft = 'Der Schichtentwurf hat sich geändert. Prüfe den aktuellen Stand.';
@@ -128,8 +134,8 @@ async function editDraft(db: Query, form: FormData, timezone: string) {
   requireInput(parent, changedDraft);
   await db.query('SELECT id FROM events WHERE id=$1 FOR UPDATE', [parent.event]);
   await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
-  const original = await first<{ starts: string; ends: string }>(db, `
-    SELECT starts,ends FROM shifts WHERE id=$1 AND placement_revision=$2
+  const original = await first<{ starts: string; ends: string; requirements: string }>(db, `
+    SELECT starts,ends,requirements FROM shifts WHERE id=$1 AND placement_revision=$2
     AND visibility='draft' AND starts::timestamptz>clock_timestamp() AND cancelled_at IS NULL`, [shift, revision]);
   requireInput(original, changedDraft);
   const values = draftValues(form, timezone, original);
@@ -152,9 +158,15 @@ async function changeShift(db: Query, shift: number, path: string, form: FormDat
   if (path === '/dispo/sichtbarkeit') {
     const visibility = publishAudience(form.get('publishAudience'));
     await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
+    const revision = id(form, 'revision');
+    const draft = await first<{ requirements: string }>(db, `
+      SELECT requirements FROM shifts WHERE id=$1 AND placement_revision=$2 AND visibility='draft'
+        AND starts::timestamptz>clock_timestamp() AND cancelled_at IS NULL`, [shift, revision]);
+    requireInput(draft, 'Der Schichtentwurf hat sich geändert, wurde bereits veröffentlicht oder hat begonnen.');
+    requirePublishableQualifications(draft.requirements);
     const published = await db.query(`UPDATE shifts SET visibility=$1,placement_revision=placement_revision+1
       WHERE id=$2 AND visibility='draft' AND starts::timestamptz>clock_timestamp() AND cancelled_at IS NULL AND placement_revision=$3`,
-    [visibility, shift, id(form, 'revision')]);
+    [visibility, shift, revision]);
     requireInput(published.rowCount === 1, 'Der Schichtentwurf hat sich geändert, wurde bereits veröffentlicht oder hat begonnen.');
   } else if (path === '/dispo/einladen') await inviteToShift(db, shift, id(form, 'person'), id(form, 'revision'));
   else await assign(db, shift, id(form, 'person'), id(form, 'revision'), timezone);
@@ -231,7 +243,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
         path === '/dispo/nachweis' ? 1 : 0, localCalendarDate(new Date(), timezone)), form.get('personalfilter'));
     case '/dispo/nachforderung': {
       const person = id(form, 'person');
-      await requestQualification(db, person, qualificationName(field(form, 'name', 100)), field(form, 'note', 1000));
+      await requestQualification(db, person, newQualificationName(form.get('name')), field(form, 'note', 1000));
       return `/dispo#person-${person}`;
     }
     case '/dispo/nachforderung-zuruecknehmen': {

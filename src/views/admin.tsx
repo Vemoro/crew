@@ -341,6 +341,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const ambiguous = ambiguousShiftIds(shifts, shift => shiftLabel(shift, timezone));
   const eventViews = await Promise.all(events.map(async event => {
     const selected = event.shifts;
+    const template = templateState(event, events, shifts, filters);
     const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
     const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
     const renderShift = (shift: PlanningShift) => planningShift(db,shift,staff,timezone,formContext,
@@ -353,8 +354,8 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
-      <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id)}
-        formContext={formContext} state={templateState(event, events, shifts, filters)} hasOtherTemplates={selected.length < shifts.length}
+      <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id, template.template)}
+        formContext={formContext} state={template} hasOtherTemplates={selected.length < shifts.length}
         failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
       {historyViews.length > 0 && <details data-shift-history="true" open={history.some(shift => shift.id === failure?.shift)}>
         <summary>Frühere und zurückgenommene Schichten</summary>{historyViews}</details>}</article>;

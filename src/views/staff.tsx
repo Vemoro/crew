@@ -3,7 +3,9 @@ import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
-import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, portalShifts, type PortalShift, type Shift } from '../server/planning';
+import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, portalShifts, type PortalShift, type Shift, type Requirement } from '../server/planning';
+import { isLegacyQualification, qualificationNameLimit } from '../server/qualification-names';
+import { readShiftQualification, type ShiftQualification, type ShiftQualificationRef } from '../server/shift-qualification';
 import { qualificationRequestKey, type Qualification, type QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, ambiguousShiftIds, date, money, page, valueOf, type StatusName } from './ui';
@@ -57,10 +59,10 @@ export async function loadProofSnapshot(db: Query, person: number, includeWithdr
   return snapshot;
 }
 
-type EvidenceFailure = { message: string; form: FormData; field: 'evidence' | 'validUntil' };
+type EvidenceFailure = { message: string; form: FormData; field: 'evidence' | 'validUntil' | 'name' };
 type AvailabilityConflict = { message: string; value: string };
 type ProfileOptions = {
-  formContext: string; evidenceFailure?: EvidenceFailure; qualificationError?: string; replacementId?: number; availabilityConflict?: AvailabilityConflict;
+  formContext: string; evidenceFailure?: EvidenceFailure; qualificationError?: string; replacementId?: number; availabilityConflict?: AvailabilityConflict; legacyRef?: ShiftQualificationRef;
 };
 
 function AvailabilityForm({ user, formContext, conflict }: { user: Person; formContext: string; conflict?: AvailabilityConflict }) {
@@ -76,8 +78,8 @@ function AvailabilityForm({ user, formContext, conflict }: { user: Person; formC
   </Form>;
 }
 
-function Profile({ user, qualifications, today, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestKey, requestMissing, availabilityConflict }: ProfileOptions & {
-  user: Person; qualifications: Qualification[]; today: string; requestName?: string; requestKey?: string; requestMissing?: boolean;
+function Profile({ user, qualifications, today, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestKey, requestMissing, legacy, legacyMissing, availabilityConflict }: ProfileOptions & {
+  user: Person; qualifications: Qualification[]; today: string; requestName?: string; requestKey?: string; requestMissing?: boolean; legacy?: ShiftQualification; legacyMissing?: boolean;
 }) {
   const failedReplacement = evidenceFailure?.form.get('qualification');
   const replacement = qualifications.find(entry => entry.id === replacementId && (!failedReplacement ||
@@ -89,28 +91,33 @@ function Profile({ user, qualifications, today, formContext, evidenceFailure, qu
     <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
     {user.status === 'rejected' && requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar."/>}
     {user.status !== 'rejected' && <QualificationForm formContext={formContext} evidenceFailure={stale ? undefined : evidenceFailure}
-      replacement={replacement} requestName={requestName} requestKey={requestKey} requestMissing={requestMissing}/>}
+      replacement={replacement} requestName={requestName} requestKey={requestKey} requestMissing={requestMissing} legacy={legacy} legacyMissing={legacyMissing}/>}
   </Box>;
 }
 
-function QualificationForm({ formContext, evidenceFailure, replacement, requestName, requestKey, requestMissing }: {
-  formContext: string; evidenceFailure?: EvidenceFailure; replacement?: Qualification; requestName?: string; requestKey?: string; requestMissing?: boolean;
+function QualificationForm({ formContext, evidenceFailure, replacement, requestName, requestKey, requestMissing, legacy, legacyMissing }: {
+  formContext: string; evidenceFailure?: EvidenceFailure; replacement?: Qualification; requestName?: string; requestKey?: string; requestMissing?: boolean; legacy?: ShiftQualification; legacyMissing?: boolean;
 }) {
+  const nameError = evidenceFailure?.field === 'name' ? evidenceFailure.message : undefined;
+  const fixedName = requestName ?? legacy?.name;
   const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
   const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
-  return <section id={replacement && !requestName ? 'nachweis-ersetzen' : 'qualifikation-einreichen'} tabIndex={-1}>
+  return <section id={replacement && !fixedName ? 'nachweis-ersetzen' : 'qualifikation-einreichen'} tabIndex={-1}>
     {requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar. Du kannst eine Qualifikation im Profil einreichen."/>}
+    {legacyMissing && <><Alert message="Diese Qualifikationsanforderung ist nicht mehr verfügbar."/><p><a href="/#schichten">Zu den offenen Schichten</a></p></>}
     <Form action={replacement ? '/qualifikation#nachweis-hinweis' : '/qualifikation'} multipart id={replacement ? 'nachweis-formular' : undefined}
       confirmation={replacement ? 'nachweis-rueckfrage' : undefined}>
       <Hidden name="formContext" value={formContext}/>
       {requestKey && <Hidden name="requestKey" value={requestKey}/>}
+      {legacy && <><Hidden name="qualificationShift" value={legacy.shift}/><Hidden name="qualificationLine" value={legacy.line}/>
+        <Hidden name="qualificationShiftKey" value={legacy.key}/></>}
       {replacement ? <><h3>Nachweis bearbeiten: {replacement.name}</h3>
         <p>Die Dispo prüft den neuen Stand.</p>
         <Hidden name="qualification" value={replacement.id}/><Hidden name="revision" value={replacement.revision}/></> : <>
         <h3>Qualifikation einreichen</h3>
-        <Field title="Bezeichnung">{control => <input {...control} name="name" maxLength={100} required
-          autoFocus={Boolean(requestName)} readOnly={Boolean(requestKey)}
-          defaultValue={valueOf(evidenceFailure?.form, 'name', requestName)}/>}</Field></>}
+        <Field title="Bezeichnung" error={nameError}>{control => <input {...control} name="name" maxLength={fixedName ? undefined : qualificationNameLimit} required
+          autoFocus={Boolean(nameError || fixedName)} readOnly={Boolean(fixedName)}
+          defaultValue={fixedName ?? valueOf(evidenceFailure?.form, 'name')}/>}</Field></>}
       <Field title="Gültig bis (optional)" error={dateError}>{control => <input {...control} name="validUntil" type="date"
         autoFocus={Boolean(dateError)} defaultValue={dateError ? '' : valueOf(evidenceFailure?.form, 'validUntil', replacement?.valid_until)}/>}</Field>
       {replacement?.has_evidence && <Field title="Vorhandene PDF behalten">{control =>
@@ -177,22 +184,26 @@ function OfferDayFilter({ day, invalid, timezone }: { day?: string; invalid: boo
 }
 
 export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string; offerDay?: string; invalidOfferDay?: boolean }, time = new Date()) {
-  const { requestKey, offerDay: day, invalidOfferDay = false, ...options } = profileOptions;
+  const { requestKey, legacyRef, offerDay: day, invalidOfferDay = false, ...options } = profileOptions;
   const today = localCalendarDate(time, timezone);
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, formContext: profileOptions.formContext, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
       {user.review_note && <p>{user.review_note}</p>}</Box>
-      <Profile user={user} qualifications={await loadQualifications(db, user.id)} today={today} {...options} requestMissing={requestKey !== undefined}/></> });
+      <Profile user={user} qualifications={await loadQualifications(db, user.id)} today={today} {...options} requestMissing={requestKey !== undefined} legacyMissing={legacyRef !== undefined}/></> });
   const now = time.toISOString();
-  const [shifts, { qualifications, requests }] = await Promise.all([portalShifts(db, user.id, now), loadProofSnapshot(db, user.id, false)]);
-  const completedRequests = requests.filter(request => request.state === 'done');
+  const [shifts, { qualifications, requests }, legacy] = await Promise.all([
+    portalShifts(db, user.id, now), loadProofSnapshot(db, user.id, false),
+    !requestKey && legacyRef ? readShiftQualification(db, user.id, legacyRef, profileOptions.formContext) : undefined,
+  ]);
   const openQualificationTasks = requests.filter(request => request.state === 'open' || request.state === 'replacement_required').length;
   const responses = shifts.filter(shift => shift.reply_status !== null);
   const requestName = requestKey ? requests.find(request => request.state === 'open' &&
     qualificationRequestKey(profileOptions.formContext, request) === requestKey)?.name : undefined;
   const requestMissing = requestKey !== undefined && requestName === undefined;
-  const requestedProof = requestName ? qualifications.find(entry => entry.name === requestName) : undefined;
+  const legacyMissing = legacyRef !== undefined && !legacy;
+  const selectedName = requestName ?? legacy?.name;
+  const requestedProof = selectedName ? qualifications.find(entry => entry.name === selectedName) : undefined;
   const state = (shift: PortalShift): StatusName => shift.cancelled_at ? 'cancelled'
     : shift.declined ? 'declined' : shift.released_by_dispo ? 'released' : shift.reply_status ?? 'interested';
   const replyStatus = (shift: PortalShift) => <p><Status state={state(shift)}/>
@@ -219,9 +230,10 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
     <Box title="Als Nächstes"><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
       render={shift => {
-        const missing = upcomingProofs.get(shift.id);
+        const missing = upcomingProofs.get(shift.id) ?? missingNames(shift).filter(isLegacyQualification);
         return <>{shift.starts <= now && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
           {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
+            {shift.starts <= now && <LegacyQualificationLinks shift={shift} missing={new Set(missing)}/>}
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
           {shift.starts > now && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
             <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/></>}</>;
@@ -243,20 +255,36 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         <ShiftList shifts={history} timezone={timezone} empty="Du hast keine vergangenen Rückmeldungen."
           render={replyStatus}/>
       </details>}</Box>
-    <Box title="Aufgaben" id="aufgaben" tabIndex={-1}><Requests entries={requests.filter(request => request.state !== 'done')} actions={request => {
+    <ProofTasks requests={requests} qualifications={qualifications} formContext={profileOptions.formContext}
+      reviewNote={user.review_note} tasks={tasks}/>
+    <Profile user={user} qualifications={qualifications} today={today} {...options}
+      evidenceFailure={requestMissing || legacyMissing ? undefined : profileOptions.evidenceFailure}
+      replacementId={requestMissing || legacyMissing ? undefined : requestedProof?.id ?? profileOptions.replacementId}
+      requestName={requestName} requestKey={requestMissing ? undefined : requestKey} requestMissing={requestMissing} legacy={legacy} legacyMissing={legacyMissing}/></> });
+}
+
+function ProofTasks({ requests, qualifications, formContext, reviewNote, tasks }: {
+  requests: QualificationRequest[]; qualifications: Qualification[]; formContext: string; reviewNote: string;
+  tasks: { id: string; text: string }[];
+}) {
+  const completedRequests = requests.filter(request => request.state === 'done');
+  return <Box title="Aufgaben" id="aufgaben" tabIndex={-1}><Requests entries={requests.filter(request => request.state !== 'done')} actions={request => {
       if (request.state !== 'open') return null;
       const hasProof = qualifications.some(entry => entry.name === request.name);
-      return <a href={`/?nachforderung=${qualificationRequestKey(profileOptions.formContext, request)}#qualifikation-einreichen`}
+      return <a href={`/?nachforderung=${qualificationRequestKey(formContext, request)}#qualifikation-einreichen`}
         aria-label={`${hasProof ? 'Nachweis bearbeiten für Aufgabe' : 'Bezeichnung übernehmen'}: ${request.name}`}
         tabIndex={0}>{hasProof ? 'Nachweis bearbeiten' : 'Bezeichnung übernehmen'}</a>;
-    }}/>{user.review_note && <p>{user.review_note}</p>}
+    }}/>{reviewNote && <p>{reviewNote}</p>}
       {tasks.length ? <><ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul>
         <p><a href="/#profil">Qualifikationen ansehen</a></p></> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}
-      {completedRequests.length > 0 && <details><summary>Erledigte Nachweisaufgaben</summary><Requests entries={completedRequests}/></details>}</Box>
-    <Profile user={user} qualifications={qualifications} today={today} {...options}
-      evidenceFailure={requestMissing ? undefined : profileOptions.evidenceFailure}
-      replacementId={requestMissing ? undefined : requestedProof?.id ?? profileOptions.replacementId}
-      requestName={requestName} requestKey={requestMissing ? undefined : requestKey} requestMissing={requestMissing}/></> });
+      {completedRequests.length > 0 && <details><summary>Erledigte Nachweisaufgaben</summary><Requests entries={completedRequests}/></details>}</Box>;
+}
+
+function LegacyQualificationLinks({ shift, missing }: { shift: Shift; missing: Set<string> }) {
+  const requirements = JSON.parse(shift.requirements) as Requirement[];
+  return requirements.map(({ name }, index) => missing.has(name) && isLegacyQualification(name) &&
+    <p key={index}><a href={`/?nachweis-schicht=${shift.id}&anforderung=${index + 1}#qualifikation-einreichen`}
+      aria-label={`Bezeichnung aus Schichtanforderung übernehmen: ${name}`}>Bezeichnung aus Schichtanforderung übernehmen</a></p>);
 }
 
 type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };
@@ -290,9 +318,9 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
     {response?.status === 'assigned' && shift.instructions.trim() && <Box title="Treffpunkt und Hinweise">
       <p className="preserve">{shift.instructions}</p></Box>}
     {beforeApplication.size > 0 && <Box title="Vor der Bewerbung erforderlich">
-      <p>{[...beforeApplication].join(', ')}</p><a href="/#profil">Qualifikationen ansehen</a></Box>}
+      <p>{[...beforeApplication].join(', ')}</p><LegacyQualificationLinks shift={shift} missing={beforeApplication}/><a href="/#profil">Qualifikationen ansehen</a></Box>}
     {beforePlacement.size > 0 && <Box title="Vor der Einteilung erforderlich">
-      <p>{[...beforePlacement].join(', ')}</p>{!beforeApplication.size && <a href="/#profil">Qualifikationen ansehen</a>}</Box>}
+      <p>{[...beforePlacement].join(', ')}</p><LegacyQualificationLinks shift={shift} missing={beforePlacement}/>{!beforeApplication.size && <a href="/#profil">Qualifikationen ansehen</a>}</Box>}
     {hasActiveReply && <><p><Status state={response.status}/></p>
       {answeredQuestions.length > 0 && <Box title="Meine Antworten"><dl className="shift-answers">
         {answeredQuestions.map((question, index) => <div key={index}><dt>{question}</dt>
