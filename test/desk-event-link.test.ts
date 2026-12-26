@@ -20,7 +20,7 @@ test('Dispo prüft, wechselt und löst den Desk-Bezug an einem bestehenden Einsa
   const token = 'synthetic-desk-event-read-token';
   let calls = 0;
   let deskStatus = 200;
-  let hold: { arrived: PromiseWithResolvers<void>; release: PromiseWithResolvers<void> } | undefined;
+  let hold: { arrived: ReturnType<typeof Promise.withResolvers<void>>; release: ReturnType<typeof Promise.withResolvers<void>> } | undefined;
   const desk = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(request) {
     calls++;
     assert.equal(request.method, 'GET');
