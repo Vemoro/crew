@@ -48,6 +48,12 @@ Wenn der Desk-Abruf fehlt, prüfe das Startprotokoll des Crew-Webdienstes. Unter
 
 Kopiere in Desk die Adresse des geöffneten Projekts. Öffne in der Crew-Disposition **Einsatz anlegen** und wähle nach Eingabe der Adresse **Projekt aus Desk abrufen**. Prüfe den angezeigten Projektbezug, passe gegebenenfalls den Einsatznamen an und ergänze den Einsatzort. Beim Speichern bleiben Desk-Herkunft und freie Referenz getrennt. Lege Schichten anschließend in Crew an. Bei ausgefallenem Desk ist die manuelle Einsatzanlage weiterhin verfügbar.
 
+### Desk-Projektbezug an einem bestehenden Einsatz ändern
+
+Öffne am Einsatz **Desk-Projektbezug bearbeiten**. Gib den Link zum gewünschten Projekt ein und wähle **Projekt aus Desk abrufen**. Prüfe das neue Ziel in der Vorschau. Wenn bereits ein Bezug besteht, vergleiche Herkunft und Projektkennung. Mit **Bezug speichern** übernimmst du das geprüfte Projekt. Crew führt dich anschließend zum Einsatz zurück. Die freie Referenz und die Schichten bleiben erhalten.
+
+Zum Entfernen der Verknüpfung wähle **Bezug lösen** und bestätige die Rückfrage. Das Lösen funktioniert auch bei ausgefallenem oder deaktiviertem Desk-Abruf. Wenn Crew zwischenzeitlich eine Änderung am Einsatz meldet, öffne den aktuellen Projektbezug und wiederhole die Prüfung.
+
 ## Bestehende PostgreSQL-Installation aktualisieren
 
 Halte den bisherigen Webdienst an und erstelle dann die letzte [Sicherung](sicherung.md). Unter Compose hält `docker compose stop crew` den Webdienst an. Führe nach erfolgreicher Sicherung die Migration mit dem neuen Crew-Stand aus. Der Migrationsbefehl kann nach einem Fehler erneut ausgeführt werden. Im nativen Betrieb installierst du aus dem neuen Stand die Abhängigkeiten mit `bun install --frozen-lockfile` und erzeugst das Laufzeitartefakt mit `bun run build`. Führe dann `bun run migrate` mit der vorgesehenen PostgreSQL-Verbindung aus. Starte den Webdienst mit dem neu gebauten Artefakt nach erfolgreicher Migration.

@@ -10,7 +10,8 @@ import { submitPlanning, submitStaff } from './actions';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { eventCreationRequest, field, formSessionContext, id, readForm, requireFormSession } from './forms';
-import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
+import { showDeskEvent, submitDeskEvent } from './desk-event';
+import { deskEventPath, fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
 import { createReadinessHandler } from './readiness';
 import { qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
@@ -230,6 +231,15 @@ async function serveShift(db: Pool, path: string, user: Person | undefined, time
   }
 }
 
+async function serveDetail(pool: Pool, path: string, user: Person | undefined, timezone: string, context: string,
+  query: URLSearchParams, desk: DeskConfig | undefined, respond: ReturnType<typeof createResponder>) {
+  if (path === deskEventPath) {
+    const body = await showDeskEvent(pool, user, recordId(query.get('einsatz')), context, desk);
+    return body ? respond(body, 200) : undefined;
+  }
+  return await serveEvidence(pool, path, user, context, respond) ?? await serveShift(pool, path, user, timezone, context, respond);
+}
+
 async function deskPreview(pool: Pool, session: string, user: Person | undefined, form: FormData,
   timezone: string, desk: DeskConfig | undefined, secret: string) {
   requireInput(user?.role === 'admin', 'Der Desk-Abruf ist nur für die Dispo verfügbar.');
@@ -249,6 +259,14 @@ async function deskPreview(pool: Pool, session: string, user: Person | undefined
   if (!String(values.get('title') ?? '').trim() && project.name.length <= 120) values.set('title', project.name);
   return adminHome(pool, current, timezone, context, secret,
     { type: 'event', message: '', form: values }, undefined, undefined, { enabled: true, draft });
+}
+
+async function deskRequest(pool: Pool, path: string, session: string, user: Person | undefined, form: FormData,
+  timezone: string, desk: DeskConfig | undefined, secret: string, respond: ReturnType<typeof createResponder>) {
+  if (path === '/dispo/desk-projekt') return respond(await deskPreview(pool, session, user, form, timezone, desk, secret), 200);
+  const result = await submitDeskEvent(pool, user, session, form, desk, secret);
+  if (!result) return respond(null, 404);
+  return 'destination' in result ? respond(null, 303, { Location: result.destination }) : respond(result.body, result.status);
 }
 
 async function renderPlanningFailure(pool: Pool, user: Person | undefined, path: string, form: FormData | undefined,
@@ -295,10 +313,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
 
   async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams, staleSession?: string) {
     if (path === '/konto/passwort') return user ? respond(passwordView(user, context), 200) : redirect('/anmelden');
-    const evidence = await serveEvidence(pool, path, user, context, respond);
-    if (evidence) return evidence;
-    const shift = await serveShift(pool, path, user, timezone, context, respond);
-    if (shift) return shift;
+    const detail = await serveDetail(pool, path, user, timezone, context, query, config.desk, respond);
+    if (detail) return detail;
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user, context), 404);
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query, { enabled: Boolean(config.desk) }), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
@@ -336,7 +352,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         return redirect(result.destination, result.cookies);
       }
       requireInput(session, 'Bitte melde dich an.');
-      if (path === '/dispo/desk-projekt') return respond(await deskPreview(pool, session, user, form, timezone, config.desk, secret), 200);
+      if (path === '/dispo/desk-projekt' || path === deskEventPath) return await deskRequest(pool, path, session, user, form, timezone, config.desk, secret, respond);
       const submitted = form;
       if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {
         return respond(await reviewPublication(pool, session, form, timezone), 200);
