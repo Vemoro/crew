@@ -264,8 +264,8 @@ export async function staffHome(db: Query, user: Person, timezone: string,
           {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
             {shift.starts <= now && <LegacyQualificationLinks shift={shift} missing={new Set(missing)}/>}
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
-          {shift.starts > now && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
-            <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/></>}</>;
+          <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
+          {shift.starts > now && <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/>}</>;
       }}/></Box>
     <OpenOffers open={open} timezone={timezone} filters={offerFilters} verified={verified} assignments={currentAssignments}/>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
@@ -315,10 +315,21 @@ function LegacyQualificationLinks({ shift, missing }: { shift: Shift; missing: S
 
 type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };
 
+function RunningShift({ shift, timezone, query }: { shift: Shift; timezone: string; query: string }) {
+  return <><a href={`/${query}#einteilungen`}>Zu meinen Einteilungen</a>
+    <p className="eyebrow">{shift.event_title}</p><h1>{shift.title}</h1>
+    <p className="muted">{shift.location} · {date(shift.starts, timezone)} bis {date(shift.ends, timezone)}</p>
+    <p><Status state="assigned"/> <Status state="running"/></p>
+    {shift.instructions.trim() && <Box title="Treffpunkt und Hinweise"><p className="preserve">{shift.instructions}</p></Box>}</>;
+}
+
 export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string,
-  { failure, filters }: { failure?: InterestFailure; filters?: OfferSelection } = {}) {
-  const shift = await portalShiftDetail(db, id, user.id);
+  { failure, filters, readingTime }: { failure?: InterestFailure; filters?: OfferSelection; readingTime?: Date } = {}) {
+  const shift = await portalShiftDetail(db, id, user.id, readingTime);
   if (!shift) return null;
+  const query = offerFilterQuery(filters?.day, filters?.location);
+  if (shift.running) return failure ? null : page({ user, formContext, title: shift.title,
+    children: <RunningShift shift={shift} timezone={timezone} query={query}/> });
   if (shift.declined) return page({ user, formContext, title: shift.title, children: <>
     <h1>{shift.title}</h1><p><Status state="declined"/></p>
     <Alert focus={Boolean(failure)} message={failure?.message}/><p><a href="/#bewerbungen">Zu meinen Rückmeldungen</a></p></> });
@@ -338,7 +349,6 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const answeredQuestions = questions.slice(0, savedAnswers.length);
   const released = response?.status === 'withdrawn' && Boolean(response.released_by_dispo);
   const full = shift.filled >= shift.slots;
-  const query = offerFilterQuery(filters?.day, filters?.location);
   return page({ user, formContext, title: shift.title, children: <><a href={`/${query}#schichten`}>
     {query ? 'Zur gefilterten Schichtliste' : 'Alle offenen Schichten'}</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/>

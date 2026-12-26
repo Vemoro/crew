@@ -270,6 +270,25 @@ try {
   await admin.emulateMedia({ colorScheme: "dark" });
   await show(admin, "dispo-dunkel");
 
+  const { rows: [assignment] } = await database.pool.query<{ starts: string }>("SELECT starts FROM shifts WHERE id=1");
+  await staffMobile.goto(origin + "/#einteilungen");
+  const assignedLink = staffMobile.locator("#einteilungen").getByRole("link", { name: "Schicht ansehen", exact: true });
+  await assignedLink.tap();
+  await staffMobile.waitForURL(origin + "/schichten/1");
+  await staffMobile.getByRole("heading", { name: "Meine Antworten" }).waitFor();
+  await database.pool.query("UPDATE shifts SET starts=$1 WHERE id=1", [new Date(Date.now() - 60000).toISOString()]);
+  try {
+    const running = await staffMobile.reload();
+    assert.equal(running?.status(), 200);
+    await staffMobile.getByText("Läuft", { exact: true }).waitFor();
+    await staffMobile.getByRole("heading", { name: "Treffpunkt und Hinweise" }).waitFor();
+    assert.equal(await staffMobile.locator('form[action="/interesse"], form[action="/absagen"]').count(), 0);
+    await show(staffMobile, "laufende-schicht", false);
+  } finally {
+    await database.pool.query("UPDATE shifts SET starts=$1 WHERE id=1", [assignment.starts]);
+    await staffMobile.goto(origin);
+  }
+
   await staff.locator("#schichten").getByRole("link", { name: /^Schicht ansehen: / }).click();
   await staff.getByRole("button", { name: "Interesse melden" }).click();
   await staff.getByText("Interesse gemeldet", { exact: true }).waitFor();

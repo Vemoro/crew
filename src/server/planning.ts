@@ -84,10 +84,13 @@ interface PortalShiftDetail extends Shift {
   declined: boolean;
   reply: Reply | null;
   conflicts: AssignmentConflict[];
+  running: boolean;
 }
 
-export function portalShiftDetail(db: Query, shift: number, person: number) {
-  return first<PortalShiftDetail>(db, `SELECT s.*,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined,row_to_json(r) AS reply,
+export function portalShiftDetail(db: Query, shift: number, person: number, readingTime?: Date) {
+  return first<PortalShiftDetail>(db, `WITH reading AS (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at)
+    SELECT s.*,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined,row_to_json(r) AS reply,
+    s.starts::timestamptz<=reading.at AS running,
     coalesce((SELECT json_agg(conflict ORDER BY conflict.starts,conflict.id)
       FROM (SELECT planned.id,planned.title,planned.starts,planned.ends,
         (SELECT title FROM events WHERE id=planned.event) AS event_title
@@ -95,11 +98,13 @@ export function portalShiftDetail(db: Query, shift: number, person: number) {
         AND booked.person=$2 AND booked.released_by_dispo=0 AND planned.id<>s.id AND planned.visibility<>'draft'
         AND r.status IS DISTINCT FROM 'assigned' AND i.declined_at IS NULL) conflict
     ),'[]'::json) AS conflicts
-    FROM (${shiftQuery}) s
+    FROM (${shiftQuery}) s CROSS JOIN reading
     LEFT JOIN responses r ON r.shift=s.id AND r.person=$2
     LEFT JOIN invitations i ON s.visibility='invite' AND i.shift=s.id AND i.person=$2
-    WHERE s.id=$1 AND s.starts::timestamptz>clock_timestamp() AND s.cancelled_at IS NULL
-      AND (s.visibility='pool' OR i.shift IS NOT NULL)`, [shift,person]);
+    WHERE s.id=$1 AND s.cancelled_at IS NULL AND (s.visibility='pool' OR i.shift IS NOT NULL)
+      AND (s.starts::timestamptz>reading.at OR (
+        s.ends::timestamptz>reading.at AND r.status='assigned' AND r.released_by_dispo=0 AND i.declined_at IS NULL
+      ))`, [shift,person,readingTime?.toISOString() ?? null]);
 }
 
 export const assignmentOverlapQuery = (endExpression: string, startExpression: string) => `FROM responses booked JOIN shifts planned ON planned.id=booked.shift
