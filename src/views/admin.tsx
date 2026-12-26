@@ -4,6 +4,7 @@ import { localCalendarDate } from '../server/calendar';
 import { reviewStaffFilter, staffFilterQuery } from '../server/staff-filters';
 import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
+import { qualificationName } from '../server/inputs';
 import type { DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
 import { adminSectionsPath, EventFilter, readAdminFilters, StaffFilters, type AdminFilters } from './admin-filters';
@@ -303,25 +304,30 @@ function NewEvent({ open, formContext, failure, desk, existing }: {
 
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions, readingTime?: Date) {
   const criteria = readAdminFilters(filters);
-  const { query, status, proofPending, eventQuery } = criteria;
+  const { query, status, proofPending, qualification, eventQuery } = criteria;
+  const time = readingTime ?? new Date();
+  const today = localCalendarDate(time, timezone);
+  const qualificationKey = qualification.includes('\0') ? null : qualificationName(qualification);
+  const filterProofs = proofPending || qualificationKey !== '';
   const [staff,events] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
-      CASE WHEN $1 AND EXISTS (
+      CASE WHEN ($1 OR $2::text<>'') AND (NOT $1 OR EXISTS (
         SELECT 1 FROM qualification_requests request WHERE request.person=people.id AND request.state='submitted'
-      ) THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
-      FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`, [proofPending]),
+      )) AND ($2='' OR EXISTS (
+        SELECT 1 FROM qualifications q WHERE q.person=people.id AND q.name=$2 AND q.verified=1
+          AND (q.valid_until='' OR q.valid_until >= $3)
+      )) THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
+      FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`, [proofPending,qualificationKey,today]),
     planningEvents(db),
   ]);
   const shifts = events.flatMap(event => event.shifts);
   const needle = query.toLocaleLowerCase('de-DE');
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
-    (!proofPending || person.proofs !== null) &&
+    (!filterProofs || person.proofs !== null) &&
     (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
   const reviewTarget = filters?.get('nachweis') ?? undefined;
   const listFilter = staffFilterQuery(criteria);
   const reviewFilter = reviewStaffFilter(filters?.get('personalfilter'));
-  const time = readingTime ?? new Date();
-  const today = localCalendarDate(time, timezone);
   const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,{
     failure: failure?.person === person.id ? failure : undefined, selected: person.id === openPerson,
     reviewTarget: person.id === openPerson ? reviewTarget : undefined,
@@ -364,7 +370,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     {newEventFailure && <p><a href="#neuer-einsatz">Zum Einsatzformular mit der Fehlermeldung</a></p>}
     <div className="overview"><div><span className="muted">Bewerbungen in Prüfung</span><strong>{staff.filter(p => p.status === 'pending').length}</strong></div>
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
-    <Box title="Personal" id="personal">{(staff.length > 0 || query || status || proofPending) && <StaffFilters {...criteria}/>}
+    <Box title="Personal" id="personal">{(staff.length > 0 || query || status || proofPending || qualification) && <StaffFilters {...criteria}/>}
       {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar.</p>}
       {people.length ? <ul className="items">{people}</ul> : <Empty>{proofPending ? 'Keine Personen mit Nachweis in Prüfung passen zu den Filtern.'
         : staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
