@@ -10,6 +10,8 @@
 
 ### Disposition
 
+- Beim Hinzufügen einer Schicht kann die Dispo eine Vorlage aus einem anderen Einsatz wählen. Der neue Entwurf übernimmt unter anderem Plätze, Vergütung, Qualifikationen und Pflichtfragen. Beginn und Ende bleiben für den neuen Termin frei.
+- Wer einen Nachweis aus der gefilterten Personalliste prüft oder die Prüfung zurücknimmt, kann von der Prüfkarte zur gleichen Filterauswahl zurückkehren. Die Liste zeigt die aktuellen Treffer.
 - Während veröffentlichte Schichten laufen, zeigt die Dispo den Status „Läuft“ neben dem Empfängerkreis.
 - Die Personalansicht liest Nachweise und Nachforderungen je Profil gemeinsam, damit bei parallelen Prüfungen keine widersprüchlichen Zustände erscheinen.
 - Mehrzeilige Einsatzhinweise lassen sich bis zur gleichen Textgrenze wie einzeilige Hinweise speichern.
