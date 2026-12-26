@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createPool, writeTransaction } from '../src/server/db';
-import { createHttpTest, seedPerson } from './runtime';
+import { createHttpTest, createTestDatabase, seedPerson } from './runtime';
 
 test('Der laufende Crew-Dienst kann während des konsistenten Profil-Exports schreiben', async t => {
   const { pool, url, start } = await createHttpTest(t);
@@ -75,4 +75,101 @@ test('Der laufende Crew-Dienst kann während des konsistenten Profil-Exports sch
     { id: 1, name: 'Erste Hilfe', valid_until: '2099-12-31', verified: 1, file: 'nachweis-1.pdf' },
   ]);
   assert.deepEqual(readFileSync(join(destination, result.qualifications[0].file)), initialPdf);
+});
+
+test('Ein Profil-Export erscheint erst vollständig und ersetzt auch bei Konkurrenz kein vorhandenes Ziel', async t => {
+  const { pool, url, close } = await createTestDatabase();
+  t.after(close);
+  const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', 'synthetic-atomic-export');
+  const leni = await seedPerson(pool, 'leni@example.test', 'Leni Nord', 'synthetic-atomic-export');
+  const firstPdf = Buffer.from('%PDF-1.7\nSynthetic Mira');
+  const secondPdf = Buffer.from('%PDF-1.7\nSynthetic Leni');
+  await pool.query(`INSERT INTO qualifications (id,person,name,valid_until,verified,evidence)
+    VALUES (1,$1,'Erste Hilfe','2099-12-31',1,$2),(2,$3,'Funk','2099-12-31',1,$4)`,
+  [mira.id, firstPdf, leni.id, secondPdf]);
+
+  const parent = mkdtempSync(join(tmpdir(), 'crew-export-publikation-'));
+  const cli = fileURLToPath(new URL('../src/cli/people.ts', import.meta.url));
+  const preload = fileURLToPath(new URL('./fixtures/people-export-pauses.ts', import.meta.url));
+  const children: ReturnType<typeof spawn>[] = [];
+  function spawn(address: string, destination: string, pauseDirectory?: string) {
+    const child = Bun.spawn([process.execPath, ...(pauseDirectory ? ['--preload', preload] : []), cli, 'export', address, destination], {
+      env: { ...process.env, DATABASE_URL: url, CREW_TEST_EXPORT_PAUSE_DIRECTORY: pauseDirectory,
+        CREW_TEST_EXPORT_DESTINATION: destination, CREW_TEST_EXPORT_PAUSE_AFTER_PDF: '1' },
+      stdout: 'pipe', stderr: 'pipe',
+    });
+    return { child, stderr: new Response(child.stderr).text() };
+  }
+  function launch(address: string, destination: string, pauseDirectory?: string) {
+    const process = spawn(address, destination, pauseDirectory);
+    children.push(process);
+    return process;
+  }
+  t.after(async () => {
+    for (const { child } of children) if (child.exitCode === null) child.kill();
+    await Promise.all(children.map(({ child }) => child.exited));
+    rmSync(parent, { recursive: true, force: true });
+  });
+
+  async function pauseAfterPdf(directory: string, destination: string) {
+    mkdirSync(directory);
+    for (const marker of ['profile.continue', 'files.continue']) writeFileSync(join(directory, marker), '');
+    const running = launch(mira.email, destination, directory);
+    const deadline = Date.now() + 5000;
+    while (!existsSync(join(directory, 'pdf.ready'))) {
+      if (running.child.exitCode !== null) assert.fail(await running.stderr);
+      assert.ok(Date.now() < deadline, 'Der Export muss nach dem ersten PDF anhalten.');
+      await Bun.sleep(20);
+    }
+    return running;
+  }
+
+  function assertComplete(destination: string, owner: string, id: number, pdf: Buffer) {
+    const manifest = JSON.parse(readFileSync(join(destination, 'profil.json'), 'utf8'));
+    assert.equal(manifest.person.email, owner);
+    assert.deepEqual(manifest.qualifications.map((entry: { file: string }) => entry.file), [`nachweis-${id}.pdf`]);
+    assert.deepEqual(readdirSync(destination).sort(), [`nachweis-${id}.pdf`, 'profil.json']);
+    assert.deepEqual(readFileSync(join(destination, `nachweis-${id}.pdf`)), pdf);
+    if (process.platform !== 'win32') {
+      assert.equal(statSync(destination).mode & 0o777, 0o700);
+      assert.equal(statSync(join(destination, 'profil.json')).mode & 0o777, 0o600);
+      assert.equal(statSync(join(destination, `nachweis-${id}.pdf`)).mode & 0o777, 0o600);
+    }
+  }
+
+  const interruptedTarget = join(parent, 'unterbrochen');
+  const interrupted = await pauseAfterPdf(join(parent, 'abbruch-signale'), interruptedTarget);
+  assert.equal(existsSync(interruptedTarget), false);
+  const staging = readdirSync(parent).filter(name => name.startsWith('.crew-profilexport-'));
+  assert.equal(staging.length, 1);
+  assert.deepEqual(readdirSync(join(parent, staging[0])), ['nachweis-1.pdf']);
+  if (process.platform !== 'win32') assert.equal(statSync(join(parent, staging[0])).mode & 0o777, 0o700);
+  interrupted.child.kill('SIGKILL');
+  assert.notEqual(await interrupted.child.exited, 0);
+  assert.equal(existsSync(interruptedTarget), false);
+  const retry = launch(mira.email, interruptedTarget);
+  assert.equal(await retry.child.exited, 0, await retry.stderr);
+  assertComplete(interruptedTarget, mira.email, 1, firstPdf);
+
+  const alreadyEmpty = join(parent, 'schon-leer');
+  mkdirSync(alreadyEmpty);
+  const existing = launch(mira.email, alreadyEmpty);
+  assert.equal(await existing.child.exited, 1);
+  assert.deepEqual(readdirSync(alreadyEmpty), []);
+
+  const competingTarget = join(parent, 'spaeter-leer');
+  const delayed = await pauseAfterPdf(join(parent, 'ziel-signale'), competingTarget);
+  mkdirSync(competingTarget);
+  writeFileSync(join(parent, 'ziel-signale', 'pdf.continue'), '');
+  assert.equal(await delayed.child.exited, 1);
+  assert.match(await delayed.stderr, /Zielpfad ist bereits vorhanden/);
+  assert.deepEqual(readdirSync(competingTarget), []);
+
+  const sharedTarget = join(parent, 'gemeinsam');
+  const contenders = [launch(mira.email, sharedTarget), launch(leni.email, sharedTarget)];
+  const states = await Promise.all(contenders.map(({ child }) => child.exited));
+  assert.deepEqual([...states].sort(), [0, 1]);
+  if (states[0] === 0) assertComplete(sharedTarget, mira.email, 1, firstPdf);
+  else assertComplete(sharedTarget, leni.email, 2, secondPdf);
+  assert.deepEqual(readdirSync(parent).filter(name => name.startsWith('.crew-profilexport-')), staging);
 });
