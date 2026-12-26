@@ -7,6 +7,7 @@ import { changedInterest, missingRequirements, missingRequirementsForShift, port
 import { isLegacyQualification, qualificationNameLimit } from '../server/qualification-names';
 import { readShiftQualification, type ShiftQualification, type ShiftQualificationRef } from '../server/shift-qualification';
 import { isReplacementRequestKey, qualificationRequestKey, type Qualification, type QualificationRequest } from '../server/qualifications';
+import { locationFilterValue, offerFilterQuery, OfferFilters, type readOfferFilters } from './offer-filters';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, ambiguousShiftIds, date, money, page, valueOf, type StatusName } from './ui';
 
@@ -159,13 +160,15 @@ function offerLabel(shift: Shift, timezone: string) {
   return `${shift.event_title} · ${shift.title} · ${date(shift.starts, timezone)} bis ${date(shift.ends, timezone)}`;
 }
 
-function Offer({ shift, missing, timezone, repeated }: { shift: Shift; missing: string[]; timezone: string; repeated: boolean }) {
+function Offer({ shift, missing, timezone, repeated, query }: {
+  shift: Shift; missing: string[]; timezone: string; repeated: boolean; query: string;
+}) {
   const action = shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen';
   const identifier = `Schicht #${shift.id}`;
   const label = `${action}: ${offerLabel(shift, timezone)}${repeated ? ` · ${identifier}` : ''}`;
   return <>{repeated && <p className="muted">{identifier}</p>}
     {missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
-    <a href={`/schichten/${shift.id}`} aria-label={label}>{action}</a></>;
+    <a href={`/schichten/${shift.id}${query}`} aria-label={label}>{action}</a></>;
 }
 
 function requestActions(requests: QualificationRequest[], qualifications: Qualification[], context: string) {
@@ -185,17 +188,32 @@ function Cancellation({ shift, revision, formContext }: { shift: Shift; revision
   </Confirmation>;
 }
 
-function OfferDayFilter({ day, invalid, timezone }: { day?: string; invalid: boolean; timezone: string }) {
-  return <form method="get" action="/#schichten">
-    <Field title="Schichttag" hint={`Termine in ${timezone}`} error={invalid ? 'Gib ein gültiges Datum ein.' : undefined}>
-      {control => <input {...control} type="date" name="schichttag" defaultValue={day} autoFocus={invalid}/>}
-    </Field>
-    <Submit>Schichten filtern</Submit>{(day || invalid) && <p><a href="/#schichten">Tagesfilter zurücksetzen</a></p>}
-  </form>;
+type OfferSelection = ReturnType<typeof readOfferFilters>;
+
+function OpenOffers({ open, timezone, filters, verified }: {
+  open: Shift[]; timezone: string; filters: OfferSelection; verified: Qualification[];
+}) {
+  const { day, location } = filters;
+  const locations = [...new Set(open.map(shift => locationFilterValue(shift.location)).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'de'));
+  const shown = open.filter(shift => (!location || locationFilterValue(shift.location) === location)
+    && (!day || (localCalendarDate(new Date(shift.starts), timezone) <= day
+      && localCalendarDate(new Date(Date.parse(shift.ends) - 1), timezone) >= day)));
+  const ambiguous = ambiguousShiftIds(shown, shift => offerLabel(shift, timezone));
+  const empty = location && !locations.includes(location) ? 'Dieser Einsatzort ist für offene Schichten nicht mehr verfügbar.'
+    : location && day ? 'Keine offenen Schichtangebote für diesen Tag an diesem Einsatzort.'
+    : day ? 'Keine offenen Schichtangebote für diesen Tag.' : 'Zurzeit gibt es keine neuen Schichtangebote für dich.';
+  const query = offerFilterQuery(day, location);
+  return <Box title="Offene Schichten" id="schichten"><OfferFilters {...filters} locations={locations} timezone={timezone}/>
+    <ShiftList shifts={shown} timezone={timezone} empty={empty}
+      render={shift => <Offer shift={shift} timezone={timezone} repeated={ambiguous.has(shift.id)} query={query}
+        missing={missingRequirementsForShift(shift, verified, timezone).filter(requirement => requirement.timing === 'apply')
+          .map(requirement => requirement.name)}/>}/></Box>;
 }
 
-export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string; offerDay?: string; invalidOfferDay?: boolean }, time = new Date()) {
-  const { requestKey, legacyRef, offerDay: day, invalidOfferDay = false, ...options } = profileOptions;
+export async function staffHome(db: Query, user: Person, timezone: string,
+  profileOptions: ProfileOptions & { requestKey?: string; offerFilters?: OfferSelection }, time = new Date()) {
+  const { requestKey, legacyRef, offerFilters = { day: undefined, location: undefined, invalidDay: false }, ...options } = profileOptions;
   const today = localCalendarDate(time, timezone);
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, formContext: profileOptions.formContext, title: 'Meine Bewerbung', children: <>{heading}
@@ -222,9 +240,6 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const currentAssignments = responses.filter(shift => shift.ends > now && state(shift) === 'assigned');
   const upcoming = currentAssignments.filter(shift => shift.starts > now);
   const open = shifts.filter(shift => shift.offered && (shift.reply_status === null || !['assigned','interested'].includes(state(shift))));
-  const shownOffers = day ? open.filter(shift => localCalendarDate(new Date(shift.starts), timezone) <= day
-    && localCalendarDate(new Date(Date.parse(shift.ends) - 1), timezone) >= day) : open;
-  const ambiguousOffers = ambiguousShiftIds(shownOffers, shift => offerLabel(shift, timezone));
   const verified = qualifications.filter(qualification => qualification.verified === 1);
   const missingNames = (shift: Shift) => missingRequirementsForShift(shift, verified, timezone).map(requirement => requirement.name);
   const upcomingProofs = new Map(upcoming
@@ -249,11 +264,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
           {shift.starts > now && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
             <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/></>}</>;
       }}/></Box>
-    <Box title="Offene Schichten" id="schichten"><OfferDayFilter day={day} invalid={invalidOfferDay} timezone={timezone}/>
-      <ShiftList shifts={shownOffers} timezone={timezone} empty={day ? 'Keine offenen Schichtangebote für diesen Tag.'
-        : 'Zurzeit gibt es keine neuen Schichtangebote für dich.'}
-      render={shift => <Offer shift={shift} timezone={timezone} repeated={ambiguousOffers.has(shift.id)} missing={missingRequirementsForShift(shift, verified, timezone)
-        .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>}/></Box>
+    <OpenOffers open={open} timezone={timezone} filters={offerFilters} verified={verified}/>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
       render={shift => <>{replyStatus(shift)}
         {((shift.offered && ['interested', 'assigned'].includes(state(shift))) || (state(shift) === 'declined' && shift.starts > now)) &&
@@ -301,7 +312,8 @@ function LegacyQualificationLinks({ shift, missing }: { shift: Shift; missing: S
 
 type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };
 
-export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, failure?: InterestFailure) {
+export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string,
+  { failure, filters }: { failure?: InterestFailure; filters?: OfferSelection } = {}) {
   const shift = await portalShiftDetail(db, id, user.id);
   if (!shift) return null;
   if (shift.declined) return page({ user, formContext, title: shift.title, children: <>
@@ -323,7 +335,10 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const answeredQuestions = questions.slice(0, savedAnswers.length);
   const released = response?.status === 'withdrawn' && Boolean(response.released_by_dispo);
   const full = shift.filled >= shift.slots;
-  return page({ user, formContext, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
+  const location = filters?.location === locationFilterValue(shift.location) ? filters?.location : undefined;
+  const query = offerFilterQuery(filters?.day, location);
+  return page({ user, formContext, title: shift.title, children: <><a href={`/${query}#schichten`}>
+    {query ? 'Zur gefilterten Schichtliste' : 'Alle offenen Schichten'}</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/>
     <Alert focus={Boolean(reopen || failure?.invalidCount)} message={answerIndex === undefined ? alert : undefined}/>
     {released && <p><Status state="released"/></p>}

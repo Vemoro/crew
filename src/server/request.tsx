@@ -1,4 +1,4 @@
-import { isCalendarDate } from './calendar';
+import { readOfferFilters } from '../views/offer-filters';
 import type { Pool } from 'pg';
 import { passwordView } from '../views/account';
 import { adminHome, type Failure } from '../views/admin';
@@ -110,11 +110,9 @@ function returnShift(value: unknown) {
 
 function profileQuery(context: string, query: URLSearchParams) {
   const requestKey = query.get('nachforderung') ?? undefined;
-  const day = query.get('schichttag');
-  const offerDay = day && isCalendarDate(day) ? day : undefined;
   const replacementId = requestKey === undefined ? recordId(query.get('nachweis')) : undefined;
   const legacyRef = !requestKey && !replacementId ? shiftQualificationRef(query.get('nachweis-schicht'), query.get('anforderung')) : undefined;
-  return { formContext: context, replacementId, requestKey, legacyRef, offerDay, invalidOfferDay: Boolean(day && !offerDay) };
+  return { formContext: context, replacementId, requestKey, legacyRef, offerFilters: readOfferFilters(query) };
 }
 
 const pdfHeaders = { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="qualifikationsnachweis.pdf"' };
@@ -237,12 +235,13 @@ async function serveEvidence(db: Pool, path: string, user: Person | undefined, f
   }
 }
 
-async function serveShift(db: Pool, path: string, user: Person | undefined, timezone: string, context: string, respond: ReturnType<typeof createResponder>) {
+async function serveShift(db: Pool, path: string, user: Person | undefined, timezone: string, context: string,
+  respond: ReturnType<typeof createResponder>, query: URLSearchParams) {
   const shift = recordId(/^\/schichten\/(\d+)$/.exec(path)?.[1]);
   if (!shift) return undefined;
   if (!user) return respond(null, 303, { Location: `/anmelden?schicht=${shift}` });
   if (user.role === 'staff' && user.status === 'active') {
-    const body = await shiftView(db, user, shift, timezone, context);
+    const body = await shiftView(db, user, shift, timezone, context, { filters: readOfferFilters(query) });
     if (body) return respond(body, 200);
   }
 }
@@ -304,7 +303,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (planning) return planning;
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
-      return (error instanceof ShiftStartedError ? null : await shiftView(pool, user, shift, timezone, context, interestFailure(error, form))) ?? notice(message, user, context, responseReturn);
+      return (error instanceof ShiftStartedError ? null : await shiftView(pool, user, shift, timezone, context,
+        { failure: interestFailure(error, form) })) ?? notice(message, user, context, responseReturn);
     }
     return notice(message, user, context, user?.role === 'staff' ? staffFormReturn(user, path, form) : undefined);
   }
@@ -313,7 +313,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (path === '/konto/passwort') return user ? respond(passwordView(user, context), 200) : redirect('/anmelden');
     const evidence = await serveEvidence(pool, path, user, context, respond);
     if (evidence) return evidence;
-    const shift = await serveShift(pool, path, user, timezone, context, respond);
+    const shift = await serveShift(pool, path, user, timezone, context, respond, query);
     if (shift) return shift;
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user, context), 404);
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query, { enabled: Boolean(config.desk) }), 200) : redirect('/dispo');

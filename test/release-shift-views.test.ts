@@ -53,7 +53,7 @@ test('Personal kann die Detail-Links gleich benannter sichtbarer Angebote zuordn
   await pool.query("INSERT INTO responses(shift,person,status,answers) VALUES (13,$1,'assigned','[]')", [other.id]);
 
   const render = (offerDay?: string) => staffHome(pool, { ...person, status: 'active' }, timezone,
-    { formContext: context, offerDay }, new Date('2099-08-01T09:00:00.000Z'));
+    { formContext: context, offerFilters: { day: offerDay, location: undefined, invalidDay: false } }, new Date('2099-08-01T09:00:00.000Z'));
   const html = await render();
   for (const id of [11, 12, 13]) {
     const action = id === 13 ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen';
@@ -63,6 +63,6 @@ test('Personal kann die Detail-Links gleich benannter sichtbarer Angebote zuordn
   assert.match(html, /href="\/schichten\/15" aria-label="Schicht ansehen: Sportfest · Aufbau[^"]+"/);
   assert.doesNotMatch(html, /Schicht #1[456]|href="\/schichten\/16"/);
   const filtered = await render('2099-08-02');
-  assert.match(filtered, /href="\/schichten\/14"/);
-  assert.doesNotMatch(filtered, /href="\/schichten\/1[12356]"/);
+  assert.match(filtered, /href="\/schichten\/14\?schichttag=2099-08-02"/);
+  assert.doesNotMatch(filtered, /href="\/schichten\/1[12356](?:\?|")/);
 });

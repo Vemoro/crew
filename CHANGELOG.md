@@ -4,7 +4,7 @@
 
 ### Personalportal
 
-- Offene Schichtangebote lassen sich nach Kalendertag in der Crew-Zeitzone filtern. Der Filter erfasst auch Schichten, die über Mitternacht laufen.
+- Offene Schichtangebote lassen sich nach Einsatzort und Kalendertag in der Crew-Zeitzone filtern. Der Tagesfilter erfasst auch Schichten, die über Mitternacht laufen. Der Rücklink im Detail eines offenen Angebots übernimmt die gewählten Filter.
 - Die Detail-Links offener Angebote nennen Einsatz, Schicht und Termin für Screenreader. Wenn Angebote gleich heißen und dieselben Zeiten zeigen, steht zusätzlich die Schichtkennung auf der Karte und im Linknamen.
 - Im Schichtdetail stammen die eigene Rückmeldung, der Einladungszugriff und die angezeigte Belegung aus demselben Datenbank-Lesestand.
 
