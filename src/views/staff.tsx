@@ -4,7 +4,7 @@ import { localCalendarDate } from '../server/calendar';
 import { first, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
 import { changedInterest, missingRequirements, missingRequirementsForShift, portalShifts, shiftAccess, shiftQuery, type PortalShift, type Reply, type Shift } from '../server/planning';
-import { qualificationRequestKey, type Qualification, type QualificationRequest } from '../server/qualifications';
+import { isReplacementRequestKey, qualificationRequestKey, type Qualification, type QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, date, money, page, valueOf, type StatusName } from './ui';
 
@@ -81,8 +81,8 @@ function AvailabilityForm({ user, formContext, conflict }: { user: Person; formC
   </Form>;
 }
 
-function Profile({ user, qualifications, today, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestKey, requestMissing, availabilityConflict }: ProfileOptions & {
-  user: Person; qualifications: Qualification[]; today: string; requestName?: string; requestKey?: string; requestMissing?: boolean;
+function Profile({ user, qualifications, today, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestKey, requestMissing, replacementRequest, availabilityConflict }: ProfileOptions & {
+  user: Person; qualifications: Qualification[]; today: string; requestName?: string; requestKey?: string; requestMissing?: boolean; replacementRequest?: boolean;
 }) {
   const failedReplacement = evidenceFailure?.form.get('qualification');
   const replacement = qualifications.find(entry => entry.id === replacementId && (!failedReplacement ||
@@ -94,18 +94,21 @@ function Profile({ user, qualifications, today, formContext, evidenceFailure, qu
     <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
     {user.status === 'rejected' && requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar."/>}
     {user.status !== 'rejected' && <QualificationForm formContext={formContext} evidenceFailure={stale ? undefined : evidenceFailure}
-      replacement={replacement} requestName={requestName} requestKey={requestKey} requestMissing={requestMissing || Boolean(requestKey && stale)}/>}
+      replacement={replacement} requestName={requestName} requestKey={requestKey}
+      requestMissing={requestMissing || Boolean(replacementRequest && stale)} replacementRequest={replacementRequest}/>}
   </Box>;
 }
 
-function QualificationForm({ formContext, evidenceFailure, replacement, requestName, requestKey, requestMissing }: {
-  formContext: string; evidenceFailure?: EvidenceFailure; replacement?: Qualification; requestName?: string; requestKey?: string; requestMissing?: boolean;
+function QualificationForm({ formContext, evidenceFailure, replacement, requestName, requestKey, requestMissing, replacementRequest }: {
+  formContext: string; evidenceFailure?: EvidenceFailure; replacement?: Qualification; requestName?: string; requestKey?: string;
+  requestMissing?: boolean; replacementRequest?: boolean;
 }) {
-  if (requestMissing) return <section id="qualifikation-einreichen" tabIndex={-1}>
+  if (requestMissing && replacementRequest) return <section id="qualifikation-einreichen" tabIndex={-1}>
     <Alert message="Diese Nachforderung ist nicht verfügbar."/><p><a href="/#profil">Zum aktuellen Profil</a></p></section>;
   const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
   const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
   return <section id={replacement && !requestName ? 'nachweis-ersetzen' : 'qualifikation-einreichen'} tabIndex={-1}>
+    {requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar. Du kannst eine Qualifikation im Profil einreichen."/>}
     <Form action={replacement ? '/qualifikation#nachweis-hinweis' : '/qualifikation'} multipart id={replacement ? 'nachweis-formular' : undefined}
       confirmation={replacement ? 'nachweis-rueckfrage' : undefined}>
       <Hidden name="formContext" value={formContext}/>
@@ -181,7 +184,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   if (user.status !== 'active') return page({ user, formContext: profileOptions.formContext, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
       {user.review_note && <p>{user.review_note}</p>}</Box>
-      <Profile user={user} qualifications={await loadQualifications(db, user.id)} today={today} {...options} requestMissing={requestKey !== undefined}/></> });
+      <Profile user={user} qualifications={await loadQualifications(db, user.id)} today={today} {...options}
+        requestMissing={requestKey !== undefined} replacementRequest={isReplacementRequestKey(requestKey)}/></> });
   const now = time.toISOString();
   const [shifts, { qualifications, requests }] = await Promise.all([portalShifts(db, user.id, now), loadPortalProofs(db, user.id)]);
   const completedRequests = requests.filter(request => request.state === 'done');
@@ -248,7 +252,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     <Profile user={user} qualifications={qualifications} today={today} {...options}
       evidenceFailure={requestMissing ? undefined : profileOptions.evidenceFailure}
       replacementId={requestMissing ? undefined : selectedRequest?.proof?.id ?? profileOptions.replacementId}
-      requestName={selectedRequest?.request.name} requestKey={requestMissing ? undefined : requestKey} requestMissing={requestMissing}/></> });
+      requestName={selectedRequest?.request.name} requestKey={requestMissing ? undefined : requestKey}
+      requestMissing={requestMissing} replacementRequest={isReplacementRequestKey(requestKey)}/></> });
 }
 
 type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };

@@ -28,7 +28,7 @@ test('Ersatznachforderung bindet Formular, Nachweis und Aufgabe an ihren aktuell
   }
   async function taskLink(cookie: string) {
     const html = await (await visit('/', cookie)).text();
-    const link = /href="(\/\?nachforderung=[a-f0-9]{64}#qualifikation-einreichen)"/.exec(html)?.[1];
+    const link = /href="(\/\?nachforderung=(?:ersatz-)?[a-f0-9]{64}#qualifikation-einreichen)"/.exec(html)?.[1];
     assert.ok(link);
     return link;
   }
@@ -61,8 +61,10 @@ test('Ersatznachforderung bindet Formular, Nachweis und Aufgabe an ihren aktuell
     const html = await (await visit(link, cookie)).text();
     const section = html.split('<section id="qualifikation-einreichen"')[1]?.split('</section>')[0] ?? '';
     assert.match(section, /Diese Nachforderung ist nicht verfügbar/);
-    assert.match(section, /href="\/#profil"/);
-    assert.doesNotMatch(section, /<form|name="requestKey"/);
+    if (link.includes('=ersatz-')) {
+      assert.match(section, /href="\/#profil"/);
+      assert.doesNotMatch(section, /<form|name="requestKey"/);
+    } else assert.match(section, /name="name" value=""/);
   }
   const session = await login(own.email);
   const openLink = await taskLink(session);
@@ -72,7 +74,9 @@ test('Ersatznachforderung bindet Formular, Nachweis und Aufgabe an ihren aktuell
   await unavailable(openLink, session);
   await reject(session, openForm);
   const firstLink = await taskLink(session);
+  const beforeGet = await snapshot();
   const first = await prepare(firstLink, session);
+  assert.deepEqual(await snapshot(), beforeGet);
   assert.equal(first.qualification, '10');
   await unavailable(firstLink, await login(other.email));
   await unavailable(firstLink, await login(own.email));
@@ -95,6 +99,7 @@ test('Ersatznachforderung bindet Formular, Nachweis und Aufgabe an ihren aktuell
   const next = await prepare(nextLink, session);
   const revision = (await request()).revision;
   await writeTransaction(pool, db => withdrawQualificationRequest(db, own.id, 'funk', revision));
+  await unavailable(nextLink, session);
   await reject(session, next);
   await writeTransaction(pool, db => requestQualification(db, own.id, 'funk', 'Neue Aufgabe'));
   await reject(session, next);
@@ -110,5 +115,9 @@ test('Ersatznachforderung bindet Formular, Nachweis und Aufgabe an ihren aktuell
   await reject(session, { name: 'Funk', formContext: removed.formContext, requestKey: removed.requestKey });
   await pool.query("INSERT INTO qualifications(id,person,name,valid_until) VALUES (12,$1,'funk','2099-01-01')", [own.id]);
   await unavailable(removedLink, session);
-  assert.equal((await prepare(await taskLink(session), session)).qualification, '12');
+  const restored = await prepare(await taskLink(session), session);
+  assert.equal(restored.qualification, '12');
+  assert.equal((await visit('/qualifikation', session, { ...restored, keepEvidence: 'no', validUntil: '2099-01-01' })).status, 303);
+  assert.equal((await request()).state, 'submitted');
+  assert.equal((await snapshot()).proofs.find(entry => entry.person === own.id)?.id, 12);
 });

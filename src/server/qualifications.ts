@@ -9,6 +9,11 @@ export interface Qualification {
 export interface QualificationRequest { name: string; note: string; state: 'open' | 'submitted' | 'replacement_required' | 'done' | 'withdrawn'; revision: number }
 
 export const qualificationRequestUnavailable = 'Diese Nachforderung ist nicht mehr verfügbar.';
+const replacementRequestPrefix = 'ersatz-';
+
+export function isReplacementRequestKey(key?: string) {
+  return Boolean(key?.startsWith(replacementRequestPrefix));
+}
 
 export function qualificationReviewLocation({ id, person }: Pick<Qualification, 'id' | 'person'>) {
   return `/dispo?profil=${person}&nachweis=${id}#nachweis-${id}`;
@@ -17,7 +22,8 @@ export function qualificationReviewLocation({ id, person }: Pick<Qualification, 
 export function qualificationRequestKey(context: string, request: Pick<QualificationRequest, 'name' | 'revision'>, replacementId?: number) {
   const binding: Array<string | number> = [context, request.name, request.revision];
   if (replacementId !== undefined) binding.push(replacementId);
-  return createHash('sha256').update('crew-request-name\0').update(JSON.stringify(binding)).digest('hex');
+  const digest = createHash('sha256').update('crew-request-name\0').update(JSON.stringify(binding)).digest('hex');
+  return replacementId === undefined ? digest : replacementRequestPrefix + digest;
 }
 
 export async function requireQualificationRequest(db: Query, person: number, target: string | number,
