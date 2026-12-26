@@ -22,9 +22,12 @@ export async function checkMobilePlanning(browser: Browser, planning: BrowserCon
         await checkFocus(skipLink);
         const button = page.getByRole("button", { name: "Poolmitglied einladen" });
         await checkTouchTargets(page.locator("main").locator("button:visible, summary:visible"));
+        const mobileMenu = page.locator(".mobile-nav");
+        await mobileMenu.locator("summary").tap();
         await button.press("Enter");
         const dialog = page.getByRole("dialog", { name: "Poolmitglied einladen" });
-        await checkFocus(dialog.getByRole("searchbox", { name: "Name oder E-Mail-Adresse" }));
+        const search = dialog.getByRole("searchbox", { name: "Name oder E-Mail-Adresse" });
+        await checkFocus(search);
         await page.keyboard.press("Tab");
         await checkFocus(dialog.getByRole("combobox", { name: "Poolmitglied" }));
         await page.keyboard.press("Tab");
@@ -34,10 +37,13 @@ export async function checkMobilePlanning(browser: Browser, planning: BrowserCon
         await checkTouchTargets(dialog.locator("button, select, input[type=search]"));
         await checkWidth(page, width);
         await show(page, `einladung-${width}-${theme}`, false);
-        await page.keyboard.press("Escape");
+        await search.fill("Kein Treffer");
+        await search.press("Escape");
         await dialog.waitFor({ state: "hidden" });
         await button.and(page.locator(":focus")).waitFor();
         await checkFocus(button);
+        assert.equal(await mobileMenu.evaluate(menu => (menu as HTMLDetailsElement).open), true);
+        await mobileMenu.locator("summary").tap();
 
         const status = page.getByText("Nur auf Einladung", { exact: true });
         await checkTextContrast(status);
