@@ -167,7 +167,7 @@ function Cancellation({ shift, revision, formContext }: { shift: Shift; revision
 function OfferDayFilter({ day, invalid, timezone }: { day?: string; invalid: boolean; timezone: string }) {
   return <form method="get" action="/#schichten">
     <Field title="Schichttag" hint={`Termine in ${timezone}`} error={invalid ? 'Gib ein gültiges Datum ein.' : undefined}>
-      {control => <input {...control} type="date" name="schichttag" defaultValue={day}/>}
+      {control => <input {...control} type="date" name="schichttag" defaultValue={day} autoFocus={invalid}/>}
     </Field>
     <Submit>Schichten filtern</Submit>{(day || invalid) && <p><a href="/#schichten">Tagesfilter zurücksetzen</a></p>}
   </form>;

@@ -58,7 +58,7 @@ test('Offene Schichten lassen sich auf den lokalen Kalendertag begrenzen', async
 
   assert.match(offers(await (await visit('/?schichttag=2099-10-27')).text()), /Keine offenen Schichtangebote für diesen Tag/);
   const invalid = offers(await (await visit('/?schichttag=2099-02-30')).text());
-  assert.match(invalid, /aria-invalid="true"/);
+  assert.match(invalid, /<input(?=[^>]*aria-invalid="true")(?=[^>]*autofocus="")[^>]*name="schichttag"/);
   assert.match(invalid, /Gib ein gültiges Datum ein/);
   assert.match(invalid, /Offener Funkdienst/);
 });
