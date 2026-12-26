@@ -27,6 +27,8 @@ test('Disposition kennzeichnet veröffentlichte Schichten an den Zeitgrenzen', a
   const during = await render('2099-08-01T10:00:00.000Z');
   assert.match(card(during, 11), /Im Pool sichtbar[^]*Läuft/);
   assert.match(card(during, 12), /Nur auf Einladung[^]*Läuft/);
+  assert.match(card(during, 13), /Entwurf/);
+  assert.match(card(during, 14), /Schicht zurückgenommen/);
   assert.doesNotMatch(card(during, 13) + card(during, 14), /Läuft/);
   const ended = await render('2099-08-01T11:00:00.000Z');
   assert.doesNotMatch(ended, />Läuft</);

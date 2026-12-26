@@ -10,13 +10,13 @@
 
 ### Disposition
 
-- Veröffentlichte Schichten erhalten ab dem Schichtbeginn den Status „Läuft“. Ihr Empfängerkreis bleibt sichtbar.
+- Während veröffentlichte Schichten laufen, zeigt die Dispo den Status „Läuft“ neben dem Empfängerkreis.
 - Die Personalansicht liest Nachweise und Nachforderungen je Profil gemeinsam, damit bei parallelen Prüfungen keine widersprüchlichen Zustände erscheinen.
 - Mehrzeilige Einsatzhinweise lassen sich bis zur gleichen Textgrenze wie einzeilige Hinweise speichern.
 
 ### Betrieb
 
-- Das PostgreSQL-Schema bleibt gegenüber 0.1.2.0 auf Version 10. Die [Aktualisierungsanleitung](docs/installation.md#bestehende-postgresql-installation-aktualisieren) beschreibt Sicherung und Abnahme.
+- Das PostgreSQL-Schema bleibt gegenüber 0.1.2.0 auf Version 10. Verwende beim Wechsel zum neuen Quellpaket dieselbe Compose-Projektkennung, Betriebsumgebung und Datenbank. [Update und Rückweg auf 0.1.2.0](docs/installation.md#wechsel-zwischen-0120-und-0130)
 
 ## 0.1.2.0
 
