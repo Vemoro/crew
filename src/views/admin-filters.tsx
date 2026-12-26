@@ -12,9 +12,17 @@ export function readAdminFilters(params?: URLSearchParams) {
 
 type AdminFilters = ReturnType<typeof readAdminFilters>;
 
-function filterDestination(entries: [string, string][], section: string) {
+function filterPath(entries: [string, string][]) {
   const query = new URLSearchParams(entries.filter(([, value]) => value)).toString();
-  return `/dispo${query ? `?${query}` : ''}#${section}`;
+  return `/dispo${query ? `?${query}` : ''}`;
+}
+
+function staffParameters({ query, status, proofPending }: AdminFilters): [string, string][] {
+  return [['suche', query], ['status', status], ['nachweisstatus', proofPending ? 'in-pruefung' : '']];
+}
+
+export function adminSectionsPath(filters: AdminFilters) {
+  return filterPath([...staffParameters(filters), ['einsatzsuche', filters.eventQuery]]);
 }
 
 export function StaffFilters({ query, status, proofPending, eventQuery }: AdminFilters) {
@@ -30,17 +38,18 @@ export function StaffFilters({ query, status, proofPending, eventQuery }: AdminF
       </select>}</Field>
     </div>
     <Submit>Personal filtern</Submit>{(query || status || proofPending) && <p><a
-      href={filterDestination([['einsatzsuche', eventQuery]], 'personal')}>Filter zurücksetzen</a></p>}
+      href={`${filterPath([['einsatzsuche', eventQuery]])}#personal`}>Filter zurücksetzen</a></p>}
   </form>;
 }
 
-export function EventFilter({ query, status, proofPending, eventQuery }: AdminFilters) {
-  const staffParameters: [string, string][] = [['suche', query], ['status', status], ['nachweisstatus', proofPending ? 'in-pruefung' : '']];
+export function EventFilter(filters: AdminFilters) {
+  const { eventQuery } = filters;
+  const preserved = staffParameters(filters);
   return <form method="get" action="/dispo#einsaetze">
-    {staffParameters.map(([name, value]) => value && <Hidden key={name} name={name} value={value}/>)}
+    {preserved.map(([name, value]) => value && <Hidden key={name} name={name} value={value}/>)}
     <Field title="Einsatzname, Ort oder Referenz">{control =>
       <input {...control} type="search" name="einsatzsuche" maxLength={250} defaultValue={eventQuery}/>}</Field>
     <Submit>Einsätze suchen</Submit>{eventQuery && <p><a
-      href={filterDestination(staffParameters, 'einsaetze')}>Einsatzsuche zurücksetzen</a></p>}
+      href={`${filterPath(preserved)}#einsaetze`}>Einsatzsuche zurücksetzen</a></p>}
   </form>;
 }

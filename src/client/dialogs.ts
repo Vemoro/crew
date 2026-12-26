@@ -115,7 +115,8 @@ mobileMenu?.addEventListener('click', event => {
   const link = event.target instanceof Element ? event.target.closest('a') : undefined;
   if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const destination = new URL(link.href);
-  if (destination.origin !== location.origin || destination.pathname !== location.pathname || !destination.hash) return;
+  if (destination.origin !== location.origin || destination.pathname !== location.pathname
+    || destination.search !== location.search || !destination.hash) return;
   const target = document.getElementById(destination.hash.slice(1));
   if (!target) return;
   event.preventDefault();

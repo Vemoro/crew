@@ -4,10 +4,10 @@ import { crewVersion } from '../../package.json';
 type Destination = readonly [href: string, label: string];
 type Group = { title: string; entries: readonly Destination[] };
 
-function groups(user: Person | undefined, registrationOpen: boolean): Group[] {
+function groups(user: Person | undefined, registrationOpen: boolean, adminSectionBase = '/dispo'): Group[] {
   if (user?.role === 'admin') return [
-    { title: 'Personalpool', entries: [['/dispo#personal', 'Personal']] },
-    { title: 'Einsatzplanung', entries: [['/dispo#einsaetze', 'Einsätze']] },
+    { title: 'Personalpool', entries: [[`${adminSectionBase}#personal`, 'Personal']] },
+    { title: 'Einsatzplanung', entries: [[`${adminSectionBase}#einsaetze`, 'Einsätze']] },
   ];
   if (user?.status === 'active') return [
     { title: 'Einsatzplanung', entries: [['/#schichten', 'Schichten'], ['/#bewerbungen', 'Bewerbungen']] },
@@ -18,13 +18,13 @@ function groups(user: Person | undefined, registrationOpen: boolean): Group[] {
     ? [['/anmelden', 'Anmelden'], ['/registrieren', 'Registrieren']] : [['/anmelden', 'Anmelden']] }];
 }
 
-function SidebarPanel({ user, formContext, registrationOpen, compact }: {
-  user?: Person; formContext: string; registrationOpen: boolean; compact?: boolean;
+function SidebarPanel({ user, formContext, registrationOpen, compact, adminSectionBase }: {
+  user?: Person; formContext: string; registrationOpen: boolean; compact?: boolean; adminSectionBase?: string;
 }) {
   return <nav className={`sidebar-panel ${compact ? 'mobile-nav-panel' : 'desktop-nav'}`} aria-label="Hauptnavigation">
     <div className="sidebar-work">
       {user && <a data-overview href={user.role === 'admin' ? '/dispo' : '/'}>Übersicht</a>}
-      {groups(user, registrationOpen).map(({ title, entries }) => <div className="sidebar-group" key={title} role="group" aria-label={title}>
+      {groups(user, registrationOpen, adminSectionBase).map(({ title, entries }) => <div className="sidebar-group" key={title} role="group" aria-label={title}>
         <span aria-hidden="true">{title}</span>
         {entries.map(([href, label]) => <a href={href} key={href}>{label}</a>)}
       </div>)}
@@ -43,13 +43,15 @@ function SidebarPanel({ user, formContext, registrationOpen, compact }: {
   </nav>;
 }
 
-export function Sidebar({ user, formContext, registrationOpen }: { user?: Person; formContext: string; registrationOpen: boolean }) {
+export function Sidebar({ user, formContext, registrationOpen, adminSectionBase }: {
+  user?: Person; formContext: string; registrationOpen: boolean; adminSectionBase?: string;
+}) {
   const home = user?.role === 'admin' ? '/dispo' : '/';
   return <aside className="sidebar">
     <a className="brand" href={home}><img src="/icon.svg" alt="" width="28" height="28"/>Crew<span aria-hidden="true">.</span></a>
-    <SidebarPanel user={user} formContext={formContext} registrationOpen={registrationOpen}/>
+    <SidebarPanel user={user} formContext={formContext} registrationOpen={registrationOpen} adminSectionBase={adminSectionBase}/>
     <details className="mobile-nav"><summary>Menü</summary>
-      <SidebarPanel user={user} formContext={formContext} registrationOpen={registrationOpen} compact/>
+      <SidebarPanel user={user} formContext={formContext} registrationOpen={registrationOpen} adminSectionBase={adminSectionBase} compact/>
     </details>
   </aside>;
 }

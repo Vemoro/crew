@@ -45,7 +45,9 @@ test('Dispo sucht Einsätze unabhängig vom Personalfilter und behält vorhanden
   const location = await list('HALLE');
   assert.deepEqual(eventIds(location), [30,10]);
   assert.match(location, /id="shift-31"[^]*Aktueller Entwurf/);
-  assert.match(location, /schichtvorlage=31/);
+  const template = /href="([^"]*schichtvorlage=31[^"]*)"/.exec(location)?.[1];
+  assert.ok(template);
+  assert.match(await page(template.replaceAll('&amp;', '&')), /Vorlage „Aktueller Entwurf“ übernommen/);
   assert.match(location, /Frühere und zurückgenommene Schichten[^]*Alter Aufbau/);
 
   const combined = await page('/dispo?einsatzsuche=muster&suche=Mira&status=active&nachweisstatus=in-pruefung');
@@ -58,6 +60,9 @@ test('Dispo sucht Einsätze unabhängig vom Personalfilter und behält vorhanden
   }
   assert.match(combined, /href="\/dispo\?einsatzsuche=muster#personal">Filter zurücksetzen/);
   assert.match(combined, /href="\/dispo\?suche=Mira&amp;status=active&amp;nachweisstatus=in-pruefung#einsaetze">Einsatzsuche zurücksetzen/);
+  for (const [section, label] of [['personal','Personal'],['einsaetze','Einsätze']]) {
+    assert.ok(combined.includes(`href="/dispo?suche=Mira&amp;status=active&amp;nachweisstatus=in-pruefung&amp;einsatzsuche=muster#${section}">${label}</a>`));
+  }
   assert.deepEqual(eventIds(await page('/dispo?suche=Mira&status=active&nachweisstatus=in-pruefung#einsaetze')), [30,20,10]);
   assert.match(await page('/dispo?einsatzsuche=muster#personal'), new RegExp(`id="person-${kim.id}"`));
   const denied = await visit('/dispo?einsatzsuche=muster', await login(mira.email));
@@ -76,7 +81,9 @@ test('Dispo sucht Einsätze unabhängig vom Personalfilter und behält vorhanden
   const formContext = profileFormContext(empty);
   const invalid = await visit('/dispo/einsatz', adminCookie, { creationRequest, formContext, location: 'Musterhalle' });
   assert.equal(invalid.status, 422);
-  assert.match(await invalid.text(), /id="neuer-einsatz" open=""[^]*value="Musterhalle"/);
+  const invalidHtml = await invalid.text();
+  assert.match(invalidHtml, /id="neuer-einsatz" open=""[^]*value="Musterhalle"/);
+  assert.match(invalidHtml, /Bitte prüfe die Eingabe\. Erlaubt sind bis zu 120 Zeichen/);
   const created = await visit('/dispo/einsatz', adminCookie, { creationRequest, formContext, title: 'Neuer Einsatz', location: 'Musterhalle' });
   assert.equal(created.status, 303);
   const changed = await visit('/dispo/einsatz-referenz', adminCookie, { formContext, event: 10, revision: 1, reference: 'Neu-10' });
