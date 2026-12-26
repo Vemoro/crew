@@ -170,7 +170,8 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
-type PlanningShift = Shift & { replies: NamedReply[]; starts_in_future: boolean };
+type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
+type PlanningShift = Shift & { replies: NamedReply[]; invited: InvitedPerson[]; starts_in_future: boolean };
 
 function planningShifts(db: Query) {
   return rows<PlanningShift>(db, `SELECT slot.*,slot.starts::timestamptz>statement_timestamp() AS starts_in_future,coalesce((
@@ -180,14 +181,15 @@ function planningShifts(db: Query) {
         (SELECT planned.id ${assignmentOverlapQuery('slot.ends', 'slot.starts')} AND booked.person=r.person ORDER BY planned.starts,planned.id LIMIT 1)
       END AS conflicting_shift
       FROM responses r JOIN people p ON p.id=r.person WHERE r.shift=slot.id) reply
-    ),'[]'::json) AS replies FROM (${shiftQuery}) slot ORDER BY slot.starts`);
+    ),'[]'::json) AS replies,coalesce((
+    SELECT json_agg(invited ORDER BY invited.name,invited.id)
+    FROM (SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
+      FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=slot.id) invited
+    ),'[]'::json) AS invited FROM (${shiftQuery}) slot ORDER BY slot.starts`);
 }
 
 async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
-  const responses = shift.replies;
-  const invited = await rows<{ id: number; name: string; email: string; invitation: string; declined: boolean }>(db,
-    `SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
-    FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=$1 ORDER BY p.name,p.id`, [shift.id]);
+  const { replies: responses, invited } = shift;
   const now = new Date().toISOString();
   const upcoming = shift.starts > now && !shift.cancelled_at && !failure?.shiftStarted;
   const needsQualification = shift.ends > now && !shift.cancelled_at;
@@ -198,7 +200,7 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
   const label = shiftLabel(shift, timezone, title);
   const replied = new Set(responses.map(response => response.person));
-  const invitedLabel = (person: typeof invited[number]) => invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
+  const invitedLabel = (person: InvitedPerson) => invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
     ? `${person.name} (${person.email})` : person.name;
   const unanswered = invited.filter(person => !person.declined && !replied.has(person.id)).map(person => ({
     ...person, label: invitedLabel(person),
