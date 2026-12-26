@@ -84,6 +84,8 @@ Schema 10 ergänzt den Aufgabenstatus „Ersatz erforderlich“. Vorhandene Nach
 
 Für den Rückweg verwende den passenden Anwendungsstand und einen getrennten Restore der Vorupdate-Sicherung aus Schema 9. Schema 9 bildet den Status „Ersatz erforderlich“ nicht ab. Sichere vor der Umschaltung den Überblick über offene Ersatzfälle aus dem aktuellen Stand und gleiche seit der Sicherung erfasste oder bearbeitete Nachweise und Aufgaben mit der Dispo ab. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 11 ergänzt nicht verfügbare Tage im Poolprofil. Vorhandene Freitexte, Einteilungen und Vergütungen bleiben erhalten. Prüfe nach erfolgreichem `/ready` mit einem synthetischen Profil das Eintragen und Entfernen eines Tages und den Hinweis an einer passenden Schicht in der Dispo. Verwende für den Rückweg auf Schema 10 den passenden Anwendungsstand und die Vorupdate-Sicherung auf einem getrennten Wiederanlaufziel. Sichere seit dem Update erfasste Tagesangaben vor der Umschaltung mit dem Profilexport und gleiche sie vor der Freigabe mit der Dispo ab. [Profilexport](personendaten.md#ein-profil-exportieren) · [Sicherung und Wiederherstellung](sicherung.md)
+
 ### Wechsel zwischen 0.1.2.0 und 0.1.3.0
 
 Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennung. Verwende dieselbe Kennung beim neuen Quellstand mit `-p`. Übernimm die bisherige Betriebsumgebung einschließlich `.env` oder `--env-file`, gegebenenfalls vorhandene Compose-Ergänzungen und dasselbe PostgreSQL-Volume. Der Standard-Projektname kann sich beim Entpacken in ein neues Verzeichnis ändern.

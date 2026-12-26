@@ -82,6 +82,8 @@ test('Nur belegte gleichartige Wiederholungen bestätigen eine eigene Absage ode
   });
   await pool.query(`DROP TABLE event_desk_projects;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
+    DROP TABLE unavailable_days;
+    ALTER TABLE people DROP COLUMN unavailable_revision;
     DELETE FROM crew_schema WHERE version>=8`);
   const mira = await seed(pool);
   await migrate(pool);

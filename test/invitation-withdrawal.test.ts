@@ -14,6 +14,8 @@ test('Eine Einzelrücknahme trennt alte Einladungen und Antworten von späteren 
   await pool.query(`DROP TABLE event_desk_projects;
     ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
+    DROP TABLE unavailable_days;
+    ALTER TABLE people DROP COLUMN unavailable_revision;
     DELETE FROM crew_schema WHERE version >= 6;
     INSERT INTO events (id,title,location) VALUES (10,'Stadtfest West','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)

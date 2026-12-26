@@ -103,12 +103,15 @@ async function verify(base: string, taskStatus = "Ersatz erforderlich") {
   assert.match(planning, /0 von 1 Plätzen besetzt/);
   assert.match(planning, /Eingeladen: Mira Nord/);
   assert.match(planning, /Welcher Treffpunkt\?[\s\S]+Tor 4/);
+  assert.match(planning, /Nicht verfügbar am 01\.01\.2099/);
   const personal = await view(base, "/", staff);
   for (const html of [planning, personal]) {
     assert.match(html, /staplerschein<\/strong><span[^>]*><span>Geprüft<\/span>/);
     assertTask(html, taskStatus);
   }
   const otherPortal = await view(base, "/", other);
+  assert.match(personal, /<time datetime="2099-01-01">01\.01\.2099<\/time>/i);
+  assert.doesNotMatch(otherPortal, /<time datetime="2099-01-01"/i);
   assert.doesNotMatch(otherPortal, /<strong>staplerschein<\/strong>/);
   assert.ok(!otherPortal.includes(requestNote));
   assert.match(personal, /Erwartete Vergütung<\/span><strong>80,00\s€/);
@@ -154,6 +157,7 @@ try {
       (3,'leni@example.test','Leni','staff','active');
     INSERT INTO auth_accounts ("userId","providerId","accountId",password)
       SELECT auth_id,'credential',auth_id::text,'${hash}' FROM people;
+    INSERT INTO unavailable_days (person,day) VALUES (2,'2099-01-01');
     INSERT INTO qualifications (id,person,name,verified,evidence,valid_until,revision)
       VALUES (1,2,'staplerschein',1,decode('${Buffer.from(evidence).toString("hex")}','hex'),'2000-01-01',4);
     INSERT INTO qualification_requests (person,name,note,state,revision)

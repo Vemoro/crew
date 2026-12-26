@@ -8,12 +8,13 @@ import { qualificationName } from '../server/inputs';
 import type { DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
 import { adminSectionsPath, EventFilter, hasFreePlaces, readAdminFilters, StaffFilters, type AdminFilters } from './admin-filters';
-import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
-  type CrewEvent, type OverviewShift, type Reply, type Requirement, type Shift } from '../server/planning';
+import { assignmentOverlapNotice, missingQualifications, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
+import { planningEvents, type NamedReply, type PlanningShift } from '../server/planning-overview';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
 import { templateState } from './shift-template';
 import { InvitationWithdrawals } from './invitation-withdrawals';
 import { loadProofSnapshot, proofSnapshotColumns, type ProofSnapshot } from './staff';
+import { unavailableDayLabel } from './unavailable-days';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, ambiguousShiftIds, date, page, valueOf, visibleText } from './ui';
 
@@ -23,7 +24,6 @@ export interface Failure extends ShiftFormFailure {
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number; proofs: ProofSnapshot | null };
-type NamedReply = Reply & { name: string; email: string; availability: string; access_suspended: number; conflicting_shift: number | null };
 
 async function staffReview(db: Query, person: Staff, formContext: string, today: string, options: {
   failure?: Failure; selected: boolean; reviewTarget?: string; staffFilter: string;
@@ -128,6 +128,8 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
         <a href={`/dispo?profil=${response.person}#person-${response.person}`}>Personalprofil öffnen</a></p>}
     {response.status === 'interested' && upcoming && shift.visibility !== 'draft' && response.availability.trim() &&
       <p className="preserve"><strong>Typische Verfügbarkeit</strong><br/>{response.availability}</p>}
+    {upcoming && response.unavailable_days.length > 0 &&
+      <p>Nicht verfügbar am {response.unavailable_days.map(unavailableDayLabel).join(', ')}</p>}
     {response.status === 'assigned' && needsQualification && missing.length > 0 && <p>Besetzung prüfen. Fehlende geprüfte Nachweise: {missing.join(', ')}</p>}
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
@@ -169,33 +171,6 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
-type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
-type PlanningShift = OverviewShift & { replies: NamedReply[]; invited: InvitedPerson[] };
-type PlanningEvent = CrewEvent & { desk_origin?: string; desk_project?: string; shifts: PlanningShift[] };
-
-function planningEvents(db: Query, now: string) {
-  return rows<PlanningEvent>(db, `WITH planned AS (
-    SELECT slot.*,slot.starts::timestamptz>$1::timestamptz AS starts_in_future,
-      slot.ends::timestamptz>$1::timestamptz AS ends_in_future,coalesce((
-    SELECT json_agg(reply ORDER BY CASE reply.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,reply.name)
-    FROM (SELECT r.*,p.name,p.email,p.availability,p.access_suspended,
-      CASE WHEN r.status='interested' THEN
-        (SELECT planned.id ${assignmentOverlapQuery('slot.ends', 'slot.starts')} AND booked.person=r.person ORDER BY planned.starts,planned.id LIMIT 1)
-      END AS conflicting_shift
-      FROM responses r JOIN people p ON p.id=r.person WHERE r.shift=slot.id) reply
-    ),'[]'::json) AS replies,coalesce((
-    SELECT json_agg(invited ORDER BY invited.name,invited.id)
-    FROM (SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
-      FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=slot.id) invited
-    ),'[]'::json) AS invited FROM (${shiftQuery}) slot
-    ), shifts_by_event AS (
-      SELECT event,json_agg(planned ORDER BY starts) AS shifts FROM planned GROUP BY event
-    )
-    SELECT e.*,d.origin AS desk_origin,d.project AS desk_project,coalesce(s.shifts,'[]'::json) AS shifts
-    FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id
-    LEFT JOIN shifts_by_event s ON s.event=e.id ORDER BY e.id DESC`, [now]);
-}
-
 async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, filters: AdminFilters, repeated: boolean, failure?: Failure) {
   const { replies: responses, invited } = shift;
   const upcoming = shift.starts_in_future && !shift.cancelled_at && !failure?.shiftStarted;
@@ -208,7 +183,7 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
   const label = shiftLabel(shift, timezone, title);
   const replied = new Set(responses.map(response => response.person));
-  const invitedLabel = (person: InvitedPerson) => invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
+  const invitedLabel = (person: (typeof invited)[number]) => invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
     ? `${person.name} (${person.email})` : person.name;
   const unanswered = invited.filter(person => !person.declined && !replied.has(person.id)).map(person => ({
     ...person, label: invitedLabel(person),
@@ -331,7 +306,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       )) THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`,
       [proofPending, qualificationKey, today, originalKey]),
-    planningEvents(db, now),
+    planningEvents(db, now, timezone),
   ]);
   const shifts = events.flatMap(event => event.shifts);
   const needle = query.toLocaleLowerCase('de-DE');

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { writeTransaction } from "../src/server/db";
-import { ensureSchema, migrate } from "../src/server/schema";
+import { ensureSchema, migrate, schemaStatus } from "../src/server/schema";
 import { createCrewHandler } from "../src/server/request";
 import { webConfig } from "../src/server/web-config";
-import { createTestDatabase } from "./runtime";
+import { createTestDatabase, seedPerson } from "./runtime";
 
 test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruch erneut laufen", async t => {
   const database = await createTestDatabase({ initialize: false });
@@ -63,7 +63,7 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
   await assert.rejects(db.query("SELECT application_revision FROM people"), { code: "42703" });
   await assert.rejects(db.query("SELECT revision FROM qualification_requests"), { code: "42703" });
   await Promise.all([migrate(db), migrate(db)]);
-  assert.deepEqual(await versions(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(await versions(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   assert.deepEqual((await db.query(profiles)).rows, old);
   assert.deepEqual((await db.query(requests)).rows, oldRequests);
   assert.deepEqual((await db.query("SELECT DISTINCT revision FROM qualification_requests")).rows, [{ revision: 1 }]);
@@ -84,8 +84,26 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
     ALTER TABLE shifts DROP COLUMN draft_request;
     ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
+    DROP TABLE unavailable_days;
+    ALTER TABLE people DROP COLUMN unavailable_revision;
     DELETE FROM crew_schema WHERE version >= 3`);
   assert.equal((await readiness()).status, 503);
   await migrate(db);
   assert.equal((await readiness()).status, 200);
+});
+
+test("Schema 11 ergänzt die Tagesliste auf Schema 10 ohne Änderungen am Freitext", async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const person = await seedPerson(pool, 'mira@example.test', 'Mira Nord', 'synthetic-schema-11');
+  await pool.query(`DROP TABLE unavailable_days;
+    ALTER TABLE people DROP COLUMN unavailable_revision;
+    DELETE FROM crew_schema WHERE version=11;
+    UPDATE people SET availability='Wochenenden'`);
+  assert.equal(await schemaStatus(pool), 'pending');
+  await Promise.all([migrate(pool), migrate(pool)]);
+  assert.equal(await schemaStatus(pool), 'ready');
+  assert.deepEqual((await pool.query('SELECT availability,unavailable_revision FROM people WHERE id=$1', [person.id])).rows,
+    [{ availability: 'Wochenenden', unavailable_revision: 1 }]);
+  assert.equal((await pool.query('SELECT * FROM unavailable_days')).rowCount, 0);
 });

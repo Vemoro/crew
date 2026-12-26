@@ -8,8 +8,10 @@ import { changedInterest, missingRequirements, missingRequirementsForShift, over
 import { isLegacyQualification, qualificationNameLimit } from '../server/qualification-names';
 import { readShiftQualification, type ShiftQualification, type ShiftQualificationRef } from '../server/shift-qualification';
 import { isReplacementRequestKey, qualificationRequestKey, type Qualification, type QualificationRequest } from '../server/qualifications';
+import { unavailableProfile } from '../server/unavailable-days';
 import { locationFilterValue, offerFilterQuery, OfferFilters, type readOfferFilters } from './offer-filters';
 import { AssignmentConflicts } from './assignment-conflicts';
+import { UnavailableDays } from './unavailable-days';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, ambiguousShiftIds, date, money, page, valueOf, type StatusName } from './ui';
 
@@ -66,6 +68,7 @@ type EvidenceFailure = { message: string; form: FormData; field: 'evidence' | 'v
 type AvailabilityConflict = { message: string; value: string };
 type ProfileOptions = {
   formContext: string; evidenceFailure?: EvidenceFailure; qualificationError?: string; replacementId?: number; availabilityConflict?: AvailabilityConflict; legacyRef?: ShiftQualificationRef;
+  unavailableError?: string;
 };
 
 function AvailabilityForm({ user, formContext, conflict }: { user: Person; formContext: string; conflict?: AvailabilityConflict }) {
@@ -81,8 +84,8 @@ function AvailabilityForm({ user, formContext, conflict }: { user: Person; formC
   </Form>;
 }
 
-function Profile({ user, qualifications, today, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestKey, requestMissing, legacy, legacyMissing, replacementRequest, availabilityConflict }: ProfileOptions & {
-  user: Person; qualifications: Qualification[]; today: string; requestName?: string; requestKey?: string; requestMissing?: boolean; legacy?: ShiftQualification; legacyMissing?: boolean; replacementRequest?: boolean;
+function Profile({ user, qualifications, today, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestKey, requestMissing, legacy, legacyMissing, replacementRequest, availabilityConflict, unavailable }: ProfileOptions & {
+  user: Person; qualifications: Qualification[]; today: string; requestName?: string; requestKey?: string; requestMissing?: boolean; legacy?: ShiftQualification; legacyMissing?: boolean; replacementRequest?: boolean; unavailable: ReactNode;
 }) {
   const failedReplacement = evidenceFailure?.form.get('qualification');
   const replacement = qualifications.find(entry => entry.id === replacementId && (!failedReplacement ||
@@ -90,6 +93,7 @@ function Profile({ user, qualifications, today, formContext, evidenceFailure, qu
   const stale = Boolean(failedReplacement && !replacement);
   return <Box title="Profil und Qualifikationen" id="profil" tabIndex={-1}>
     <AvailabilityForm user={user} formContext={formContext} conflict={availabilityConflict}/>
+    {unavailable}
     <Qualifications entries={qualifications} today={today} editable={user.status !== 'rejected'}/>
     <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
     {user.status === 'rejected' && requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar."/>}
@@ -219,11 +223,14 @@ export async function staffHome(db: Query, user: Person, timezone: string,
   const { requestKey, legacyRef, offerFilters = { day: undefined, location: undefined, invalidDay: false }, ...options } = profileOptions;
   const now = readingTime?.toISOString() ?? await readDatabaseTime(db);
   const today = localCalendarDate(new Date(now), timezone);
+  const days = await unavailableProfile(db, user.id, today);
+  const unavailable = days && <UnavailableDays profile={days} today={today} timezone={timezone}
+    formContext={profileOptions.formContext} error={profileOptions.unavailableError}/>;
   const heading = <><p className="eyebrow">Personalportal</p><h1>Hallo, {user.name}</h1></>;
   if (user.status !== 'active') return page({ user, formContext: profileOptions.formContext, title: 'Meine Bewerbung', children: <>{heading}
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
       {user.review_note && <p>{user.review_note}</p>}</Box>
-      <Profile user={user} qualifications={await loadQualifications(db, user.id)} today={today} {...options}
+      <Profile user={user} qualifications={await loadQualifications(db, user.id)} today={today} unavailable={unavailable} {...options}
         requestMissing={requestKey !== undefined} replacementRequest={isReplacementRequestKey(requestKey)} legacyMissing={legacyRef !== undefined}/></> });
   const [shifts, { qualifications, requests }, legacy] = await Promise.all([
     portalShifts(db, user.id, now), loadProofSnapshot(db, user.id, false),
@@ -283,7 +290,7 @@ export async function staffHome(db: Query, user: Person, timezone: string,
       </details>}</Box>
     <ProofTasks requests={requests} actions={actions}
       reviewNote={user.review_note} tasks={tasks}/>
-    <Profile user={user} qualifications={qualifications} today={today} {...options}
+    <Profile user={user} qualifications={qualifications} today={today} unavailable={unavailable} {...options}
       evidenceFailure={requestMissing || legacyMissing ? undefined : profileOptions.evidenceFailure}
       replacementId={requestMissing || legacyMissing ? undefined : selectedRequest?.proof?.id ?? legacyProof?.id ?? profileOptions.replacementId}
       requestName={selectedRequest?.request.name} requestKey={requestMissing ? undefined : requestKey} requestMissing={requestMissing} legacy={legacy} legacyMissing={legacyMissing}
