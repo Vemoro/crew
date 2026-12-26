@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readStaffFilters, reviewStaffFilter, staffFilterQuery } from '../src/server/staff-filters';
 import { createHttpTest, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
 
 test('Dispo filtert eingereichte Nachforderungen zusammen mit Suche und Bewerbungsstatus', async t => {
+  const longPrefix = 'a'.repeat(253);
+  for (const tail of [' b','📍']) {
+    const filter = staffFilterQuery(readStaffFilters(new URLSearchParams({ suche:longPrefix+tail })));
+    assert.equal(filter,'suche='+longPrefix);
+    assert.equal(reviewStaffFilter(filter),filter);
+  }
   const { pool, start } = await createHttpTest(t);
   const password = 'synthetic-proof-review-filter';
   const admin = await seedPerson(pool, 'dispo@example.test', 'Dispo Beispiel', password, 'admin');
