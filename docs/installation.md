@@ -86,7 +86,7 @@ Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennu
 
 Stoppe und sichere den bisherigen Dienst wie oben beschrieben. Führe Build, Migration und Start aus dem entpackten Quellstand mit der bisherigen Projektkennung aus. Hinter der Zugriffssperre prüfst du `/ready`, die Anmeldung und einen bekannten Einsatz im vorhandenen Bestand.
 
-Beide Versionen verwenden PostgreSQL-Schema 10. Für die Rückkehr auf 0.1.2.0 stoppe den Webdienst und sichere den aktuellen Stand. Starte den geprüften bisherigen Quellstand mit derselben Betriebsumgebung und Datenbank. So bleiben Einträge seit dem Update erhalten. Wenn die Datenbank selbst beschädigt ist, verwende den [getrennten Wiederanlauf aus einer Sicherung](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel). Prüfe vor der Freigabe erneut Bereitschaft, Anmeldung und Bestand.
+Beide Versionen verwenden PostgreSQL-Schema 10. Für die Rückkehr auf 0.1.2.0 stoppe den Webdienst und sichere den aktuellen Stand. Baue das Image erneut aus dem geprüften Quellstand von 0.1.2.0 und starte es mit derselben Betriebsumgebung und Datenbank. Bei Compose erzwingt `up --build -d crew` den Build vor dem Start. So bleiben Einträge seit dem Update erhalten. Wenn die Datenbank selbst beschädigt ist, verwende den [getrennten Wiederanlauf aus einer Sicherung](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel). Prüfe vor der Freigabe erneut Bereitschaft, Anmeldung, Bestand und die angezeigte Version 0.1.2.0.
 
 ## Zugang sperren oder wiederherstellen
 
