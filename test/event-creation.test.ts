@@ -21,7 +21,7 @@ test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich
   await seedPerson(pool, 'dispo@example.test', 'Dispo', password, 'admin');
   await seedPerson(pool, 'second@example.test', 'Zweite Dispo', password, 'admin');
   await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
-  const fields = { title: 'Stadtfest', location: 'Musterhalle', reference: 'Demo-17', instructions: 'Tor 4' };
+  const fields = { title: 'Stadtfest', location: 'Musterhalle', reference: 'Demo-17', instructions: 'Tor 4\r\nMaterial liegt bereit.' };
   const request = (path: string, cookie?: string, data?: FormFields, source = origin) => handle(new Request(origin + path, {
     method: data ? 'POST' : 'GET', headers: { Origin: source, ...(cookie ? { Cookie: cookie } : {}) },
     body: data && encodeForm(data),
@@ -80,6 +80,7 @@ test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich
   assert.match(location ?? '', /^\/dispo#event-\d+$/);
   assert.equal(first[1].headers.get('location'), location);
   assert.equal((await post({ ...form, title: ' Stadtfest ' })).headers.get('location'), location);
+  assert.equal((await post({ ...form, instructions: 'Tor 4\nMaterial liegt bereit.' })).headers.get('location'), location);
   for (const [field, label, value] of [
     ['title', /Name/, 'Andere Nutzlast'],
     ['location', /Ort/, 'Andere Nutzlast'],
