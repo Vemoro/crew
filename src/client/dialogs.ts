@@ -38,6 +38,17 @@ for (const form of document.querySelectorAll<HTMLFormElement>('[data-confirm-dia
 const initialFocus = document.querySelector<HTMLElement>('[data-error-focus]')
   ?? document.querySelector<HTMLElement>('[data-entry-focus]');
 initialFocus?.focus();
+const lineField = document.querySelector<HTMLTextAreaElement>('textarea[data-error-line]');
+if (lineField) {
+  const lines = lineField.value.split('\n');
+  const index = Number(lineField.dataset.errorLine) - 1;
+  if (lines[index] !== undefined) {
+    const start = lines.slice(0, index).reduce((offset, line) => offset + line.length + 1, 0);
+    lineField.focus();
+    lineField.setSelectionRange(start, start + lines[index].length);
+  }
+}
+
 
 const mobileMenu = document.querySelector<HTMLDetailsElement>('.mobile-nav');
 const confirmationCancel = document.querySelector<HTMLButtonElement>('[data-confirmation-cancel]');
