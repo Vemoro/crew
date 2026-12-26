@@ -65,7 +65,7 @@ test('Bereitschaft verlangt einen wirksamen PostgreSQL-Konfliktschlüssel für R
   await apply();
   assert.equal((await snapshot()).responses[0].status, 'interested');
 
-  await pool.query(`DROP TABLE event_desk_projects;
+  await pool.query(`DROP TABLE event_desk_projects, placement_decisions;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     DELETE FROM crew_schema WHERE version>=8`);
   await ready(503);

@@ -65,7 +65,7 @@ test('Dispo-Schreibvorgänge und Besetzungsentscheidungen bleiben gemeinsam nach
   ]);
   const view = await (await visit('/dispo', admin.cookie)).text();
   assert.match(view, /Besetzungsentscheidungen.*Einteilung bestätigt<\/strong> · Mira Nord.*Platz freigegeben<\/strong> · Mira Nord.*Einteilung bestätigt<\/strong> · Mira Nord.*Einteilung bestätigt<\/strong> · Lena West/s);
-  for (const [path, cookie] of [['/',staff.cookie],['/schichten/11',staff.cookie],['/schichten/11',''],['/dispo',other.cookie]] as const) {
+  for (const [path, cookie] of [['/',staff.cookie],['/schichten/11',staff.cookie],['/schichten/11',''],['/dispo',other.cookie],['/dispo','']] as const) {
     assert.doesNotMatch(await (await visit(path, cookie)).text(), /Besetzungsentscheidungen|2099-07-10T09:00:00/);
   }
   await pool.query("UPDATE shifts SET starts='2020-07-14T20:00:00.000Z',ends='2020-07-14T22:00:00.000Z' WHERE id=11");
@@ -79,7 +79,8 @@ test('Dispo-Schreibvorgänge und Besetzungsentscheidungen bleiben gemeinsam nach
     const output = join(directory, String(person.id));
     cli('export', person.email, output);
     const exported = JSON.parse(readFileSync(join(output,'profil.json'),'utf8')).placement_decisions;
-    assert.deepEqual(exported.map((entry: { decision: string }) => entry.decision), own);
+    assert.deepEqual(exported.map((entry: { decision: string; shift_id: number; occurred_at: string }) =>
+      [entry.decision, entry.shift_id, entry.occurred_at]), own.map(decision => [decision, 11, '2099-07-10T09:00:00.000Z']));
   }
   cli('erase', mira.email, String(mira.id));
   assert.deepEqual(await decisions(), [{ person: lena.id, decision: 'assigned' }]);
