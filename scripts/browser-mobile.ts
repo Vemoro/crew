@@ -24,12 +24,14 @@ export async function checkMobilePlanning(browser: Browser, planning: BrowserCon
         await checkTouchTargets(page.locator("main").locator("button:visible, summary:visible"));
         await button.press("Enter");
         const dialog = page.getByRole("dialog", { name: "Poolmitglied einladen" });
+        await checkFocus(dialog.getByRole("searchbox", { name: "Name oder E-Mail-Adresse" }));
+        await page.keyboard.press("Tab");
         await checkFocus(dialog.getByRole("combobox", { name: "Poolmitglied" }));
         await page.keyboard.press("Tab");
         await checkFocus(dialog.getByRole("button", { name: "Abbrechen" }));
         await page.keyboard.press("Tab");
         await checkFocus(dialog.getByRole("button", { name: "Einladung im Portal bereitstellen" }));
-        await checkTouchTargets(dialog.locator("button, select"));
+        await checkTouchTargets(dialog.locator("button, select, input[type=search]"));
         await checkWidth(page, width);
         await show(page, `einladung-${width}-${theme}`, false);
         await page.keyboard.press("Escape");

@@ -1,4 +1,5 @@
 import './file-picker';
+import './invitation-search';
 
 const deskPreview = document.querySelector<HTMLButtonElement>('#neuer-einsatz button[formaction="/dispo/desk-projekt"]');
 deskPreview?.form?.addEventListener('keydown', event => {
