@@ -6,7 +6,7 @@ export function readAdminFilters(params?: URLSearchParams) {
     query: params?.get('suche')?.trim().slice(0,254) ?? '',
     status: requestedStatus === 'pending' || requestedStatus === 'active' ? requestedStatus : '',
     proofPending: params?.get('nachweisstatus') === 'in-pruefung',
-    eventQuery: params?.get('einsatzsuche')?.trim().slice(0,250) ?? '',
+    eventQuery: params?.get('einsatzsuche')?.trim().slice(0,250).replace(/[\uD800-\uDBFF]$/u,'').trimEnd() ?? '',
   };
 }
 

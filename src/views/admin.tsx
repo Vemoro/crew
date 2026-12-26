@@ -315,9 +315,9 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const ambiguous = ambiguousShifts(shifts, timezone);
   const templateId = filters?.get('schichtvorlage');
   const templateEvent = filters?.get('einsatz');
-  const eventNeedle = eventQuery.toLocaleLowerCase('de-DE');
+  const eventNeedle = eventQuery.toLocaleLowerCase('de-DE').normalize('NFC');
   const matchingEvents = events.filter(event => !eventNeedle || [event.title, event.location, event.reference]
-    .some(value => value.toLocaleLowerCase('de-DE').includes(eventNeedle)));
+    .some(value => value.toLocaleLowerCase('de-DE').normalize('NFC').includes(eventNeedle)));
   const eventViews = await Promise.all(matchingEvents.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
     const template = templateId && templateEvent === String(event.id)

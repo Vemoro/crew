@@ -9,7 +9,7 @@ test('Dispo sucht Einsätze unabhängig vom Personalfilter und behält vorhanden
   const mira = await seedPerson(pool, 'mira@example.test', 'Mira Beispiel', password);
   const kim = await seedPerson(pool, 'kim@example.test', 'Kim Beispiel', password);
   await pool.query(`INSERT INTO events(id,title,location,reference) VALUES
-    (10,'Kulturabend','Musterhalle','A-2026'),(20,'Wintermarkt','Nordplatz','B-2026'),
+    (10,'Kulturabend','Musterhalle','A-2026'),(20,'Wintermarkt','Nördlicher Platz','B-2026'),
     (30,'Sporttag','Musterhalle','C-2026')`);
   await pool.query(`INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
     (11,10,'Alter Aufbau','2000-01-01T10:00:00.000Z','2000-01-01T11:00:00.000Z',1,8000,'[]','[]','pool'),
@@ -42,6 +42,7 @@ test('Dispo sucht Einsätze unabhängig vom Personalfilter und behält vorhanden
   assert.deepEqual(eventIds(await page('/dispo#event-20')), [30,20,10]);
   assert.deepEqual(eventIds(await list('  WiNtErMaRkT  ')), [20]);
   assert.deepEqual(eventIds(await list('a-2026')), [10]);
+  assert.deepEqual(eventIds(await list('NO\u0308RDLICHER')), [20]);
   const location = await list('HALLE');
   assert.deepEqual(eventIds(location), [30,10]);
   assert.match(location, /id="shift-31"[^]*Aktueller Entwurf/);
