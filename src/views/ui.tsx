@@ -19,6 +19,7 @@ const tones: Partial<Record<keyof typeof labels, string>> = {
 };
 
 export type StatusName = keyof typeof labels;
+export const statusLabel = (state: StatusName) => labels[state];
 export const money = (cents: number) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 export function date(value: string, timezone: string) {
   const label = new Intl.DateTimeFormat('de-DE',
@@ -43,7 +44,7 @@ export function ambiguousShiftIds(shifts: Shift[], labelOf: (shift: Shift) => st
 }
 
 export function Status({ state }: { state: StatusName }) {
-  return <span className={`status ${tones[state] ?? 'neutral'}`}><span aria-hidden="true"/>{labels[state]}</span>;
+  return <span className={`status ${tones[state] ?? 'neutral'}`}><span aria-hidden="true"/>{statusLabel(state)}</span>;
 }
 
 export function Box({ title, id, tabIndex, children }: { title: string; id?: string; tabIndex?: number; children: ReactNode }) {

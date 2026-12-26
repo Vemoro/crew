@@ -8,6 +8,7 @@ import { DeskProjectInput, DeskProjectSource } from './desk-project';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
+import { templateState } from './shift-template';
 import { InvitationWithdrawals } from './invitation-withdrawals';
 import { loadProofSnapshot, proofSnapshotColumns, type ProofSnapshot } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
@@ -314,12 +315,8 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
   const now = time.toISOString();
   const ambiguous = ambiguousShiftIds(shifts, shift => shiftLabel(shift, timezone));
-  const templateId = filters?.get('schichtvorlage');
-  const templateEvent = filters?.get('einsatz');
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
-    const template = templateId && templateEvent === String(event.id)
-      ? selected.find(shift => String(shift.id) === templateId) ?? null : undefined;
     const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
     const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
     const renderShift = (shift: PlanningShift) => planningShift(db,shift,staff,timezone,formContext,
@@ -333,7 +330,8 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id)}
-        formContext={formContext} template={template} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
+        formContext={formContext} state={templateState(event, events, shifts, filters)} hasOtherTemplates={selected.length < shifts.length}
+        failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
       {historyViews.length > 0 && <details data-shift-history="true" open={history.some(shift => shift.id === failure?.shift)}>
         <summary>Frühere und zurückgenommene Schichten</summary>{historyViews}</details>}</article>;
   }));
