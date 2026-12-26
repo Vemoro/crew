@@ -344,7 +344,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       {event.desk_project && <p><a href={event.desk_origin + '/#projects/' + event.desk_project}>Desk-Projekt öffnen</a></p>}
-      {(desk?.enabled || event.desk_project) && <p><a href={`${deskEventPath}?einsatz=${event.id}`}>Desk-Projektbezug bearbeiten</a></p>}
+      {(desk?.enabled || event.desk_project) && <p><a href={`${deskEventPath}?einsatz=${event.id}`} aria-label={`Desk-Projektbezug bearbeiten: ${event.title}`}>Desk-Projektbezug bearbeiten</a></p>}
       <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts > now)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>

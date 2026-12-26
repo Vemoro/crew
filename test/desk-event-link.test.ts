@@ -137,6 +137,8 @@ test('Dispo prüft, wechselt und löst den Desk-Bezug an einem bestehenden Einsa
   assert.match(secondHtml, /Aktuelles Desk-Projekt öffnen/);
   assert.ok(secondHtml.includes(link(first)));
   assert.match(secondHtml, /Projekt Süd/);
+  assert.ok(secondHtml.includes('<span>' + first + '</span>'));
+  assert.ok(secondHtml.includes('<span>' + second + '</span>'));
   const replace = await post(confirmed(secondHtml));
   assert.equal(replace.status, 303);
   assert.deepEqual(await association(), { origin: desk.url.origin, project: second });

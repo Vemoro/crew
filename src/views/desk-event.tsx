@@ -20,11 +20,13 @@ export function eventDeskView(user: Person, event: DeskEvent, formContext: strin
       <h1 id="desk-event-title" tabIndex={-1} data-entry-focus={!draft && !error || undefined}>Desk-Projektbezug</h1>
       <p className="muted">{event.title}</p>
       <Alert message={fieldError ? undefined : error?.message} focus/>
-      {event.desk_project ? <p><a href={event.desk_origin + '/#projects/' + event.desk_project}>Aktuelles Desk-Projekt öffnen</a></p>
+      {event.desk_project ? <p><a href={event.desk_origin + '/#projects/' + event.desk_project}>Aktuelles Desk-Projekt öffnen</a>
+        <br/><span className="muted">{event.desk_origin} · <span>{event.desk_project}</span></span></p>
         : <p>Für diesen Einsatz ist kein Desk-Projekt hinterlegt.</p>}
       {draft ? <>
         <h2 tabIndex={-1} data-entry-focus>Neuen Bezug prüfen</h2>
-        <p><a href={draft.origin + '/#projects/' + draft.id}>{draft.name}</a> · {draft.origin}</p>
+        <p><a href={draft.origin + '/#projects/' + draft.id}>{draft.name}</a>
+          <br/><span className="muted">{draft.origin} · <span>{draft.id}</span></span></p>
         <Form action={deskEventPath}>
           <EventDeskFields event={event} formContext={formContext} action="save"/><DeskProjectFields draft={draft}/>
           <p><a href={editing}>Abbrechen</a></p><Submit>Bezug speichern</Submit>
