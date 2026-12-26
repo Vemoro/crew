@@ -156,9 +156,25 @@ test('Dispo übernimmt einen geprüften Desk-Bezug über die wiederholbare Einsa
   mode='offline';
   const previousCalls=calls;
   assert.equal((await visit('/dispo/einsatz',admin,data)).headers.get('location'),stored.headers.get('location'));
+  for (const [key, value] of [['deskProof', undefined], ['deskProject', '0'.repeat(36)]] as const) {
+    const changed: FormFields = { ...data };
+    if (value === undefined) delete changed[key];
+    else changed[key] = value;
+    const failure = await visit('/dispo/einsatz', admin, changed);
+    assert.equal(failure.status, 422);
+    const html = await failure.text();
+    assert.match(html, /bereits angelegt/);
+    assert.ok(html.includes('href="' + stored.headers.get('location') + '">Zum vorhandenen Einsatz</a>'));
+  }
   assert.equal(calls,previousCalls);
   const event=Number(stored.headers.get('location')!.split('-').at(-1));
   assert.equal((await visit('/dispo/einsatz-referenz',admin,{event,revision:1,reference:'Korrigiert',formContext:initial.formContext})).status,303);
+  const changedSince = await visit('/dispo/einsatz', admin, data);
+  assert.equal(changedSince.status, 422);
+  assert.match(await changedSince.text(), /Abweichend vom aktuell gespeicherten Einsatz: Referenz/);
+  const sameAsCurrent = await visit('/dispo/einsatz', admin, { ...data, reference: 'Korrigiert' });
+  assert.equal(sameAsCurrent.headers.get('location'), stored.headers.get('location'));
+  assert.equal(calls, previousCalls);
   assert.deepEqual((await pool.query('SELECT title,location,reference,origin,project FROM events JOIN event_desk_projects ON event=id')).rows,
     [{title:'Einsatz vor Ort',location:'Musterhalle',reference:'Korrigiert',origin:desk.url.origin,project:id}]);
   mode='long';
@@ -167,6 +183,7 @@ test('Dispo übernimmt einen geprüften Desk-Bezug über die wiederholbare Einsa
   const secondHtml=await second.text();
   assert.match(secondHtml,/länger als 120 Zeichen/);
   assert.match(secondHtml,/Bereits verknüpft mit/);
+  assert.notEqual(formFrom(secondHtml).creationRequest, form.creationRequest);
   assert.equal((await visit('/dispo/einsatz',admin,{...formFrom(secondHtml),title:'Zweiter Einsatz',location:'Musterhalle'})).status,303);
   mode='offline';
   const manualStored=await visit('/dispo/einsatz',admin,{...manual,...draftInput});

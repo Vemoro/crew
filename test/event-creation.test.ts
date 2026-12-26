@@ -50,7 +50,7 @@ test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich
     return { ...fields, creationRequest: token(body), formContext: formContext(body) };
   };
   const post = (data: FormFields, cookie = actor, source = origin) => request('/dispo/einsatz', cookie, data, source);
-  const events = async () => (await pool.query('SELECT id,title,location,reference,instructions FROM events ORDER BY id')).rows;
+  const events = async () => (await pool.query('SELECT id,title,location,reference,instructions,revision FROM events ORDER BY id')).rows;
   const form = await open();
   assert.equal((await post(form, staff)).status, 404);
   assert.equal((await post(form, actor, 'https://other.example.test')).status, 422);
@@ -79,9 +79,29 @@ test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich
   const location = first[0].headers.get('location');
   assert.match(location ?? '', /^\/dispo#event-\d+$/);
   assert.equal(first[1].headers.get('location'), location);
-  assert.equal((await post({ ...form, title: 'Andere Nutzlast' })).headers.get('location'), location);
+  assert.equal((await post({ ...form, title: ' Stadtfest ' })).headers.get('location'), location);
+  for (const [field, label, value] of [
+    ['title', /Name/, 'Andere Nutzlast'],
+    ['location', /Ort/, 'Andere Nutzlast'],
+    ['reference', /Referenz/, 'Andere Nutzlast'],
+    ['instructions', /Hinweise/, 'Andere Nutzlast'],
+    ['title', /Angaben sind unvollständig oder ungültig/, ''],
+  ] as const) {
+    const changed = await post({ ...form, [field]: value });
+    assert.equal(changed.status, 422, field);
+    assert.equal(changed.headers.get('location'), null);
+    const html = await changed.text();
+    const alert = /<p role="alert">([^<]+)<\/p>/.exec(html)?.[1] ?? '';
+    assert.match(alert, /bereits angelegt/);
+    assert.match(alert, label);
+    assert.ok(html.includes('href="' + location + '">Zum vorhandenen Einsatz</a>'));
+    assert.doesNotMatch(html, /Andere Nutzlast/);
+  }
   assert.equal((await post({ ...form, title: 'Andere Nutzlast' }, signedInAgain)).headers.get('location'), location);
   assert.equal((await post(form, other)).status, 422);
+  const anonymous = await request('/dispo/einsatz', undefined, form);
+  assert.equal(anonymous.status, 422);
+  assert.ok(!(await anonymous.text()).includes('Zum vorhandenen Einsatz'));
   const foreign = await post({ ...form, title: 'Fremder Anlageversuch', formContext: (await open(other)).formContext }, other);
   assert.equal(foreign.status, 422);
   assert.equal(foreign.headers.get('location'), null);
@@ -89,7 +109,7 @@ test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich
   assert.doesNotMatch(foreignHtml, /Fremder Anlageversuch/);
   assert.notEqual(token(foreignHtml), form.creationRequest);
   const stored = await events();
-  assert.deepEqual(stored, [{ id: Number(location?.split('-').at(-1)), ...fields }]);
+  assert.deepEqual(stored, [{ id: Number(location?.split('-').at(-1)), ...fields, revision: 1 }]);
 
   const separate = await open();
   assert.notEqual(separate.creationRequest, form.creationRequest);
