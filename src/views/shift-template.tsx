@@ -1,3 +1,4 @@
+import { adminFilterParameters, adminSectionsPath, type AdminFilters } from './admin-filters';
 import type { CrewEvent, Shift } from '../server/planning';
 import { date, Field, Hidden, statusLabel, Submit } from './ui';
 
@@ -23,13 +24,16 @@ export function templateState(event: CrewEvent, events: CrewEvent[], shifts: Shi
 
 const sourceValue = (shift: Shift) => `${shift.event}:${shift.id}`;
 export const templateEventLabel = (event: CrewEvent) => `${event.title} · ${event.location} · Einsatz ${event.id}`;
-export const emptyDraftLink = (event: CrewEvent) => `/dispo?einsatz=${event.id}#schicht-anlegen-${event.id}`;
+export function draftLink(event: CrewEvent, filters: AdminFilters, extra: [string,string][] = []) {
+  return `${adminSectionsPath(filters, [['einsatz', String(event.id)], ...extra])}#schicht-anlegen-${event.id}`;
+}
 
-export function TemplateSelector({ event, choices, timezone }: {
-  event: CrewEvent; choices: NonNullable<ReturnType<typeof templateState>['choices']>; timezone: string;
+export function TemplateSelector({ event, choices, timezone, filters }: {
+  event: CrewEvent; choices: NonNullable<ReturnType<typeof templateState>['choices']>; timezone: string; filters: AdminFilters;
 }) {
   return <>
     {choices.length > 0 ? <form method="get" action={`/dispo#schicht-anlegen-${event.id}`}>
+      {adminFilterParameters(filters).map(([name,value]) => <Hidden key={name} name={name} value={value}/>)}
       <Hidden name="einsatz" value={event.id}/>
       <Field title="Herkunftsschicht" hint="Wähle die Vorlage nach Einsatz, Schichtname und Termin.">
         {control => <select {...control} name="herkunftsschicht" required defaultValue="">
@@ -43,6 +47,6 @@ export function TemplateSelector({ event, choices, timezone }: {
       </Field>
       <Submit>Vorlage übernehmen</Submit>
     </form> : <p>In anderen Einsätzen stehen keine Schichtvorlagen zur Auswahl.</p>}
-    <p><a href={emptyDraftLink(event)}>Ohne Vorlage fortfahren</a></p>
+    <p><a href={draftLink(event, filters)}>Ohne Vorlage fortfahren</a></p>
   </>;
 }

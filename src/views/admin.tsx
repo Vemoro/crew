@@ -6,7 +6,7 @@ import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import type { DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
-import { adminSectionsPath, EventFilter, readAdminFilters, StaffFilters } from './admin-filters';
+import { adminSectionsPath, EventFilter, readAdminFilters, StaffFilters, type AdminFilters } from './admin-filters';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
@@ -192,7 +192,7 @@ function planningEvents(db: Query) {
     LEFT JOIN shifts_by_event s ON s.event=e.id ORDER BY e.id DESC`);
 }
 
-async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, running: boolean, failure?: Failure) {
+async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, filters: AdminFilters, repeated: boolean, running: boolean, failure?: Failure) {
   const { replies: responses, invited } = shift;
   const now = new Date().toISOString();
   const upcoming = shift.starts > now && !shift.cancelled_at && !failure?.shiftStarted;
@@ -229,7 +229,7 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/>{running && <> <Status state="running"/></>}</p>
     <ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
-    <p><a href={`/dispo?einsatz=${shift.event}&schichtvorlage=${shift.id}#schicht-anlegen-${shift.event}`}
+    <p><a href={`${adminSectionsPath(filters, [['einsatz', String(shift.event)], ['schichtvorlage', String(shift.id)]])}#schicht-anlegen-${shift.event}`}
       aria-label={`${label} als Vorlage verwenden`}>Als Vorlage verwenden</a></p>
     {shift.visibility === 'draft' && !shift.cancelled_at && <DraftQuestions stored={shift.questions}/>}
     {editableDraft && <EditDraft shift={shift} timezone={timezone} formContext={formContext}
@@ -338,7 +338,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     const template = templateState(event, events, shifts, filters);
     const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
     const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
-    const renderShift = (shift: PlanningShift) => planningShift(db,shift,staff,timezone,formContext,
+    const renderShift = (shift: PlanningShift) => planningShift(db,shift,staff,timezone,formContext,criteria,
       ambiguous.has(shift.id), shift.visibility !== 'draft' && !shift.cancelled_at && shift.starts <= now && shift.ends > now,
       failure?.shift === shift.id ? failure : undefined);
     const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
@@ -349,7 +349,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id, template.template)}
-        formContext={formContext} state={template} hasOtherTemplates={selected.length < shifts.length}
+        formContext={formContext} filters={criteria} state={template} hasOtherTemplates={selected.length < shifts.length}
         failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
       {historyViews.length > 0 && <details data-shift-history="true" open={history.some(shift => shift.id === failure?.shift)}>
         <summary>Frühere und zurückgenommene Schichten</summary>{historyViews}</details>}</article>;

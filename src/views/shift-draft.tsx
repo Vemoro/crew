@@ -1,7 +1,8 @@
 import type { CrewEvent, Requirement, Shift } from '../server/planning';
 import { storedLocalTime, type ShiftTimeErrors } from '../server/shift-time';
 import { ShiftTimeField } from './shift-time';
-import { emptyDraftLink, templateEventLabel, TemplateSelector, type templateState } from './shift-template';
+import type { AdminFilters } from './admin-filters';
+import { draftLink, templateEventLabel, TemplateSelector, type templateState } from './shift-template';
 import { Alert, Field, Form, Hidden, Submit, valueOf } from './ui';
 
 export interface ShiftFormFailure {
@@ -12,9 +13,9 @@ export interface ShiftFormFailure {
   timeErrors?: ShiftTimeErrors;
 }
 
-export function ShiftForm({ event, timezone, attempt, formContext, failure, state, hasOtherTemplates }: {
+export function ShiftForm({ event, timezone, attempt, formContext, failure, state, hasOtherTemplates, filters }: {
   event: CrewEvent; timezone: string; attempt: string; formContext: string; failure?: ShiftFormFailure;
-  state: ReturnType<typeof templateState>; hasOtherTemplates: boolean;
+  state: ReturnType<typeof templateState>; hasOtherTemplates: boolean; filters: AdminFilters;
 }) {
   const { prepared, template, source, choices } = state;
   const form = failure?.form ?? (template ? copyDraftFields(template) : undefined);
@@ -25,9 +26,9 @@ export function ShiftForm({ event, timezone, attempt, formContext, failure, stat
     {template === null && <Alert message="Die Schichtvorlage ist in diesem Einsatz nicht verfügbar."/>}
     {template && <p>Vorlage „{template.title}“ übernommen. Gib Beginn und Ende des neuen Entwurfs ein.</p>}
     {source && <p>Herkunft: {templateEventLabel(source)} · Schicht {template?.id}</p>}
-    {choices ? <TemplateSelector event={event} choices={choices} timezone={timezone}/> : <>
-      {template && <p><a href={emptyDraftLink(event)}>Ohne Vorlage fortfahren</a></p>}
-      {hasOtherTemplates && <p><a href={`/dispo?einsatz=${event.id}&vorlageWaehlen=1#schicht-anlegen-${event.id}`}>
+    {choices ? <TemplateSelector event={event} choices={choices} timezone={timezone} filters={filters}/> : <>
+      {template && <p><a href={draftLink(event, filters)}>Ohne Vorlage fortfahren</a></p>}
+      {hasOtherTemplates && <p><a href={draftLink(event, filters, [['vorlageWaehlen','1']])}>
         Vorlage aus anderem Einsatz wählen</a></p>}
       <Form action="/dispo/schicht"><Hidden name="event" value={event.id}/>
       <Hidden name="shiftAttempt" value={valueOf(failure?.form, 'shiftAttempt', attempt)}/>

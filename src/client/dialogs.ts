@@ -123,16 +123,26 @@ document.addEventListener('keydown', event => {
     confirmationCancel.click();
   }
 });
+function sectionQuery(search: string) {
+  const params = new URLSearchParams(search);
+  for (const key of ['suche', 'status', 'nachweisstatus', 'einsatzsuche']) {
+    const values = params.getAll(key);
+    if (values.length === 1 && values[0] === '') params.delete(key);
+  }
+  params.sort();
+  return params.toString();
+}
+
 mobileMenu?.addEventListener('click', event => {
   const link = event.target instanceof Element ? event.target.closest('a') : undefined;
   if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const destination = new URL(link.href);
   if (destination.origin !== location.origin || destination.pathname !== location.pathname
-    || destination.search !== location.search || !destination.hash) return;
+    || !destination.hash || sectionQuery(destination.search) !== sectionQuery(location.search)) return;
   const target = document.getElementById(destination.hash.slice(1));
   if (!target) return;
   event.preventDefault();
-  if (destination.hash !== location.hash) history.pushState(null, '', destination);
+  if (destination.href !== location.href) history.pushState(null, '', destination);
   markCurrentSection();
   mobileMenu.open = false;
   target.tabIndex = -1;
