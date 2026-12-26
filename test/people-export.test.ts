@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -165,11 +165,21 @@ test('Ein Profil-Export erscheint erst vollständig und ersetzt auch bei Konkurr
   assert.match(await delayed.stderr, /Zielpfad ist bereits vorhanden/);
   assert.deepEqual(readdirSync(competingTarget), []);
 
-  const sharedTarget = join(parent, 'gemeinsam');
+  const sharedTarget = join(parent, 'Gemeinsamer Export für Köln');
   const contenders = [launch(mira.email, sharedTarget), launch(leni.email, sharedTarget)];
   const states = await Promise.all(contenders.map(({ child }) => child.exited));
   assert.deepEqual([...states].sort(), [0, 1]);
   if (states[0] === 0) assertComplete(sharedTarget, mira.email, 1, firstPdf);
   else assertComplete(sharedTarget, leni.email, 2, secondPdf);
+  if (process.platform !== 'win32') {
+    mkdirSync(join(parent, 'sichtbar'));
+    mkdirSync(join(parent, 'tatsaechlich', 'tief'), { recursive: true });
+    symlinkSync(join(parent, 'tatsaechlich', 'tief'), join(parent, 'sichtbar', 'link'), 'dir');
+    const alias = join(parent, 'sichtbar', 'link') + '/../Export';
+    const resolved = launch(mira.email, alias);
+    assert.equal(await resolved.child.exited, 0, await resolved.stderr);
+    assertComplete(join(parent, 'tatsaechlich', 'Export'), mira.email, 1, firstPdf);
+    assert.equal(existsSync(join(parent, 'sichtbar', 'Export')), false);
+  }
   assert.deepEqual(readdirSync(parent).filter(name => name.startsWith('.crew-profilexport-')), staging);
 });

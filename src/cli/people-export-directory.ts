@@ -15,12 +15,24 @@ function moveOnWindows(source: string, destination: string) {
   } finally { kernel.close(); }
 }
 
+const linuxSyscall = { syscall: { args: ['i64', 'i64', 'ptr', 'i64', 'ptr', 'i64'], returns: 'i64' } } as const;
+
+function loadLinuxLibc(musl: string) {
+  try { return dlopen('libc.so.6', linuxSyscall); }
+  catch { return dlopen(musl, linuxSyscall); }
+}
+
 function moveOnLinux(source: Buffer, destination: Buffer) {
-  const atCurrentDirectory = -100;
-  const renameNoReplace = 1;
-  const libc = dlopen('libc.so.6', { renameat2: { args: ['i32', 'ptr', 'i32', 'ptr', 'u32'], returns: 'i32' } });
+  // Linux assigns different renameat2 syscall numbers to x86-64 and AArch64.
+  const abi = process.arch === 'x64' ? { renameat2: 316n, musl: 'libc.musl-x86_64.so.1' }
+    : process.arch === 'arm64' ? { renameat2: 276n, musl: 'libc.musl-aarch64.so.1' } : undefined;
+  if (!abi) return false;
+  const atCurrentDirectory = -100n;
+  const renameNoReplace = 1n;
+  // Call the kernel through libc's variadic syscall entry point, also available on musl without a renameat2 wrapper.
+  const libc = loadLinuxLibc(abi.musl);
   try {
-    return libc.symbols.renameat2(atCurrentDirectory, source, atCurrentDirectory, destination, renameNoReplace) === 0;
+    return libc.symbols.syscall(abi.renameat2, atCurrentDirectory, source, atCurrentDirectory, destination, renameNoReplace) === 0n;
   } finally { libc.close(); }
 }
 

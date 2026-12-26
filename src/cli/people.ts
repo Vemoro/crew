@@ -1,5 +1,5 @@
-import { closeSync, mkdtempSync, openSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { closeSync, mkdtempSync, openSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import type { Pool } from 'pg';
 import type { Person } from '../server/auth';
 import { createPool, first, rows, writeTransaction, type Query } from '../server/db';
@@ -38,9 +38,10 @@ async function readExport(pool: Pool, email: string) {
 }
 
 function saveExport({ person, qualifications, invitations, responses, requests }: Awaited<ReturnType<typeof readProfile>>, destination: string) {
-  const target = resolve(destination);
-  requireUnusedExportTarget(target);
-  const staging = mkdtempSync(join(dirname(target), '.crew-profilexport-'));
+  requireUnusedExportTarget(destination);
+  const parent = realpathSync(dirname(destination));
+  const target = join(parent, basename(destination));
+  const staging = mkdtempSync(join(parent, '.crew-profilexport-'));
   const files: string[] = [];
   const write = (name: string, content: string | Buffer) => {
     const path = join(staging, name);
