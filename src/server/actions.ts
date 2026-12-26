@@ -3,8 +3,8 @@ import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { localCalendarDate } from './calendar';
 import { eventCreationRequest, expiration, field, id, lines, multilineField, replyFormRevision, requireFormSession } from './forms';
-import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
-import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement } from './planning';
+import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, PlanningRepeatError, publishAudience, QualificationEditError, qualificationName, requireInput, ShiftAttemptError } from './inputs';
+import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation, type Requirement, type Shift } from './planning';
 import { qualificationRequestUnavailable, qualificationReviewLocation, replaceQualification, requestQualification, requireOpenQualificationRequest,
   reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { shiftAttempt } from './shift-attempt';
@@ -78,8 +78,12 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   const event = id(form, 'event');
   const attempt = shiftAttempt(form.get('shiftAttempt'), secret, event, creator);
   if (!attempt) throw new ShiftAttemptError('Das Schichtformular ist nicht mehr aktuell. Nutze das geöffnete Formular für einen neuen Versuch.');
-  const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE event=$1 AND draft_request=$2', [event, attempt]);
-  if (previous) return `/dispo#shift-${previous.id}`;
+  const previous = await first<StoredShiftDraft>(db, `
+    SELECT id,title,starts,ends,slots,cents,requirements,questions FROM shifts WHERE event=$1 AND draft_request=$2`, [event, attempt]);
+  if (previous) {
+    if (formContext && form.get('formContext') === formContext) checkShiftRepeat(previous, form, timezone);
+    return `/dispo#shift-${previous.id}`;
+  }
   requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Schichtentwurf erneut am aktuellen Einsatz ein.');
   const values = draftValues(form, timezone);
   requireInput(await first(db, 'SELECT 1 FROM events WHERE id=$1 FOR UPDATE', [event]), 'Einsatz nicht gefunden.');
@@ -117,6 +121,37 @@ function draftValues(form: FormData, timezone: string, stored?: { starts: string
     }
   }
   return [title, starts, ends, slots, cents, JSON.stringify([...requirements.values()]), JSON.stringify(lines(form, 'questions'))] as const;
+}
+
+type StoredShiftDraft = Pick<Shift, 'id' | 'title' | 'starts' | 'ends' | 'slots' | 'cents' | 'requirements' | 'questions'>;
+
+function requirementSet(json: string) {
+  const requirements = JSON.parse(json) as Requirement[];
+  return JSON.stringify(requirements.map(({ name, timing }) => [name, timing]).sort());
+}
+
+function checkShiftRepeat(previous: StoredShiftDraft, form: FormData, timezone: string) {
+  let values: ReturnType<typeof draftValues>;
+  try {
+    values = draftValues(form, timezone, previous);
+  } catch (error) {
+    if (!(error instanceof InputError)) throw error;
+    throw new PlanningRepeatError('shift', previous.id, 'Die erneut übermittelten Angaben sind unvollständig oder ungültig.');
+  }
+  const [title, starts, ends, slots, cents, requirements, questions] = values;
+  const comparisons = [
+    ['Titel', title, previous.title],
+    ['Beginn', starts, previous.starts],
+    ['Ende', ends, previous.ends],
+    ['Plätze', slots, previous.slots],
+    ['Vergütung', cents, previous.cents],
+    ['Qualifikationen', requirementSet(requirements), requirementSet(previous.requirements)],
+    ['Pflichtfragen', questions, JSON.stringify(JSON.parse(previous.questions))],
+  ] as const;
+  const changed = comparisons.filter(([, submitted, stored]) => submitted !== stored).map(([field]) => field);
+  if (changed.length) {
+    throw new PlanningRepeatError('shift', previous.id, `Abweichend von der aktuell gespeicherten Schicht: ${changed.join(', ')}.`);
+  }
 }
 
 const changedDraft = 'Der Schichtentwurf hat sich geändert. Prüfe den aktuellen Stand.';
@@ -161,21 +196,63 @@ async function changeShift(db: Query, shift: number, path: string, form: FormDat
   return `/dispo#shift-${shift}`;
 }
 
+type StoredEvent = {
+  id: number;
+  creator_auth_id: string;
+  title: string;
+  location: string;
+  reference: string;
+  instructions: string;
+  desk_origin: string | null;
+  desk_project: string | null;
+};
+
+function eventInput(form: FormData, request: string, context: string, secret: string) {
+  const desk = readDeskDraft(form, request, context, secret);
+  requireInput(desk || !['deskOrigin','deskProject','deskTitle','deskProof'].some(key => form.has(key)),
+    'Der Desk-Bezug ist nicht mehr gültig. Rufe das Projekt erneut ab.');
+  const fields = [field(form, 'title', 120), field(form, 'location', 180), field(form, 'reference', 250, false),
+    multilineField(form, 'instructions', 2000, false)] as const;
+  return { fields, desk };
+}
+
+function checkEventRepeat(prior: StoredEvent, form: FormData, request: string, context: string, secret: string) {
+  if (!context || form.get('formContext') !== context) return;
+  let input: ReturnType<typeof eventInput>;
+  try {
+    input = eventInput(form, request, context, secret);
+  } catch (error) {
+    if (!(error instanceof InputError)) throw error;
+    throw new PlanningRepeatError('event', prior.id, 'Die erneut übermittelten Angaben sind unvollständig oder ungültig.');
+  }
+  const stored = [prior.title, prior.location, prior.reference];
+  const changed = ['Name', 'Ort', 'Referenz'].filter((_, index) => input.fields[index] !== stored[index]);
+  const normalized = (text: string) => text.replace(/\r\n?/g, '\n');
+  if (normalized(input.fields[3]) !== normalized(prior.instructions)) changed.push('Hinweise');
+  if ((input.desk?.origin ?? null) !== prior.desk_origin || (input.desk?.id ?? null) !== prior.desk_project) {
+    changed.push('Desk-Projektbezug');
+  }
+  if (changed.length) {
+    throw new PlanningRepeatError('event', prior.id, `Abweichend vom aktuell gespeicherten Einsatz: ${changed.join(', ')}.`);
+  }
+}
+
 async function addEvent(db: Query, form: FormData, creator: string, formContext: string, secret: string) {
   const request = eventCreationRequest(form);
-  const prior = request && await first<{ id: number; creator_auth_id: string }>(db,
-    'SELECT id,creator_auth_id FROM events WHERE creation_request=$1', [request]);
-  if (prior && prior.creator_auth_id === creator) return `/dispo#event-${prior.id}`;
+  const prior = request && await first<StoredEvent>(db, `
+    SELECT e.id,e.creator_auth_id,e.title,e.location,e.reference,e.instructions,d.origin AS desk_origin,d.project AS desk_project
+    FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id WHERE e.creation_request=$1`, [request]);
+  if (prior && prior.creator_auth_id === creator) {
+    checkEventRepeat(prior, form, request, formContext, secret);
+    return `/dispo#event-${prior.id}`;
+  }
   requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Einsatz im aktuellen Formular erneut ein.');
   if (prior) throw new FormSessionError('Öffne das Formular für einen neuen Einsatz und gib die Daten erneut ein.');
   requireInput(request, 'Bitte prüfe das Einsatzformular und sende es erneut.');
-  const desk = readDeskDraft(form, request, formContext, secret);
-  requireInput(desk || !['deskOrigin','deskProject','deskTitle','deskProof'].some(key => form.has(key)),
-    'Der Desk-Bezug ist nicht mehr gültig. Rufe das Projekt erneut ab.');
+  const { fields, desk } = eventInput(form, request, formContext, secret);
   const result = await db.query<{ id: number }>(`INSERT INTO events
     (title,location,reference,instructions,creation_request,creator_auth_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-  [field(form, 'title', 120), field(form, 'location', 180), field(form, 'reference', 250, false),
-    multilineField(form, 'instructions', 2000, false), request, creator]);
+  [...fields, request, creator]);
   const event = result.rows[0].id;
   if (desk) await db.query('INSERT INTO event_desk_projects(event,origin,project) VALUES ($1,$2,$3)', [event, desk.origin, desk.id]);
   return `/dispo#event-${event}`;

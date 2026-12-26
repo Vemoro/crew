@@ -135,6 +135,11 @@ test('Schichtvorlagen bereiten eigene Entwürfe im selben oder einem anderen Ein
   const saved = await Promise.all([visit('/dispo/schicht',303,admin,crossDraft),visit('/dispo/schicht',303,admin,crossDraft)]);
   assert.equal(saved[0].location,saved[1].location);
   assert.equal((await visit('/dispo/schicht',303,laterSession,crossDraft)).location,saved[0].location);
+  const savedRevisions = (await pool.query('SELECT id,revision FROM events ORDER BY id')).rows;
+  const repeated = await visit('/dispo/schicht',422,admin,{ ...crossDraft,slots:5 });
+  assert.match(repeated.html,/Abweichend von der aktuell gespeicherten Schicht: Plätze\./);
+  assert.ok(repeated.html.includes('href="' + saved[0].location + '">Zur vorhandenen Schicht</a>'));
+  assert.deepEqual((await pool.query('SELECT id,revision FROM events ORDER BY id')).rows,savedRevisions);
   const copiedRows = (await pool.query('SELECT title,slots,cents,visibility,anonymous_assigned AS filled FROM shifts WHERE event=20')).rows;
   assert.deepEqual(copiedRows,[{title:crossDraft.title,slots:4,cents:9200,visibility:'draft',filled:0}]);
   assert.deepEqual(await snapshot(),before);

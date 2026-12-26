@@ -1,4 +1,9 @@
 export class InputError extends Error {}
+export class PlanningRepeatError extends InputError {
+  constructor(readonly target: 'event' | 'shift', readonly id: number, detail: string) {
+    super(`${target === 'event' ? 'Der Einsatz' : 'Die Schicht'} wurde bereits angelegt. Die Wiederholung übernimmt keine Änderungen. ${detail}`);
+  }
+}
 export class ShiftStartedError extends InputError {
   constructor() { super('Die Schicht hat bereits begonnen.'); }
 }

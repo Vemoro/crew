@@ -61,8 +61,11 @@ test('Entwurfsänderungen und Veröffentlichung verwenden denselben geprüften S
   await visit('/dispo/sichtbarkeit',admin,confirmation,422);
   await visit('/dispo/schicht-bearbeiten',admin,editing,422);
   await visit('/schichten/1',staff,undefined,404);
-  assert.equal((await visit('/dispo/schicht',admin,create,303)).location,'/dispo#shift-1');
   const after = (await pool.query('SELECT * FROM shifts')).rows;
+  const replay = await visit('/dispo/schicht',admin,create,422);
+  assert.match(replay.body,/Abweichend von der aktuell gespeicherten Schicht: Titel, Plätze, Vergütung, Pflichtfragen/);
+  assert.match(replay.body,/href="\/dispo#shift-1">Zur vorhandenen Schicht<\/a>/);
+  assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows,after);
   assert.equal(after.length,1);
   assert.deepEqual([after[0].starts,after[0].draft_request],[before[0].starts,before[0].draft_request]);
   assert.deepEqual([after[0].title,after[0].slots,after[0].cents,after[0].questions,after[0].placement_revision],
