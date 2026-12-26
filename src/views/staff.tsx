@@ -107,7 +107,7 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
   const fixedName = requestName ?? legacy?.name;
   const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
   const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
-  return <section id={replacement && !requestName ? 'nachweis-ersetzen' : 'qualifikation-einreichen'} tabIndex={-1}>
+  return <section id={replacement && !fixedName ? 'nachweis-ersetzen' : 'qualifikation-einreichen'} tabIndex={-1}>
     {requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar. Du kannst eine Qualifikation im Profil einreichen."/>}
     {legacyMissing && <><Alert message="Diese Qualifikationsanforderung ist nicht mehr verfügbar."/><p><a href="/#schichten">Zu den offenen Schichten</a></p></>}
     <Form action={replacement ? '/qualifikation#nachweis-hinweis' : '/qualifikation'} multipart id={replacement ? 'nachweis-formular' : undefined}

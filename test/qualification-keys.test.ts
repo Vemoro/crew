@@ -99,6 +99,9 @@ test('Neue Qualifikationsschlüssel sind stabil und Altwerte bleiben an ihre kon
   await pool.query('UPDATE shifts SET cancelled_at=clock_timestamp()::text WHERE id=$1', [withdrawnOffer]);
   assert.equal((await visit('/qualifikation', fresh, staleShift)).status, 422);
   const privateSelection = await selection(old, privateOffer, 1);
+  const existingProof = await (await visit(selectionPath(privateOffer, 1), old)).text();
+  assert.match(existingProof, /id="qualifikation-einreichen"/);
+  assert.match(existingProof, /Nachweis bearbeiten:/);
   const wrongPrivate = { ...privateSelection, formContext: recentContext };
   assert.equal((await visit('/qualifikation', fresh, wrongPrivate)).status, 422);
   const invitation = (await pool.query('SELECT attempt FROM invitations WHERE shift=$1 AND person=$2',[privateOffer, existing.id])).rows[0].attempt;
