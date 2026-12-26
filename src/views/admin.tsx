@@ -1,11 +1,12 @@
 import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
-import { readStaffFilters, reviewStaffFilter, staffFilterQuery } from '../server/staff-filters';
+import { reviewStaffFilter, staffFilterQuery } from '../server/staff-filters';
 import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import type { DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
+import { adminSectionsPath, EventFilter, readAdminFilters, StaffFilters } from './admin-filters';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
@@ -300,24 +301,9 @@ function NewEvent({ open, formContext, failure, desk, existing }: {
       <Submit>Einsatz anlegen</Submit></Form></details>;
 }
 
-function StaffFilters({ query, status, proofPending }: { query: string; status: string; proofPending: boolean }) {
-  return <form method="get" action="/dispo#personal">
-    <div className="form-grid">
-      <Field title="Name oder E-Mail-Adresse">{control => <input {...control} type="search" name="suche" maxLength={254} defaultValue={query}/>}</Field>
-      <Field title="Bewerbungsstatus">{control => <select {...control} name="status" defaultValue={status}>
-        <option value="">Alle Personen</option><option value="pending">Bewerbungen in Prüfung</option><option value="active">Aktive Poolmitglieder</option>
-      </select>}</Field>
-      <Field title="Nachweisaufgaben">{control => <select {...control} name="nachweisstatus" defaultValue={proofPending ? 'in-pruefung' : ''}>
-        <option value="">Alle Nachweisstände</option><option value="in-pruefung">Nachweis in Prüfung</option>
-      </select>}</Field>
-    </div>
-    <Submit>Personal filtern</Submit>{(query || status || proofPending) && <p><a href="/dispo#personal">Filter zurücksetzen</a></p>}
-  </form>;
-}
-
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions, readingTime?: Date) {
-  const staffFilters = readStaffFilters(filters);
-  const { query, status, proofPending } = staffFilters;
+  const criteria = readAdminFilters(filters);
+  const { query, status, proofPending, eventQuery } = criteria;
   const [staff,events] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
       CASE WHEN $1 AND EXISTS (
@@ -332,7 +318,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     (!proofPending || person.proofs !== null) &&
     (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
   const reviewTarget = filters?.get('nachweis') ?? undefined;
-  const listFilter = staffFilterQuery(staffFilters);
+  const listFilter = staffFilterQuery(criteria);
   const reviewFilter = reviewStaffFilter(filters?.get('personalfilter'));
   const time = readingTime ?? new Date();
   const today = localCalendarDate(time, timezone);
@@ -344,7 +330,10 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
   const now = time.toISOString();
   const ambiguous = ambiguousShiftIds(shifts, shift => shiftLabel(shift, timezone));
-  const eventViews = await Promise.all(events.map(async event => {
+  const eventNeedle = eventQuery.toLocaleLowerCase('de-DE').normalize('NFC');
+  const matchingEvents = events.filter(event => !eventNeedle || [event.title, event.location, event.reference]
+    .some(value => value.toLocaleLowerCase('de-DE').normalize('NFC').includes(eventNeedle)));
+  const eventViews = await Promise.all(matchingEvents.map(async event => {
     const selected = event.shifts;
     const template = templateState(event, events, shifts, filters);
     const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
@@ -366,7 +355,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
         <summary>Frühere und zurückgenommene Schichten</summary>{historyViews}</details>}</article>;
   }));
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
-  return page({ user, formContext, title: 'Disposition', children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
+  return page({ user, formContext, adminSectionBase: adminSectionsPath(criteria), title: 'Disposition', children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
     {failure?.event && (failure.type === 'reference'
       ? <p><a href={`#${failure.field === 'reference' ? 'reference-input' : 'event-reference'}-${failure.event}`}>Zur externen Referenz mit der Fehlermeldung</a></p>
       : <p><a href={`#event-${failure.event}`}>{failure.type === 'correction' ? 'Zur Korrektur' : 'Zum Schichtformular'} mit der Fehlermeldung</a></p>)}
@@ -375,11 +364,14 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     {newEventFailure && <p><a href="#neuer-einsatz">Zum Einsatzformular mit der Fehlermeldung</a></p>}
     <div className="overview"><div><span className="muted">Bewerbungen in Prüfung</span><strong>{staff.filter(p => p.status === 'pending').length}</strong></div>
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
-    <Box title="Personal" id="personal">{(staff.length > 0 || proofPending) && <StaffFilters query={query} status={status} proofPending={proofPending}/>}
+    <Box title="Personal" id="personal">{(staff.length > 0 || query || status || proofPending) && <StaffFilters {...criteria}/>}
       {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar.</p>}
       {people.length ? <ul className="items">{people}</ul> : <Empty>{proofPending ? 'Keine Personen mit Nachweis in Prüfung passen zu den Filtern.'
         : staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
     <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext}
       failure={newEventFailure} desk={desk} existing={events.filter(event => desk?.draft
-        && event.desk_origin === desk.draft.origin && event.desk_project === desk.draft.id)}/>{eventViews}</Box></> });
+        && event.desk_origin === desk.draft.origin && event.desk_project === desk.draft.id)}/>
+      {(events.length > 0 || eventQuery) && <EventFilter {...criteria}/>}
+      {eventQuery && eventViews.length === 0 && <Empty>Keine Einsätze passen zur Suche.</Empty>}
+      {eventViews}</Box></> });
 }
