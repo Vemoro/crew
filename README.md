@@ -85,7 +85,7 @@ Die Aufzeichnung beginnt mit der ersten Einteilung oder Platzfreigabe nach dem U
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/ansichten/personalportal-dunkel.png">
-  <img src="docs/ansichten/personalportal-hell.png" alt="Crew-Personalportal mit gruppierter Seitenleiste, Miras bestätigter Aufbauschicht, 80 Euro erwarteter Vergütung und der Einladung zum Abbau." width="960">
+  <img src="docs/ansichten/personalportal-hell.png" alt="Crew-Personalportal mit gruppierter Seitenleiste, Miras bestätigter Aufbauschicht, 80 Euro erwarteter Vergütung und einer offenen Abbauschicht." width="960">
 </picture>
 
 [Personalportal hell](docs/ansichten/personalportal-hell.png) · [Personalportal dunkel](docs/ansichten/personalportal-dunkel.png)
