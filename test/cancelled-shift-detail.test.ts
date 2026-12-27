@@ -17,14 +17,16 @@ test('Zurückgenommene Schicht hat nur mit eigener Zuordnung einen Lesestatus', 
       (11,10,'Aufbau vorher','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',2,8000,'[]','["Interne Frage"]','invite',NULL),
       (12,10,'Nachfolgetermin','2099-01-04T15:00:00.000Z','2099-01-04T17:00:00.000Z',2,8000,'[]','[]','invite',NULL),
       (13,10,'Vergangene laufende Schicht','2020-01-01T15:00:00.000Z','2020-01-01T17:00:00.000Z',2,8000,'[]','[]','pool',NULL),
-      (14,10,'Frühere Rücknahme','2020-01-02T15:00:00.000Z','2020-01-02T17:00:00.000Z',2,8000,'[]','[]','invite','2020-01-01T10:00:00.000Z')
+      (14,10,'Frühere Rücknahme','2020-01-02T15:00:00.000Z','2020-01-02T17:00:00.000Z',2,8000,'[]','[]','invite','2020-01-01T10:00:00.000Z'),
+      (15,10,'Unveröffentlichter Altentwurf','2099-01-05T15:00:00.000Z','2099-01-05T17:00:00.000Z',2,8000,'[]','[]','draft','2020-01-01T10:00:00.000Z'),
+      (16,10,'Zurückgenommenes Poolangebot','2099-01-06T15:00:00.000Z','2099-01-06T17:00:00.000Z',2,8000,'[]','[]','pool','2020-01-01T10:00:00.000Z')
   `);
   const removed = (await pool.query<{ attempt: string }>(
     'INSERT INTO invitations (shift,person) VALUES (11,$1) RETURNING attempt', [other.id])).rows[0];
-  await pool.query('INSERT INTO invitations (shift,person) VALUES (11,$1),(11,$2),(11,$3),(14,$1)',
+  await pool.query('INSERT INTO invitations (shift,person) VALUES (11,$1),(11,$2),(11,$3),(14,$1),(15,$1)',
     [assigned.id, interested.id, invited.id]);
   await pool.query(`INSERT INTO responses (shift,person,status,answers) VALUES
-    (11,$1,'assigned','["Private Antwort Mira"]'),(11,$2,'interested','["Private Antwort Leni"]'),(13,$1,'assigned','[]')`,
+    (11,$1,'assigned','["Private Antwort Mira"]'),(11,$2,'interested','["Private Antwort Leni"]'),(13,$1,'assigned','[]'),(16,$1,'interested','[]')`,
   [assigned.id, interested.id]);
   const origin = await instance.start();
   async function visit(path: string, expected: number, cookie = '', data?: FormFields, method = data ? 'POST' : 'GET') {
@@ -61,6 +63,9 @@ test('Zurückgenommene Schicht hat nur mit eigener Zuordnung einen Lesestatus', 
   await visit('/schichten/13', 404, own);
   assert.match((await visit('/schichten/14', 200, own)).html, /Frühere Rücknahme[\s\S]+Schicht zurückgenommen/);
   await visit('/schichten/14', 404, otherCookie);
+  assert.doesNotMatch((await visit('/schichten/15', 404, own)).html, /Unveröffentlichter Altentwurf/);
+  assert.match((await visit('/schichten/16', 200, own)).html, /Zurückgenommenes Poolangebot/);
+  assert.doesNotMatch((await visit('/schichten/16', 404, otherCookie)).html, /Zurückgenommenes Poolangebot/);
   const before = (await pool.query('SELECT * FROM responses ORDER BY shift,person')).rows;
   const old = await visit('/interesse', 422, interestedCookie, { shift: 11,
     formContext: profileFormContext((await visit('/', 200, interestedCookie)).html), replyRevision: 1, answer: 'Synthetischer alter POST' });
