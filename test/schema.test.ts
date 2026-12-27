@@ -63,7 +63,7 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
   await assert.rejects(db.query("SELECT application_revision FROM people"), { code: "42703" });
   await assert.rejects(db.query("SELECT revision FROM qualification_requests"), { code: "42703" });
   await Promise.all([migrate(db), migrate(db)]);
-  assert.deepEqual(await versions(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  assert.deepEqual(await versions(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   assert.deepEqual((await db.query(profiles)).rows, old);
   assert.deepEqual((await db.query(requests)).rows, oldRequests);
   assert.deepEqual((await db.query("SELECT DISTINCT revision FROM qualification_requests")).rows, [{ revision: 1 }]);
@@ -85,6 +85,7 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
     ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     DROP TABLE unavailable_days;
+    ALTER TABLE shifts DROP COLUMN calendar_uid, DROP COLUMN calendar_updated_at;
     ALTER TABLE people DROP COLUMN unavailable_revision;
     DELETE FROM crew_schema WHERE version >= 3`);
   assert.equal((await readiness()).status, 503);
@@ -97,8 +98,9 @@ test("Schema 11 ergänzt die Tagesliste auf Schema 10 ohne Änderungen am Freite
   t.after(close);
   const person = await seedPerson(pool, 'mira@example.test', 'Mira Nord', 'synthetic-schema-11');
   await pool.query(`DROP TABLE unavailable_days;
+    ALTER TABLE shifts DROP COLUMN calendar_uid, DROP COLUMN calendar_updated_at;
     ALTER TABLE people DROP COLUMN unavailable_revision;
-    DELETE FROM crew_schema WHERE version=11;
+    DELETE FROM crew_schema WHERE version>=11;
     UPDATE people SET availability='Wochenenden'`);
   assert.equal(await schemaStatus(pool), 'pending');
   await Promise.all([migrate(pool), migrate(pool)]);

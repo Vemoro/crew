@@ -17,6 +17,7 @@ import { isReplacementRequestKey, qualificationRequestUnavailable, qualification
 import { QualificationLineError, requirePublishableQualifications } from './qualification-names';
 import { shiftQualificationRef } from './shift-qualification';
 import { ShiftTimeInputError } from './shift-time';
+import { serveCalendar } from './shift-calendar';
 import { submitUnavailableDay, UnavailableDayError, unavailableDayPath } from './unavailable-days';
 import { webConfig } from './web-config';
 
@@ -239,8 +240,10 @@ async function serveEvidence(db: Pool, path: string, user: Person | undefined, f
 
 async function serveShift(db: Pool, path: string, user: Person | undefined, timezone: string, context: string,
   respond: ReturnType<typeof createResponder>, query: URLSearchParams) {
-  const shift = recordId(/^\/schichten\/(\d+)$/.exec(path)?.[1]);
+  const [, id, calendar] = /^\/schichten\/(\d+)(\/kalender\.ics)?$/.exec(path) ?? [];
+  const shift = recordId(id);
   if (!shift) return undefined;
+  if (calendar) return serveCalendar(db, shift, user?.role === 'staff' ? user.id : undefined, respond);
   if (!user) return respond(null, 303, { Location: `/anmelden?schicht=${shift}` });
   if (user.role === 'staff' && user.status === 'active') {
     const body = await shiftView(db, user, shift, timezone, context, { filters: readOfferFilters(query) });

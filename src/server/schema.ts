@@ -120,6 +120,8 @@ const migrations = [schema,
     day date NOT NULL,
     UNIQUE (person,day)
   )`,
+  `ALTER TABLE shifts ADD COLUMN calendar_uid uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    ADD COLUMN calendar_updated_at timestamptz NOT NULL DEFAULT now()`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {
@@ -142,7 +144,7 @@ export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | '
         'qualifications_pkey','qualifications_person_name_key','qualification_requests_pkey',
         'events_pkey','events_creation_request_key','event_desk_projects_pkey','shifts_pkey','shifts_draft_request_key',
         'invitations_pkey','invitations_attempt_key','responses_pkey','erased_ids_pkey','sqlite_import_pkey',
-        'unavailable_days_pkey','unavailable_days_person_day_key','unavailable_days_id_seq',
+        'unavailable_days_pkey','unavailable_days_person_day_key','unavailable_days_id_seq','shifts_calendar_uid_key',
         'auth_sessions_pkey','auth_sessions_token_key','auth_accounts_pkey',
         'auth_accounts_providerId_accountId_key','auth_verifications_pkey')
     ) AS empty`);

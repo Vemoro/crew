@@ -171,6 +171,8 @@ try {
   `);
   const oldCookie = { Cookie: await login(sourceBase, "mira@example.test") };
   const untouchedCookie = { Cookie: await login(sourceBase, "mira@example.test") };
+  const calendar = await view(sourceBase, "/schichten/1/kalender.ics", oldCookie.Cookie);
+  assert.match(calendar, /UID:[0-9a-f-]{36}\r\n/);
   await verify(sourceBase);
   const original = requestSnapshot(source);
   assert.deepEqual(original, { person: 2, name: "staplerschein", state: "replacement_required",
@@ -194,6 +196,7 @@ try {
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: oldCookie })).status, 404);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: untouchedCookie })).status, 404);
   await verify(targetBase);
+  assert.equal(await view(targetBase, "/schichten/1/kalender.ics", await login(targetBase, "mira@example.test")), calendar);
   assert.deepEqual(requestSnapshot(target), original);
   await finishRestoredRequest(targetBase, original);
 

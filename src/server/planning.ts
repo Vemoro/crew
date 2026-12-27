@@ -217,10 +217,16 @@ export async function correctEvent(db: Query, event: number, revision: number, l
   const previous = await first<CrewEvent>(db, 'SELECT * FROM events WHERE id=$1 FOR UPDATE', [event]);
   requireInput(previous?.revision === revision, 'Der Einsatz hat sich geändert. Bitte öffne die aktuellen Angaben.');
   await db.query('SELECT id FROM shifts WHERE event=$1 AND locked_location IS NULL ORDER BY id FOR UPDATE', [event]);
-  await db.query(`WITH correction AS MATERIALIZED (SELECT clock_timestamp() AS at)
-    UPDATE shifts SET locked_location=$1,locked_instructions=$2 FROM correction
-    WHERE event=$3 AND locked_location IS NULL AND (starts::timestamptz<=correction.at OR cancelled_at IS NOT NULL)`,
-  [previous.location, previous.instructions, event]);
+  await db.query(`WITH correction AS MATERIALIZED (SELECT clock_timestamp() AS at),
+    affected AS (
+      SELECT id,at,starts::timestamptz<=at OR cancelled_at IS NOT NULL AS preserve
+      FROM shifts CROSS JOIN correction WHERE event=$3 AND locked_location IS NULL
+    )
+    UPDATE shifts SET locked_location=CASE WHEN affected.preserve THEN $1 ELSE shifts.locked_location END,
+      locked_instructions=CASE WHEN affected.preserve THEN $2 ELSE shifts.locked_instructions END,
+      calendar_updated_at=CASE WHEN affected.preserve THEN shifts.calendar_updated_at ELSE affected.at END
+    FROM affected WHERE shifts.id=affected.id AND (affected.preserve OR $1::text<>$4::text)`,
+  [previous.location, previous.instructions, event, location]);
   await db.query('UPDATE events SET location=$1,instructions=$2,revision=revision+1 WHERE id=$3', [location, instructions, event]);
 }
 

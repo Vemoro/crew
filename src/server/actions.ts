@@ -164,7 +164,7 @@ async function changeShift(db: Query, shift: number, path: string, form: FormDat
         AND starts::timestamptz>clock_timestamp() AND cancelled_at IS NULL`, [shift, revision]);
     requireInput(draft, 'Der Schichtentwurf hat sich geändert, wurde bereits veröffentlicht oder hat begonnen.');
     requirePublishableQualifications(draft.requirements);
-    const published = await db.query(`UPDATE shifts SET visibility=$1,placement_revision=placement_revision+1
+    const published = await db.query(`UPDATE shifts SET visibility=$1,placement_revision=placement_revision+1,calendar_updated_at=statement_timestamp()
       WHERE id=$2 AND visibility='draft' AND starts::timestamptz>clock_timestamp() AND cancelled_at IS NULL AND placement_revision=$3`,
     [visibility, shift, revision]);
     requireInput(published.rowCount === 1, 'Der Schichtentwurf hat sich geändert, wurde bereits veröffentlicht oder hat begonnen.');

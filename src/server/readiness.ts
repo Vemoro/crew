@@ -30,6 +30,7 @@ async function readinessState(pool: Pool, authPool: Pool): Promise<ReadinessStat
       (SELECT ROW(event,origin,project) FROM event_desk_projects LIMIT 0),
       (SELECT unavailable_revision FROM people LIMIT 0),
       (SELECT ROW(id,person,day) FROM unavailable_days LIMIT 0),
+      (SELECT ROW(calendar_uid,calendar_updated_at) FROM shifts LIMIT 0),
       EXISTS (SELECT 1 FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('invitations')
         AND indimmediate AND indnkeyatts=2) AS invitation_key,
       (SELECT bool_and(indimmediate) FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('unavailable_days')) AS unavailable_key,

@@ -84,6 +84,7 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   assert.doesNotMatch(output(success),/mira@example.test|Mira Nord|Noa West|attempt|declined_at/);
 
   const schemaNine = `DROP TABLE unavailable_days;
+    ALTER TABLE shifts DROP COLUMN calendar_uid, DROP COLUMN calendar_updated_at;
     ALTER TABLE people DROP COLUMN unavailable_revision;
     DELETE FROM crew_schema WHERE version>=10`;
   await source.pool.query(schemaNine);
@@ -95,6 +96,7 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   assert.equal(output(command(sourceUrl,targetUrl)),output(success));
 
   const schemaEight = `DROP TABLE event_desk_projects;
+    ALTER TABLE shifts DROP COLUMN IF EXISTS calendar_uid, DROP COLUMN IF EXISTS calendar_updated_at;
     DROP TABLE IF EXISTS unavailable_days;
     ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision;
     DELETE FROM crew_schema WHERE version>=9`;
@@ -127,12 +129,12 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   await source.pool.query(schemaEight);
   await source.pool.query(schemaSeven);
   assert.equal(output(command(sourceUrl,targetUrl)),output(success));
-  await source.pool.query('INSERT INTO crew_schema VALUES(12)');
+  await source.pool.query('INSERT INTO crew_schema VALUES(13)');
   const unknownSource=command(sourceUrl,targetUrl);
   assert.equal(unknownSource.exitCode,1);
   assert.equal(output(unknownSource),'');
-  assert.match(unknownSource.stderr.toString(),/Crew-Schema 7 bis 11/);
-  await source.pool.query('DELETE FROM crew_schema WHERE version=12');
+  assert.match(unknownSource.stderr.toString(),/Crew-Schema 7 bis 12/);
+  await source.pool.query('DELETE FROM crew_schema WHERE version=13');
 
   const duplicate=new URL(source.url);
   duplicate.searchParams.set('application_name','comparison');
