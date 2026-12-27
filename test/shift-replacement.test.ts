@@ -169,6 +169,9 @@ test('Nachfolgeschichten verbinden sichere Rücknahme, Bestätigung und getrennt
   assert.match((await save(beforeRelease,422)).html,/Rückmeldungen haben sich geändert[\s\S]+1 von 3 Plätzen/);
   await save(inputs((await prepare(19)).html),303);
   await visit('/dispo/platz-freigeben',422,admin,{shift:19,person:mira.id,revision:1,formContext:context});
+  const successor = (await offers(19)).rows[0].id;
+  assert.deepEqual((await pool.query('SELECT shift,decision FROM placement_decisions WHERE shift IN (19,$1) ORDER BY id',[successor])).rows,
+    [{ shift:19, decision:'assigned' }, { shift:19, decision:'released' }]);
 
   for (const shift of [14,15,16]) {
     const denied = await visit(route,422,admin,{shift,formContext:context,...window});
@@ -238,7 +241,8 @@ test('Schema 11 erhält bestehende Schichten ohne Vorgänger und kann erneut mig
   const { pool, close } = await createTestDatabase();
   t.after(close);
   await pool.query(`ALTER TABLE shifts DROP COLUMN predecessor;
-    DELETE FROM crew_schema WHERE version=11;
+    DROP TABLE placement_decisions;
+    DELETE FROM crew_schema WHERE version>=11;
     INSERT INTO events(id,title,location) VALUES(10,'Stadtfest West','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
       VALUES(11,10,'Einlass','2099-01-03T08:00:00Z','2099-01-03T12:00:00Z',3,9500,'[]','[]','pool');`);

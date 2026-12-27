@@ -116,6 +116,15 @@ const migrations = [schema,
   `ALTER TABLE shifts
     ADD COLUMN predecessor integer UNIQUE REFERENCES shifts(id),
     ADD CONSTRAINT shifts_distinct_predecessor CHECK (predecessor <> id)`,
+  `CREATE TABLE placement_decisions (
+    id integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    shift integer NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
+    person integer NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    decision text NOT NULL CHECK (decision IN ('assigned','released')),
+    occurred_at timestamptz NOT NULL DEFAULT clock_timestamp()
+  );
+  CREATE INDEX placement_decisions_shift ON placement_decisions(shift,id);
+  CREATE INDEX placement_decisions_person ON placement_decisions(person,id)`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {
@@ -131,13 +140,14 @@ export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | '
       SELECT 1 FROM pg_class WHERE relnamespace IN (
         SELECT oid FROM pg_namespace WHERE nspname=ANY(current_schemas(true))
       ) AND relname IN ('crew_schema','people','qualifications','qualification_requests','events','shifts','invitations',
-        'responses','erased_ids','sqlite_import','event_desk_projects','auth_users','auth_sessions','auth_accounts','auth_verifications',
+        'responses','erased_ids','sqlite_import','event_desk_projects','placement_decisions','auth_users','auth_sessions','auth_accounts','auth_verifications',
         'events_id_seq','shifts_id_seq','responses_person_status','invitations_person','auth_sessions_user',
         'auth_accounts_user','auth_verifications_identifier',
         'crew_schema_pkey','people_pkey','people_auth_id_key','people_email_key',
         'qualifications_pkey','qualifications_person_name_key','qualification_requests_pkey',
         'events_pkey','events_creation_request_key','event_desk_projects_pkey','shifts_pkey','shifts_draft_request_key','shifts_predecessor_key',
         'invitations_pkey','invitations_attempt_key','responses_pkey','erased_ids_pkey','sqlite_import_pkey',
+        'placement_decisions_id_seq','placement_decisions_pkey','placement_decisions_shift','placement_decisions_person',
         'auth_sessions_pkey','auth_sessions_token_key','auth_accounts_pkey',
         'auth_accounts_providerId_accountId_key','auth_verifications_pkey')
     ) AS empty`);

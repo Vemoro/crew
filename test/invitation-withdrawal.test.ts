@@ -15,6 +15,7 @@ test('Eine Einzelrücknahme trennt alte Einladungen und Antworten von späteren 
     ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     ALTER TABLE shifts DROP COLUMN predecessor;
+    DROP TABLE placement_decisions;
     DELETE FROM crew_schema WHERE version >= 6;
     INSERT INTO events (id,title,location) VALUES (10,'Stadtfest West','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)

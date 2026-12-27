@@ -31,7 +31,7 @@ test('Dispo liest Einsatzkopf, Korrekturformular und Schichten aus demselben Sta
     (12,10,'Laufender Einlass',$1,$2,1,8000,'[]','[]','pool',NULL),
     (13,10,'Zurückgenommener Abbau','2099-06-16T10:00:00Z','2099-06-16T12:00:00Z',1,8000,'[]','[]','pool',$3)`,
     [new Date(now-3600000).toISOString(),new Date(now+3600000).toISOString(),new Date(now).toISOString()]);
-  await pool.query("INSERT INTO responses(shift,person,status,answers) VALUES (12,$1,'assigned','[]'),(13,$1,'assigned','[]')",[member.id]);
+  await pool.query("INSERT INTO responses(shift,person,status,answers) VALUES (11,$1,'interested','[]'),(12,$1,'assigned','[]'),(13,$1,'assigned','[]')",[member.id]);
   const handle = createCrewHandler(pool,pool,config,timezone);
   async function visit(path: string, expected: number, cookie?: string, data?: FormFields, handler = handle) {
     const response = await handler(new Request(origin+path,{
@@ -64,6 +64,7 @@ test('Dispo liest Einsatzkopf, Korrekturformular und Schichten aus demselben Sta
     if (includesEvent && !committed) {
       try {
         await visit(correctionPath,303,writer,intended);
+        await visit('/dispo/einteilen',303,writer,{ shift:11,person:member.id,revision:1,formContext:intended.formContext });
         committed = true;
         stored.resolve();
       } catch (error) {
@@ -89,7 +90,11 @@ test('Dispo liest Einsatzkopf, Korrekturformular und Schichten aus demselben Sta
   }
   check(initial,'Alte Musterhalle','Tor Alt',1);
   check(during,'Alte Musterhalle','Tor Alt',1);
-  check((await visit('/dispo',200,admin)).html,'Neue Musterhalle','Tor Neu',2);
+  const updated = (await visit('/dispo',200,admin)).html;
+  check(updated,'Neue Musterhalle','Tor Neu',2);
+  assert.match(shift(during,11),/Keine Besetzungsentscheidungen aufgezeichnet/);
+  assert.doesNotMatch(shift(during,11),/Einteilung bestätigt/);
+  assert.match(shift(updated,11),/Einteilung bestätigt<\/strong> · Personal Beispiel/);
   const stale = { ...intended,location:'Veralteter Ort',formContext:profileFormContext(form(initial)) };
   assert.match((await visit(correctionPath,422,admin,stale)).html,/Der Einsatz hat sich geändert/);
   for (const cookie of [staff,undefined]) assert.doesNotMatch((await visit('/dispo',303,cookie)).html,/Neue Musterhalle/);
