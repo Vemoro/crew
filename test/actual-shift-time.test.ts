@@ -134,7 +134,7 @@ test('Dispo speichert getrennte Ist-Zeiten nur an beendeten Einteilungen', async
   const [saved] = await queueWrites(pool, () => submit(mira.id, 3), () => erase(mira));
   assert.equal(saved.status, 303);
   await assertCounts(1, 2);
-  assert.equal((await pool.query('SELECT 1 FROM actual_shift_times WHERE person=',[mira.id])).rowCount, 0);
+  assert.equal((await pool.query('SELECT 1 FROM actual_shift_times WHERE person=$1',[mira.id])).rowCount, 0);
   const [, erased] = await queueWrites(pool, () => erase(last), () => submit(last.id, 1));
   assert.equal(erased.status, 422);
   const erasedPage = await erased.text();
