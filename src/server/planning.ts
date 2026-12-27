@@ -66,12 +66,14 @@ export interface PortalShift extends OverviewShift {
   released_by_dispo: number | null;
   offered: boolean;
   closed_invitation: boolean;
+  assignment_detail_visible: boolean;
   declined: boolean;
 }
 
 export function portalShifts(db: Query, person: number, now: string) {
   return rows<PortalShift>(db, `SELECT s.*,r.status AS reply_status,r.revision AS reply_revision,r.released_by_dispo,
     phase.starts_in_future,phase.ends_in_future,membership.offered,membership.closed_invitation,
+    s.visibility='pool' OR (s.visibility='invite' AND i.shift IS NOT NULL AND i.declined_at IS NULL) AS assignment_detail_visible,
     r.shift IS NULL AND i.declined_at IS NOT NULL AS declined
     FROM (${shiftQuery}) s
     LEFT JOIN responses r ON r.shift=s.id AND r.person=$1
@@ -91,15 +93,20 @@ interface PortalShiftDetail extends Shift {
   invitation: string | null;
   declined: boolean;
   reply: Reply | null;
+  running: boolean;
 }
 
-export function portalShiftDetail(db: Query, shift: number, person: number) {
-  return first<PortalShiftDetail>(db, `SELECT s.*,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined,row_to_json(r) AS reply
-    FROM (${shiftQuery}) s
+export function portalShiftDetail(db: Query, shift: number, person: number, readingTime?: string) {
+  return first<PortalShiftDetail>(db, `WITH reading AS (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at)
+    SELECT s.*,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined,row_to_json(r) AS reply,
+    s.starts::timestamptz<=reading.at AS running
+    FROM (${shiftQuery}) s CROSS JOIN reading
     LEFT JOIN responses r ON r.shift=s.id AND r.person=$2
     LEFT JOIN invitations i ON s.visibility='invite' AND i.shift=s.id AND i.person=$2
-    WHERE s.id=$1 AND s.starts::timestamptz>clock_timestamp() AND s.cancelled_at IS NULL
-      AND (s.visibility='pool' OR i.shift IS NOT NULL)`, [shift,person]);
+    WHERE s.id=$1 AND s.cancelled_at IS NULL AND (s.visibility='pool' OR i.shift IS NOT NULL)
+      AND (s.starts::timestamptz>reading.at OR (
+        s.ends::timestamptz>reading.at AND r.status='assigned' AND r.released_by_dispo=0 AND i.declined_at IS NULL
+      ))`, [shift,person,readingTime ?? null]);
 }
 
 export const assignmentOverlapQuery = (endExpression: string, startExpression: string) => `FROM responses booked JOIN shifts planned ON planned.id=booked.shift

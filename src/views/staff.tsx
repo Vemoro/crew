@@ -232,14 +232,14 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       ? '1 offene Nachweisaufgabe' : `${openQualificationTasks} offene Nachweisaufgaben`}</a></p>}
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
-    <Box title="Als Nächstes"><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
+    <Box title="Als Nächstes" id="einteilungen" tabIndex={-1}><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
       render={shift => {
         const missing = upcomingProofs.get(shift.id);
         return <>{!shift.starts_in_future && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
           {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
-          {shift.starts_in_future && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
-            <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/></>}</>;
+          {shift.assignment_detail_visible && <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
+          {shift.starts_in_future && <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/>}</>;
       }}/></Box>
     <Box title="Offene Schichten" id="schichten"><OfferDayFilter day={day} invalid={invalidOfferDay} timezone={timezone}/>
       <ShiftList shifts={shownOffers} timezone={timezone} empty={day ? 'Keine offenen Schichtangebote für diesen Tag.'
@@ -275,9 +275,20 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
 
 type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };
 
-export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string, failure?: InterestFailure) {
-  const shift = await portalShiftDetail(db, id, user.id);
+function RunningShift({ shift, timezone }: { shift: Shift; timezone: string }) {
+  return <><a href="/#einteilungen">Zu meinen Einteilungen</a>
+    <p className="eyebrow">{shift.event_title}</p><h1>{shift.title}</h1>
+    <p className="muted">{shift.location} · {shiftPeriod(shift, timezone)}</p>
+    <p><Status state="assigned"/> <Status state="running"/></p>
+    {shift.instructions.trim() && <Box title="Treffpunkt und Hinweise"><p className="preserve">{shift.instructions}</p></Box>}</>;
+}
+
+export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string,
+  failure?: InterestFailure, readingTime?: string) {
+  const shift = await portalShiftDetail(db, id, user.id, readingTime);
   if (!shift) return null;
+  if (shift.running) return failure ? null : page({ user, formContext, title: shift.title,
+    children: <RunningShift shift={shift} timezone={timezone}/> });
   if (shift.declined) return page({ user, formContext, title: shift.title, children: <>
     <p className="eyebrow">{shift.event_title}</p><h1>{shift.title}</h1>
     <p className="muted">{shiftPeriod(shift, timezone)}</p>
