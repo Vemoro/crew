@@ -25,7 +25,7 @@ export function portalShifts(db: Query, person: number, now: string) {
         (s.visibility='invite' AND i.shift IS NOT NULL AND i.declined_at IS NULL)) AS offered,
       ${closedInvitation} AS closed_invitation) membership
     WHERE r.shift IS NOT NULL OR membership.offered OR membership.closed_invitation
-  ) SELECT * FROM (${shiftsFrom('selected_shifts')}) portal ORDER BY starts,reply_status IS NULL`, [person,now]);
+  ) SELECT * FROM (${shiftsFrom('selected_shifts')}) portal ORDER BY starts::timestamptz,id`, [person,now]);
 }
 
 const historicalReplies = (person: string) => `SELECT r.shift FROM responses r JOIN shifts s ON s.id=r.shift

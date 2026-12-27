@@ -56,3 +56,41 @@ function responses(html: string) {
   assert.ok(section);
   return section[1];
 }
+
+test('Aktuelle Portallisten sortieren nach Zeitpunkt und brechen Gleichstand mit der Schicht-ID', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', 'synthetic-order-password');
+  const lena = await seedPerson(pool, 'lena@example.test', 'Lena West', 'synthetic-order-password');
+  const now = new Date('2030-07-14T12:00:00Z');
+  await pool.query(`INSERT INTO events(id,title,location) VALUES
+    (1,'Stadtfest West','Musterhalle'),(2,'Weitere Lesung','Bibliothek');
+    INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility,cancelled_at) VALUES
+    (20,1,'Antwort B','2030-07-15T10:00:00Z','2030-07-15T12:00:00Z',2,8000,'[]','[]','pool',NULL),
+    (10,1,'Einladung A geschlossen','2030-07-15T11:00:00+01:00','2030-07-15T12:00:00Z',2,8000,'[]','[]','invite','2030-07-14T10:00:00Z'),
+    (40,1,'Poolangebot B','2030-07-16T10:00:00Z','2030-07-16T12:00:00Z',2,8000,'[]','[]','pool',NULL),
+    (30,1,'Persönliches Angebot A','2030-07-16T11:00:00+01:00','2030-07-16T12:00:00Z',2,8000,'[]','[]','invite',NULL),
+    (50,1,'Früheres Angebot','2030-07-16T12:00:00+03:00','2030-07-16T12:00:00Z',2,8000,'[]','[]','pool',NULL),
+    (70,1,'Einteilung B','2030-07-17T10:00:00Z','2030-07-17T12:00:00Z',2,8000,'[]','[]','pool',NULL),
+    (60,1,'Einteilung A','2030-07-17T11:00:00+01:00','2030-07-17T12:00:00Z',2,8000,'[]','[]','pool',NULL);`);
+  await pool.query('INSERT INTO invitations(shift,person) VALUES (10,$1),(30,$1)', [mira.id]);
+  await pool.query(`INSERT INTO responses(shift,person,status,answers) VALUES
+    (20,$1,'interested','["Eigene Antwort"]'),(60,$1,'assigned','[]'),(70,$1,'assigned','[]'),
+    (20,$2,'withdrawn','["Andere Antwort"]')`, [mira.id,lena.id]);
+  const portal = (person: typeof mira) => staffHome(pool, { ...person, status: 'active' }, 'Europe/Berlin',
+    { formContext: 'synthetic-order' }, now);
+  const verify = async () => {
+    const html = await portal(mira);
+    assert.match(responses(html), /Einladung A geschlossen[\s\S]+Antwort B/);
+    assert.match(html.match(/<section id="schichten">([\s\S]*?)<\/section>/)?.[1] ?? '',
+      /Früheres Angebot[\s\S]+Persönliches Angebot A[\s\S]+Poolangebot B/);
+    assert.match(html.match(/<section id="einteilungen"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? '', /Einteilung A[\s\S]+Einteilung B/);
+  };
+  await verify();
+  await pool.query("UPDATE events SET reference='Unabhängige Änderung' WHERE id=2");
+  await verify();
+  const other = await portal(lena);
+  assert.match(responses(other), /Antwort B[\s\S]+Zurückgezogen/);
+  assert.match(other, /Poolangebot B/);
+  assert.doesNotMatch(other, /Einladung A geschlossen|Persönliches Angebot A|Eigene Antwort/);
+});
