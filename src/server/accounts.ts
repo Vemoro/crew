@@ -39,7 +39,7 @@ function createLimit() {
 export async function sessionOwner(db: Query, sessionId?: string) {
   if (!sessionId) return undefined;
   return first<Person>(db, `SELECT p.* FROM auth_sessions s JOIN people p ON p.auth_id=s."userId"
-    WHERE s.id=$1 AND s."expiresAt">now() AND p.access_suspended=0`, [sessionId]);
+    WHERE s.id=$1 AND s."expiresAt">statement_timestamp() AND p.access_suspended=0`, [sessionId]);
 }
 
 const loginError = 'E-Mail-Adresse oder Passwort stimmt nicht.';

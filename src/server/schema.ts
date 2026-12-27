@@ -113,6 +113,9 @@ const migrations = [schema,
     DROP CONSTRAINT qualification_requests_state_check,
     ADD CONSTRAINT qualification_requests_state_check
       CHECK (state IN (${schema10RequestStateSql.join(',')}))`,
+  `ALTER TABLE shifts
+    ADD COLUMN predecessor integer UNIQUE REFERENCES shifts(id),
+    ADD CONSTRAINT shifts_distinct_predecessor CHECK (predecessor <> id)`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {
@@ -133,7 +136,7 @@ export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | '
         'auth_accounts_user','auth_verifications_identifier',
         'crew_schema_pkey','people_pkey','people_auth_id_key','people_email_key',
         'qualifications_pkey','qualifications_person_name_key','qualification_requests_pkey',
-        'events_pkey','events_creation_request_key','event_desk_projects_pkey','shifts_pkey','shifts_draft_request_key',
+        'events_pkey','events_creation_request_key','event_desk_projects_pkey','shifts_pkey','shifts_draft_request_key','shifts_predecessor_key',
         'invitations_pkey','invitations_attempt_key','responses_pkey','erased_ids_pkey','sqlite_import_pkey',
         'auth_sessions_pkey','auth_sessions_token_key','auth_accounts_pkey',
         'auth_accounts_providerId_accountId_key','auth_verifications_pkey')

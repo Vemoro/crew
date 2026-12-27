@@ -201,6 +201,16 @@ try {
   await admin.locator("#shift-1").getByText(entranceAnswer, { exact: true }).waitFor();
   await admin.getByRole("button", { name: "Besetzung bestätigen" }).click();
   await admin.getByText("Eingeteilt", { exact: true }).waitFor();
+  await admin.locator("#shift-1").getByRole("link", { name: /^Nachfolgetermin vorbereiten:/ }).press("Enter");
+  await admin.getByLabel("Neuer Beginn", { exact: true }).fill(future + "T19:00");
+  await admin.getByLabel("Neues Ende", { exact: true }).fill(future + "T21:00");
+  await admin.getByRole("button", { name: "Nachfolgetermin prüfen" }).click();
+  await admin.getByRole("heading", { name: "Nachfolgetermin anlegen?" }).waitFor();
+  assert.equal(await admin.locator(":focus").textContent(), "Abbrechen");
+  await admin.getByText("1 von 1 Plätzen · 0 anonymisiert", { exact: false }).waitFor();
+  await show(admin, "nachfolgetermin-pruefen");
+  await admin.keyboard.press("Escape");
+  await admin.locator("#shift-1").getByText("Eingeteilt", { exact: true }).waitFor();
   await staff.goto(origin);
   await staff.getByText("Treffpunkt Tor 4", { exact: true }).waitFor();
   assert.match(await staff.locator(".overview").innerText(), /80,00\s€/);

@@ -6,6 +6,7 @@ import { authView, shiftView, staffHome } from '../views/staff';
 import { cancelledShiftView } from '../views/cancelled-shift';
 import { page } from '../views/ui';
 import { publishShiftPreview, type PublishDraft } from '../views/publish-shift';
+import { replacementPath } from '../views/shift-replacement';
 import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import type { Person } from './auth';
@@ -17,6 +18,7 @@ import { createReadinessHandler } from './readiness';
 import { qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
 import { QualificationLineError, requirePublishableQualifications } from './qualification-names';
 import { shiftQualificationRef } from './shift-qualification';
+import { getShiftReplacement, submitShiftReplacement } from './shift-replacement-route';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
 
@@ -279,12 +281,35 @@ async function renderPlanningFailure(pool: Pool, user: Person | undefined, path:
   return adminHome(pool, user, timezone, context, secret, details, undefined, undefined, { enabled, draft });
 }
 
+function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, timezone: string, secret: string,
+  respond: ReturnType<typeof createResponder>) {
+  const { registrationOpen } = config;
+  const redirect = (location: string) => respond(null, 303, { Location: location });
+  return async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams, staleSession?: string) {
+    if (path === '/konto/passwort') return user ? respond(passwordView(user, context), 200) : redirect('/anmelden');
+    const evidence = await serveEvidence(pool, path, user, context, respond);
+    if (evidence) return evidence;
+    const shift = await serveShift(pool, path, user, timezone, context, respond);
+    if (shift) return shift;
+    if (path === replacementPath && user?.role === 'admin') {
+      const body = await getShiftReplacement(pool, user, context, timezone, recordId(query.get('schicht')));
+      if (body) return respond(body, 200);
+    }
+    if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(noticePage('Die Seite ist nicht verfügbar.', registrationOpen, user, context), 404);
+    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query, { enabled: Boolean(config.desk) }), 200) : redirect('/dispo');
+    if (path === '/dispo' || (user && path !== '/')) return redirect('/');
+    return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen,
+      { shift: path === '/anmelden' ? returnShift(query.get('schicht')) : undefined, staleSession }), 200);
+  };
+}
+
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   const { origin, registrationOpen } = config;
   const secret = process.env.CREW_AUTH_SECRET ?? '';
   const accounts = createAccountActions(pool, authPool, config);
   const respond = createResponder(origin);
   const readiness = createReadinessHandler(pool, authPool, respond);
+  const get = createPageHandler(pool, config, timezone, secret, respond);
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
   const notice = (message: string, user?: Person, context?: string, link?: { href: string; label: string }) => noticePage(message, registrationOpen, user, context, link);
 
@@ -307,19 +332,6 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       return (error instanceof ShiftStartedError ? null : await shiftView(pool, user, shift, timezone, context, interestFailure(error, form))) ?? notice(message, user, context, responseReturn);
     }
     return notice(message, user, context, user?.role === 'staff' ? staffFormReturn(user, path, form) : undefined);
-  }
-
-  async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams, staleSession?: string) {
-    if (path === '/konto/passwort') return user ? respond(passwordView(user, context), 200) : redirect('/anmelden');
-    const evidence = await serveEvidence(pool, path, user, context, respond);
-    if (evidence) return evidence;
-    const shift = await serveShift(pool, path, user, timezone, context, respond);
-    if (shift) return shift;
-    if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user, context), 404);
-    if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query, { enabled: Boolean(config.desk) }), 200) : redirect('/dispo');
-    if (path === '/dispo' || (user && path !== '/')) return redirect('/');
-    return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen,
-      { shift: path === '/anmelden' ? returnShift(query.get('schicht')) : undefined, staleSession }), 200);
   }
 
   return async (request: Request, peer?: string) => {
@@ -352,6 +364,10 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         return redirect(result.destination, result.cookies);
       }
       requireInput(session, 'Bitte melde dich an.');
+      if (path === replacementPath) {
+        const result = await submitShiftReplacement(pool, session, form, timezone, secret);
+        return result.status === undefined ? redirect(result.location) : respond(result.body, result.status);
+      }
       if (path === '/dispo/desk-projekt') return respond(await deskPreview(pool, session, user, form, timezone, config.desk, secret), 200);
       const submitted = form;
       if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {

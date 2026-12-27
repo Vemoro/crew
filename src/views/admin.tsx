@@ -162,12 +162,12 @@ function DraftQuestions({ stored }: { stored: string }) {
 }
 
 type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
-type PlanningShift = OverviewShift & { replies: NamedReply[]; invited: InvitedPerson[] };
+type PlanningShift = OverviewShift & { replies: NamedReply[]; invited: InvitedPerson[]; predecessor: number | null; successor: number | null };
 type PlanningEvent = CrewEvent & { desk_origin?: string; desk_project?: string; shifts: PlanningShift[] };
 
 function planningEvents(db: Query, now: string) {
   return rows<PlanningEvent>(db, `WITH planned AS (
-    SELECT slot.*,slot.starts::timestamptz>$1::timestamptz AS starts_in_future,
+    SELECT slot.*,next.id AS successor,slot.starts::timestamptz>$1::timestamptz AS starts_in_future,
       slot.ends::timestamptz>$1::timestamptz AS ends_in_future,coalesce((
     SELECT json_agg(reply ORDER BY CASE reply.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,reply.name)
     FROM (SELECT r.*,p.name,p.email,p.access_suspended,
@@ -179,7 +179,7 @@ function planningEvents(db: Query, now: string) {
     SELECT json_agg(invited ORDER BY invited.name,invited.id)
     FROM (SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
       FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=slot.id) invited
-    ),'[]'::json) AS invited FROM (${shiftQuery}) slot
+    ),'[]'::json) AS invited FROM (${shiftQuery}) slot LEFT JOIN shifts next ON next.predecessor=slot.id
     ), shifts_by_event AS (
       SELECT event,json_agg(planned ORDER BY starts) AS shifts FROM planned GROUP BY event
     )
@@ -225,6 +225,8 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/>{running && <> <Status state="running"/></>}</p>
     <ShiftFacts shift={shift} timezone={timezone}/>
     {shift.cancelled_at && <p className="facts"><strong>Frühere Belegung</strong> · {shift.filled} von {shift.slots} Plätzen</p>}
+    {shift.predecessor && <p><a href={`${conflictBase}#shift-${shift.predecessor}`}>Vorgängerschicht #{shift.predecessor}</a></p>}
+    {shift.successor && <p><a href={`${conflictBase}#shift-${shift.successor}`}>Nachfolgeschicht #{shift.successor}</a></p>}
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     <p><a href={`/dispo?einsatz=${shift.event}&schichtvorlage=${shift.id}#schicht-anlegen-${shift.event}`}
       aria-label={`${label} als Vorlage verwenden`}>Als Vorlage verwenden</a></p>
@@ -242,6 +244,8 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
     {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person =>
       person.declined ? `${invitedLabel(person)} (Einladung abgelehnt)` : invitedLabel(person)).join(', ')}</p>}
     {upcoming && shift.visibility === 'invite' && <InvitationWithdrawals people={unanswered} shift={shift.id} shiftLabel={label} formContext={formContext}/>}
+    {upcoming && shift.visibility !== 'draft' && <p><a href={`/dispo/nachfolgetermin?schicht=${shift.id}`}
+      aria-label={`Nachfolgetermin vorbereiten: ${label}`}>Nachfolgetermin vorbereiten</a></p>}
     {upcoming && <Confirmation id={cancelId} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       toggleLabel={`Schicht zurücknehmen: ${cancelLabel} · Schicht #${shift.id}`} descriptionId={`${cancelId}-folge`}
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"

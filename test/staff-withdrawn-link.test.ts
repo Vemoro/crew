@@ -45,7 +45,8 @@ test('Eigene Rückzüge führen aus den Rückmeldungen zum noch offenen Angebot'
   }
   const responses = replySection((await visit('/',200,first)).html);
   assert.match(responses, /href="\/schichten\/13"[^>]*>Schicht erneut ansehen<\/a>/);
-  assert.doesNotMatch(responses, /href="\/schichten\/1[456]"/);
+  assert.match(responses, /href="\/schichten\/15"[^>]*>Rücknahme ansehen<\/a>/);
+  assert.doesNotMatch(responses, /href="\/schichten\/1[46]"/);
   assert.match(responses, /Durch die Dispo freigegeben/);
   const locked = (await visit('/schichten/13',200,first)).html;
   assert.match(locked, /Vor der Bewerbung erforderlich[^]*Funk/);
