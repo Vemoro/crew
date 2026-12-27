@@ -4,7 +4,7 @@ Die Betreiber-CLI benötigt Zugriff auf den Crew-Datenbestand. Stelle bei einer 
 
 ## Ein Profil exportieren
 
-Aufgezeichnete Einteilungen und Platzfreigaben des Profils stehen in `placement_decisions` in `profil.json`. Jeder Eintrag enthält die betroffene Schicht, die Entscheidung und den Zeitpunkt.
+Aufgezeichnete Einteilungen und Platzfreigaben des Profils stehen in `placement_decisions` in `profil.json`. Jeder Eintrag enthält die betroffene Schicht, die Entscheidung und den Zeitpunkt. Erfasste Ist-Zeiten stehen in `responses` als `actual_started` und `actual_ended` bei der zugehörigen Einteilung. Beide Werte sind `null`, solange die Dispo keine Ist-Zeit erfasst hat.
 
 Crew kann während des Exports weiterlaufen. Die CLI liest Profil und Nachweise aus demselben PostgreSQL-Datenstand beim ersten Lesen und beendet die Lesetransaktion vor der Dateiausgabe. Wähle einen neuen Ordner innerhalb eines geschützten, bereits vorhandenen Verzeichnisses. Begrenze den Zugriff auf das übergeordnete Verzeichnis per Dateisystemberechtigung. Der Export enthält ein lesbares JSON-Profil und vorhandene PDF-Nachweise.
 
@@ -22,7 +22,7 @@ Prüfe nach erfolgreichem Abschluss `profil.json` und die dort aufgeführten PDF
 
 ## Ein Profil bereinigen
 
-Beim Löschen des Profils entfallen auch seine aufgezeichneten Besetzungsentscheidungen. Die Anzahl der besetzten Plätze in alten Schichten bleibt erhalten.
+Beim Löschen des Profils entfallen auch seine aufgezeichneten Besetzungsentscheidungen und Ist-Zeiten. Die Anzahl der besetzten Plätze in alten Schichten bleibt erhalten.
 
 Halte Crew für diese Arbeit an. Ermittle zuerst die Profil-ID mit `inspect` und prüfe sie für die vorgesehene Adresse. Bestätige beim Löschen Adresse und Profil-ID. Bei erneuter Registrierung derselben Adresse schützt die neue ID das neue Profil vor einem wiederholten Löschbefehl. Die Vorprüfung zeigt laufende und zukünftige bestätigte Einteilungen mit Schicht-ID und Zeitfenster an. Warte bei laufenden Schichten das Ende ab. Kläre künftige Schichten mit der Dispo und gib die Plätze erforderlichenfalls vor der Bereinigung frei. Starte Crew dazu bei Bedarf erneut und halte es vor Wiederholung des Befehls wieder an.
 

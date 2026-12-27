@@ -69,6 +69,6 @@ test('Bereitschaft verlangt einen wirksamen PostgreSQL-Konfliktschlüssel für R
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     ALTER TABLE shifts DROP COLUMN predecessor;
     DROP TABLE placement_decisions;
-    DELETE FROM crew_schema WHERE version>=8`);
+    DROP TABLE IF EXISTS actual_shift_times; DELETE FROM crew_schema WHERE version>=8`);
   await ready(503);
 });

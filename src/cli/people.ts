@@ -20,8 +20,10 @@ async function readProfile(db: Query, email: string) {
     'SELECT id,name,valid_until,verified,evidence FROM qualifications WHERE person=$1 ORDER BY id', [person.id]);
   const invitations = await rows(db, `SELECT ${context},i.declined_at FROM invitations i
     JOIN shifts s ON s.id=i.shift JOIN events e ON e.id=s.event WHERE i.person=$1 ORDER BY s.starts,s.id`, [person.id]);
-  const responses = await rows<{ questions: string; answers: string }>(db, `SELECT ${context},s.questions,r.status,r.answers,r.released_by_dispo,s.cents AS shift_cents
-    FROM responses r JOIN shifts s ON s.id=r.shift JOIN events e ON e.id=s.event WHERE r.person=$1 ORDER BY s.starts,s.id`, [person.id]);
+  const responses = await rows<{ questions: string; answers: string }>(db, `SELECT ${context},s.questions,r.status,r.answers,r.released_by_dispo,s.cents AS shift_cents,
+    a.started AS actual_started,a.ended AS actual_ended
+    FROM responses r JOIN shifts s ON s.id=r.shift JOIN events e ON e.id=s.event
+    LEFT JOIN actual_shift_times a ON a.shift=r.shift AND a.person=r.person WHERE r.person=$1 ORDER BY s.starts,s.id`, [person.id]);
   const requests = await rows(db, 'SELECT name,note,state FROM qualification_requests WHERE person=$1 ORDER BY name', [person.id]);
   const decisions = await rows(db, `SELECT ${context},d.decision,d.occurred_at FROM placement_decisions d
     JOIN shifts s ON s.id=d.shift JOIN events e ON e.id=s.event WHERE d.person=$1 ORDER BY d.id`, [person.id]);

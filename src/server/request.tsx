@@ -1,3 +1,4 @@
+import { actualTimePath } from './actual-shift-time';
 import { isCalendarDate } from './calendar';
 import type { Pool } from 'pg';
 import { passwordView } from '../views/account';
@@ -144,6 +145,8 @@ async function adminFailure(pool: Pool, path: string, form: FormData, error: Inp
       form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined,
       timeErrors: error instanceof ShiftTimeInputError ? error.fields : undefined, line: error instanceof QualificationLineError ? error.line : undefined };
   }
+  if (shift && path === actualTimePath) return { type: 'actual-time', shift, person, message,
+    actualTime: error instanceof ShiftTimeInputError ? { form, errors: error.fields } : undefined };
   if (shift && (path === '/dispo/schicht-bearbeiten' || path === '/dispo/sichtbarkeit' && error instanceof QualificationLineError)
     && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
     const formError = path === '/dispo/schicht-bearbeiten' && (error instanceof FormFieldError || error instanceof ShiftTimeInputError);
