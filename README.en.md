@@ -19,6 +19,8 @@ This README describes the development version on `main`. Check the release notes
 2. **Offer a shift.** The scheduler sets the time, location, number of places, and flat rate. They can require qualifications or ask questions, then publish to the active pool or send individual invitations.
 3. **Confirm the assignment.** A pool member expresses interest. The scheduler confirms the assignment, and Crew checks capacity, overlapping assignments, and required qualifications. The member sees the confirmed shift and expected pay in the portal. Before the shift starts, the scheduler can adjust the capacity of a published shift while preserving existing assignments. If you opened the assignment form before the update, reopen the shift before confirming a new assignment.
 
+Before cancelling an assignment, the confirmation shows the start, end, and shift number. Closing the confirmation keeps the assignment.
+
 Watch the scheduler and the pool member go from application to a confirmed shift in 34 seconds. Recorded in Crew 0.1.3.0 with synthetic data. [Download the walkthrough (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4?raw=true) · [Try both roles locally (German)](docs/demo.md#lokale-probe-mit-beiden-rollen)
 
 The staff portal below shows a fictional event and a confirmed setup shift. The application interface is currently in German.
