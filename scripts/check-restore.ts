@@ -15,6 +15,9 @@ const requestNote = "Bitte aktuellen Staplernachweis einreichen.";
 const evidence = "%PDF-1.4\n% Crew synthetischer Nachweis\n%%EOF\n";
 const invitationShift = 3;
 const withdrawnPerson = 2;
+const declineShift = 4;
+const declinePerson = 2;
+const declinePath = `/schichten/${declineShift}`;
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const composeArgs = (project: string, args: string[]) => ["compose", "-f", fileURLToPath(new URL("../compose.yaml", import.meta.url)), "-p", project, ...args];
 const composeOptions = {
@@ -73,12 +76,12 @@ function requestSnapshot(project: string) {
   };
 }
 
-function invitationSnapshot(project: string) {
+function invitationSnapshot(project: string, shift = invitationShift) {
   const result = sql(project, `SELECT json_build_object('revision',s.placement_revision,'invitations',coalesce((
     SELECT json_agg(i ORDER BY i.person) FROM (
       SELECT person,attempt,declined_at FROM invitations WHERE shift=s.id
     ) i
-  ),'[]'::json)) FROM shifts s WHERE s.id=${invitationShift};`, "--tuples-only", "--no-align");
+  ),'[]'::json)) FROM shifts s WHERE s.id=${shift};`, "--tuples-only", "--no-align");
   return JSON.parse(result) as {
     revision: number; invitations: Array<{ person: number; attempt: string; declined_at: string | null }>;
   };
@@ -161,6 +164,85 @@ async function withdrawInvitation(base: string) {
   });
 }
 
+type DeclineRecord = { attempt: string; declined_at: string | null; placement_revision: number };
+
+function declineRecord(project: string): DeclineRecord | null {
+  return JSON.parse(sql(project, `SELECT coalesce((SELECT json_build_object('attempt', i.attempt,
+    'declined_at', to_char(i.declined_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+    'placement_revision',s.placement_revision) FROM invitations i JOIN shifts s ON s.id=i.shift
+    WHERE i.shift=${declineShift} AND i.person=${declinePerson}), 'null'::json);`, "--tuples-only", "--no-align"));
+}
+
+function reconcileDecline(project: string, record: DeclineRecord) {
+  assert.match(record.attempt, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.ok(record.declined_at);
+  assert.match(record.declined_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/);
+  // Only for the synthetic isolated restore: replay the recorded fact without impersonating the person.
+  const updated = sql(project, `WITH applied AS (UPDATE invitations SET declined_at='${record.declined_at}'::timestamptz
+      WHERE shift=${declineShift} AND person=${declinePerson} AND attempt='${record.attempt}'::uuid AND declined_at IS NULL RETURNING shift)
+    UPDATE shifts SET placement_revision=placement_revision+1 FROM applied WHERE shifts.id=applied.shift;`);
+  assert.match(updated, /^UPDATE [01]$/);
+  return updated === "UPDATE 1";
+}
+
+async function declineInvitation(base: string) {
+  const cookie = await login(base, "mira@example.test");
+  const offer = await fetch(base + declinePath, { redirect: "manual", headers: { Cookie: cookie } });
+  assert.equal(offer.status, 200);
+  const dialog = (await offer.text()).match(new RegExp(`<dialog id="decline-invitation-${declineShift}"[^]*?</dialog>`))?.[0];
+  assert.ok(dialog);
+  const invitation = dialog.match(/name="invitation" value="([0-9a-f-]{36})"/)?.[1];
+  assert.ok(invitation);
+  await submit(base, "/einladung-ablehnen", cookie, { shift: String(declineShift), invitation, formContext: formContext(dialog) });
+}
+
+async function verifyDecline(base: string, stage: string, declined: boolean) {
+  const ready = await fetch(base + "/ready");
+  assert.equal(ready.status, 200, stage);
+  await ready.text();
+  for (const [email, status, ownDecline] of [["mira@example.test", 200, declined], ["leni@example.test", 200, false],
+    ["noa@example.test", 404, false]] as const) {
+    const cookie = await login(base, email);
+    const response = await fetch(base + declinePath, { redirect: "manual", headers: { Cookie: cookie } });
+    assert.equal(response.status, status, `${stage}, ${email}`);
+    const html = await response.text();
+    if (ownDecline) {
+      assert.match(html, /Einladung abgelehnt/);
+      assert.doesNotMatch(html, /action="\/(?:interesse|einladung-ablehnen)"/);
+    } else if (status === 200) {
+      assert.match(html, /<h1>Einladung zur Einlassprobe<\/h1>/);
+      assert.match(html, /action="\/interesse"/);
+      assert.doesNotMatch(html, /Einladung abgelehnt/);
+    } else assert.doesNotMatch(html, /Einladung zur Einlassprobe|Einladung abgelehnt/);
+  }
+  const admin = await login(base, "dispo@example.test");
+  const html = await view(base, "/dispo", admin);
+  if (declined) assert.match(html, /Mira Nord \(Einladung abgelehnt\)/);
+  else assert.doesNotMatch(html, /Einladung abgelehnt/);
+}
+
+function verifyDeclineExport(project: string, timestamp: string) {
+  const exported = compose(project, ["run", "--rm", "-T", "crew", "sh", "-c",
+    "bun run people export mira@example.test /tmp/crew-restore-export >/dev/null && cat /tmp/crew-restore-export/profil.json"]);
+  const profile: { person: { id: number }; invitations: { shift_id: number; declined_at: string | null }[] } = JSON.parse(exported);
+  assert.equal(profile.person.id, declinePerson);
+  assert.equal(profile.invitations.find(invitation => invitation.shift_id === declineShift)?.declined_at, new Date(timestamp).toISOString());
+}
+
+function verifyDeclineConflicts(project: string, record: DeclineRecord) {
+  sql(project, `UPDATE invitations SET attempt=gen_random_uuid() WHERE shift=${declineShift} AND person=${declinePerson};`);
+  const different = declineRecord(project);
+  assert.ok(different && different.attempt !== record.attempt && different.declined_at === null);
+  const differentSnapshot = invitationSnapshot(project, declineShift);
+  assert.equal(reconcileDecline(project, record), false, "abweichender Einladungsversuch");
+  assert.deepEqual(invitationSnapshot(project, declineShift), differentSnapshot);
+  sql(project, `DELETE FROM invitations WHERE shift=${declineShift} AND person=${declinePerson};`);
+  const missingSnapshot = invitationSnapshot(project, declineShift);
+  assert.equal(reconcileDecline(project, record), false, "fehlende Einladung");
+  assert.deepEqual(invitationSnapshot(project, declineShift), missingSnapshot);
+  assert.equal(declineRecord(project), null);
+}
+
 async function finishRestoredRequest(base: string, original: ReturnType<typeof requestSnapshot>) {
   const staff = await login(base, "mira@example.test");
   const home = await view(base, "/", staff);
@@ -205,8 +287,9 @@ try {
     INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
       (1,'Aufbau','2099-01-01T10:00:00.000Z','2099-01-01T14:00:00.000Z',2,8000,'[]','["Welcher Treffpunkt?"]','invite'),
       (1,'Abbau','2099-01-01T15:00:00.000Z','2099-01-01T17:00:00.000Z',1,4500,'[]','[]','pool'),
-      (1,'Einladung zum Funkdienst','2099-01-02T10:00:00.000Z','2099-01-02T12:00:00.000Z',2,6400,'[]','[]','invite');
-    INSERT INTO invitations (shift,person) VALUES (1,2),(${invitationShift},${withdrawnPerson}),(${invitationShift},3);
+      (1,'Einladung zum Funkdienst','2099-01-02T10:00:00.000Z','2099-01-02T12:00:00.000Z',2,6400,'[]','[]','invite'),
+      (1,'Einladung zur Einlassprobe','2099-01-03T10:00:00.000Z','2099-01-03T12:00:00.000Z',2,6400,'[]','[]','invite');
+    INSERT INTO invitations (shift,person) VALUES (1,2),(${invitationShift},${withdrawnPerson}),(${invitationShift},3),(${declineShift},${declinePerson}),(${declineShift},3);
     INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','["Tor 4"]');
   `);
   const oldCookie = { Cookie: await login(sourceBase, "mira@example.test") };
@@ -215,6 +298,11 @@ try {
   await verifyInvitation(sourceBase, 200, "Quelle vor der Sicherung");
   const invitationsInDump = invitationSnapshot(source);
   assert.deepEqual(invitationsInDump.invitations.map(invite => invite.person), [withdrawnPerson, 3]);
+  const originalInvitation = declineRecord(source);
+  assert.ok(originalInvitation && originalInvitation.declined_at === null);
+  const originalDeclineSnapshot = invitationSnapshot(source, declineShift);
+  assert.deepEqual(originalDeclineSnapshot.invitations.map(invite => invite.person), [declinePerson, 3]);
+  await verifyDecline(sourceBase, "Quelle vor der Sicherung", false);
   const original = requestSnapshot(source);
   assert.deepEqual(original, { person: 2, name: "staplerschein", state: "replacement_required",
     request_revision: 3, proof_id: 1, proof_revision: 4, verified: 1, valid_until: "2000-01-01" });
@@ -239,6 +327,14 @@ try {
     invitations: invitationsInDump.invitations.filter(invite => invite.person !== withdrawnPerson),
   };
   assert.deepEqual(invitationSnapshot(source), changedInvitations);
+  await declineInvitation(liveSource);
+  const recordedDecline = declineRecord(source);
+  assert.ok(recordedDecline?.declined_at);
+  assert.equal(recordedDecline.attempt, originalInvitation.attempt);
+  const declinedSnapshot = invitationSnapshot(source, declineShift);
+  assert.equal(declinedSnapshot.revision, originalDeclineSnapshot.revision + 1);
+  assert.deepEqual(declinedSnapshot.invitations[1], originalDeclineSnapshot.invitations[1]);
+  await verifyDecline(liveSource, "Quelle nach Ablehnung", true);
   maintenance(target, "invalidate-sessions");
   const targetBase = await start(target);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: oldCookie })).status, 404);
@@ -248,6 +344,15 @@ try {
   await withdrawInvitation(targetBase);
   await verifyInvitation(targetBase, 404, "Wiederanlauf nach dem Abgleich");
   assert.deepEqual(invitationSnapshot(target), changedInvitations);
+  assert.deepEqual(invitationSnapshot(target, declineShift), originalDeclineSnapshot);
+  await verifyDecline(targetBase, "Wiederanlauf vor Abgleich der Ablehnung", false);
+  assert.equal(reconcileDecline(target, recordedDecline), true);
+  assert.deepEqual(declineRecord(target), recordedDecline);
+  assert.deepEqual(invitationSnapshot(target, declineShift), declinedSnapshot);
+  assert.equal(reconcileDecline(target, recordedDecline), false, "wiederholter Abgleich");
+  assert.deepEqual(invitationSnapshot(target, declineShift), declinedSnapshot);
+  await verifyDecline(targetBase, "Wiederanlauf nach Abgleich der Ablehnung", true);
+  verifyDeclineExport(target, recordedDecline.declined_at);
   await verify(targetBase);
   assert.deepEqual(requestSnapshot(target), original);
   await finishRestoredRequest(targetBase, original);
@@ -259,6 +364,7 @@ try {
   await verify(liveSource);
   await verifyInvitation(liveSource, 404, "Quelle nach dem Abgleich auf dem Ziel");
   assert.deepEqual(invitationSnapshot(source), changedInvitations);
+  assert.deepEqual(invitationSnapshot(source, declineShift), declinedSnapshot);
   assert.deepEqual(requestSnapshot(source), original);
   maintenance(fallback, "invalidate-sessions");
   const fallbackBase = await start(fallback);
@@ -266,9 +372,13 @@ try {
   await verifyInvitation(fallbackBase, 200, "Unveränderte Vergleichskopie");
   assert.deepEqual(invitationSnapshot(fallback), invitationsInDump);
   assert.deepEqual(requestSnapshot(fallback), original);
+  await verifyDecline(fallbackBase, "Vergleichskopie vor Abweichungsprobe", false);
+  assert.deepEqual(invitationSnapshot(fallback, declineShift), originalDeclineSnapshot);
+  verifyDeclineConflicts(fallback, recordedDecline);
   const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim();
   console.log("Compose-Restore: Sitzungen, Konten, PDF, Einladungen, Rückmeldungen, Besetzung und Ersatznachforderung geprüft.");
   console.log("Einzelrücknahme: Quelle 200 → 404, Wiederanlauf 200 → 404, Vergleichskopie 200. Weitere Einladung 200, fremdes Konto 404.");
+  console.log("Persönliche Ablehnung: Angebot vor Abgleich, Ablehnung in Personalportal, Dispo und Export danach. Zeitstempel erhalten, Wiederholung und abweichender oder fehlender Versuch ohne Änderung.");
   console.log(`Quellstand ${commit}, Laufzeitimage ${compose(source, ["images", "-q", "crew"])}.`);
 } finally {
   for (const project of [target, broken, fallback, source]) {
