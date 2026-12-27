@@ -1,0 +1,53 @@
+import { first, rows, type Query } from './db';
+import { shiftsFrom, type PortalShift } from './planning';
+
+const replies = `r.status AS reply_status,r.revision AS reply_revision,r.released_by_dispo,
+  r.shift IS NULL AND i.declined_at IS NOT NULL AS declined`;
+const ownReplies = `LEFT JOIN responses r ON r.shift=s.id AND r.person=$1
+  LEFT JOIN invitations i ON i.shift=s.id AND i.person=$1`;
+const closedInvitation = `r.shift IS NULL AND i.shift IS NOT NULL AND (s.cancelled_at IS NOT NULL OR i.declined_at IS NOT NULL)`;
+
+export function portalShifts(db: Query, person: number, now: string) {
+  return rows<PortalShift>(db, `WITH active_shifts AS MATERIALIZED (
+    SELECT * FROM shifts WHERE ends::timestamptz>$2::timestamptz
+  ), selected_shifts AS MATERIALIZED (
+    SELECT s.*,${replies},phase.starts_in_future,true AS ends_in_future,membership.offered,
+      membership.closed_invitation,
+      s.visibility='pool' OR (s.visibility='invite' AND i.shift IS NOT NULL AND i.declined_at IS NULL) AS assignment_detail_visible
+    FROM active_shifts s ${ownReplies}
+    CROSS JOIN LATERAL (SELECT s.starts::timestamptz>$2::timestamptz AS starts_in_future) phase
+    CROSS JOIN LATERAL (SELECT
+      phase.starts_in_future AND s.cancelled_at IS NULL AND (s.visibility='pool' OR
+        (s.visibility='invite' AND i.shift IS NOT NULL AND i.declined_at IS NULL)) AS offered,
+      ${closedInvitation} AS closed_invitation) membership
+    WHERE r.shift IS NOT NULL OR membership.offered OR membership.closed_invitation
+  ) SELECT * FROM (${shiftsFrom('selected_shifts')}) portal ORDER BY starts,reply_status IS NULL`, [person,now]);
+}
+
+const historicalReplies = `SELECT r.shift FROM responses r JOIN shifts s ON s.id=r.shift
+  WHERE r.person=$1 AND s.ends::timestamptz<=$2::timestamptz`;
+const historicalInvitations = `SELECT i.shift FROM invitations i JOIN shifts s ON s.id=i.shift
+  WHERE i.person=$1 AND s.ends::timestamptz<=$2::timestamptz AND (s.cancelled_at IS NOT NULL OR i.declined_at IS NOT NULL)`;
+
+export async function hasPortalHistory(db: Query, person: number, now: string) {
+  return Boolean(await first(db, `SELECT 1 FROM (${historicalReplies} UNION ALL ${historicalInvitations}) own LIMIT 1`, [person,now]));
+}
+
+export type HistoryPosition = { starts: string; id: number };
+export type HistoricalPortalShift = PortalShift & { cursor_start: string };
+
+export const historyPageSize = 20;
+
+export function portalHistory(db: Query, person: number, asOf: string, after?: HistoryPosition) {
+  return rows<HistoricalPortalShift>(db, `WITH history_page AS MATERIALIZED (
+    SELECT s.* FROM (${historicalReplies} UNION ${historicalInvitations}) own JOIN shifts s ON s.id=own.shift
+      WHERE ($3::timestamptz IS NULL OR s.starts::timestamptz<$3 OR (s.starts::timestamptz=$3 AND s.id>$4))
+    ORDER BY s.starts::timestamptz DESC,s.id LIMIT $5
+  ), selected_shifts AS MATERIALIZED (
+    SELECT s.*,${replies},false AS starts_in_future,false AS ends_in_future,false AS offered,
+      ${closedInvitation} AS closed_invitation,false AS assignment_detail_visible,
+      to_char(s.starts::timestamptz AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_start
+    FROM history_page s ${ownReplies}
+  ) SELECT * FROM (${shiftsFrom('selected_shifts')}) history ORDER BY starts::timestamptz DESC,id`,
+    [person,asOf,after?.starts ?? null,after?.id ?? null,historyPageSize+1]);
+}

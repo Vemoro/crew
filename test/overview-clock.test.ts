@@ -4,6 +4,8 @@ import type { Pool } from 'pg';
 import type { Query } from '../src/server/db';
 import { adminHome, adminShiftPage } from '../src/views/admin';
 import { staffHome } from '../src/views/staff';
+import { portalHistory } from '../src/server/staff-shifts';
+import { personalHistoryView } from '../src/views/staff-responses';
 import { createTestDatabase, seedPerson } from './runtime';
 
 const start = '2099-01-02T23:00:00.000Z';
@@ -89,7 +91,9 @@ test('Personal verwendet die Datenbankzeit für Schichten, Vergütung, Einladung
       clock.time(end);
       const finished = await ownView(clock.db, staff);
       assert.match(finished, /Erwartete Vergütung<\/span><strong>0,00/);
-      const history = finished.split('Vergangene Rückmeldungen')[1] ?? '';
+      assert.match(finished,/href="\/rueckmeldungen\/verlauf">Vergangene Rückmeldungen/);
+      assert.doesNotMatch(finished,/Eigene Einteilung|Zurückgenommen/);
+      const history = personalHistoryView(staff,timezone,context,await portalHistory(clock.db,staff.id,end));
       assert.match(history, /Eigene Einteilung/);
       assert.match(history, /Zurückgenommen/);
       assert.doesNotMatch(finished, />Läuft</);

@@ -44,3 +44,30 @@ export async function checkHistoryWithoutScripts(browser: Browser, planning: Bro
     await page.locator('#shift-912').getByRole('alert').getByText('Die Schicht hat sich geändert oder bereits begonnen.',{ exact:false }).waitFor();
   } finally { await context.close(); }
 }
+
+export async function checkPersonalHistoryWithoutScripts(browser: Browser, staff: BrowserContext, origin: string, db: Query) {
+  await db.query(`INSERT INTO events(id,title,location) VALUES (950,'Synthetischer Personalverlauf','Musterhalle');
+    INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
+      SELECT id,950,format('Archivschicht %s',id),'2020-01-03T08:00:00Z','2020-01-03T10:00:00Z',1,8000,'[]','[]','pool'
+      FROM generate_series(9500,9522) id;
+    INSERT INTO responses(shift,person,status,answers)
+      SELECT s.id,p.id,'interested','[]' FROM shifts s CROSS JOIN people p
+      WHERE s.event=950 AND p.email='mira@example.test'`);
+  const context = await browser.newContext({ javaScriptEnabled:false, viewport:{ width:360,height:844 },
+    hasTouch:true, colorScheme:'dark', storageState:await staff.storageState() });
+  try {
+    const page = await context.newPage();
+    await page.goto(origin+'/#bewerbungen');
+    await page.getByRole('link',{ name:'Vergangene Rückmeldungen',exact:true }).tap();
+    await page.waitForURL('**/rueckmeldungen/verlauf');
+    await page.getByText('Archivschicht 9500',{exact:false}).waitFor();
+    assert.equal(await page.getByText('Archivschicht 9522',{exact:false}).count(),0);
+    await page.getByRole('link',{ name:'Ältere Rückmeldungen' }).tap();
+    await page.waitForURL(url => url.pathname === '/rueckmeldungen/verlauf' && url.searchParams.has('weiter'));
+    await page.getByText('Archivschicht 9522',{exact:false}).waitFor();
+    assert.equal(await page.getByText('Archivschicht 9500',{exact:false}).count(),0);
+    await page.getByRole('link',{ name:'Zu meinen Rückmeldungen' }).tap();
+    await page.waitForURL('**/#bewerbungen');
+    assert.equal(await page.getByText('Archivschicht 9500',{exact:false}).count(),0);
+  } finally { await context.close(); }
+}

@@ -47,6 +47,8 @@ Vor der Bestätigung einer Schichtrücknahme zeigt Crew Einsatz, Termin und die 
 
 Mit „Nachfolgetermin vorbereiten“ kann die Dispo einen neuen Beginn oder ein neues Ende für eine veröffentlichte Schicht vor ihrem Beginn prüfen. Die Bestätigung zeigt beide Termine und die betroffenen Rückmeldungen. Beim Bestätigen nimmt Crew die alte Schicht zurück und legt einen verknüpften Entwurf im selben Einsatz an. Die Dispo veröffentlicht ihn separat und lädt bei Bedarf erneut ein. Rückmeldungen und Zusagen bleiben beim alten Termin. Im Personalportal führt „Rücknahme ansehen“ zum bisherigen Termin. Crew zeigt dort den neuen Termin erst nach Veröffentlichung und mit aktuellem Zugriff auf das neue Angebot.
 
+Unter „Meine Rückmeldungen“ öffnet „Vergangene Rückmeldungen“ den eigenen Verlauf. Über „Ältere Rückmeldungen“ blätterst du weiter. Endet währenddessen eine Schicht, erscheint sie beim erneuten Öffnen des Verlaufs. „Zu meinen Rückmeldungen“ bringt dich zur Übersicht zurück.
+
 Enthält die alte Schicht ältere Qualifikationsbezeichnungen, markiert Crew sie beim Vorbereiten zur Korrektur. Die korrigierten Bezeichnungen gelten für den neuen Entwurf. Die Anforderungen am ursprünglichen Termin bleiben erhalten.
 
 Die Aufzeichnung beginnt mit der ersten Einteilung oder Platzfreigabe nach dem Update. Sobald ein Eintrag vorliegt, kannst du in der Dispo an der Schicht „Besetzungsentscheidungen“ öffnen. „Einteilung bestätigt“ und „Platz freigegeben“ zeigen jeweils die betroffene Person und den Zeitpunkt.
