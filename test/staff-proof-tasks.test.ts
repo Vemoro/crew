@@ -60,4 +60,12 @@ test("Nachweisaufgaben gruppieren eigene offene Interessen und verlinken nur sic
   await db.query("UPDATE shifts SET cancelled_at=now() WHERE id=12");
   await db.query("UPDATE responses SET status='withdrawn' WHERE shift=11");
   assert.doesNotMatch(await tasks(owner), /Aufbau|staplerschein prüfen lassen/);
+  await db.query(`INSERT INTO events(id,title,location) VALUES (30,'Stadtfest West','Freigelände');
+    INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
+    SELECT 13,30,title,starts,ends,slots,cents,requirements,questions,visibility FROM shifts WHERE id=11;
+    UPDATE responses SET status='interested' WHERE shift=11`);
+  await db.query("INSERT INTO responses (shift,person,status,answers) VALUES (13,$1,'interested','[\"Zweite Bewerbung\"]')", [mira.id]);
+  const sameTitleAndTime = await tasks(owner);
+  assert.match(sameTitleAndTime, /href="\/schichten\/11"[^>]*>Stadtfest West · Aufbau · [^<]+ · Halle · Schicht #11<\/a>/);
+  assert.match(sameTitleAndTime, /href="\/schichten\/13"[^>]*>Stadtfest West · Aufbau · [^<]+ · Freigelände · Schicht #13<\/a>/);
 });
