@@ -27,7 +27,7 @@ export async function checkInstallability(page: Page, origin: string, engine: st
   }
 }
 
-export async function checkDisconnection(page: Page, writer: Page, origin: string, show: ShowScreenshot) {
+export async function checkDisconnection(page: Page, writer: Page, origin: string, shiftPath: string, show: ShowScreenshot) {
   const failedPost = writer.waitForEvent("requestfailed", request => request.method() === "POST" && request.url() === origin + "/verfuegbarkeit");
   await writer.getByRole("button", { name: "Verfügbarkeit speichern" }).click();
   await failedPost;
@@ -44,4 +44,13 @@ export async function checkDisconnection(page: Page, writer: Page, origin: strin
   assert.equal(evidence.status(), 503);
   assert.match(evidence.headers()["content-type"], /^text\/html/);
   await page.getByRole("heading", { name: "Verbindung fehlt" }).waitFor();
+  const shiftUrl = origin + shiftPath;
+  assert.equal((await page.goto(shiftUrl))?.status(), 503);
+  const retry = page.getByRole("link", { name: "Diese Seite erneut öffnen" });
+  const attempted = page.waitForResponse(item => item.url() === shiftUrl && item.request().isNavigationRequest());
+  await retry.press("Enter");
+  assert.equal((await attempted).status(), 503);
+  await page.getByRole("heading", { name: "Verbindung fehlt" }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "Zur Crew-Startseite" }).getAttribute("href"), "/");
+  assert.deepEqual(await page.evaluate(() => caches.keys()), []);
 }

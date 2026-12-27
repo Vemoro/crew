@@ -1,5 +1,14 @@
 import './file-picker';
 
+const deskPreview = document.querySelector<HTMLButtonElement>('#neuer-einsatz button[formaction="/dispo/desk-projekt"]');
+deskPreview?.form?.addEventListener('keydown', event => {
+  const input = event.target;
+  if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || !(input instanceof HTMLInputElement)
+    || input.name === 'deskLink') return;
+  event.preventDefault();
+  input.form?.requestSubmit();
+});
+
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-open-dialog]")) {
   const dialog = document.getElementById(button.dataset.openDialog ?? '');
   if (!(dialog instanceof HTMLDialogElement)) continue;

@@ -67,9 +67,10 @@ test('SQLite-Import erhält Konten, Freigaben, Revisionen, Links, Zähler und PD
   await assert.rejects(importSqlite(occupied.pool, path), /Zielbestand muss leer sein/);
   assert.deepEqual(await first(occupied.pool, 'SELECT count(*)::int AS count FROM people'), { count: 0 });
   assert.equal((await first<{ n: number }>(target.pool, 'SELECT count(*)::int AS n FROM auth_sessions'))?.n, 0);
-  const importedInvitation = await first<{ attempt: string }>(target.pool,
-    'SELECT attempt FROM invitations WHERE shift=11 AND person=5');
+  const importedInvitation = await first<{ attempt: string; declined_at: Date | null }>(target.pool,
+    'SELECT attempt,declined_at FROM invitations WHERE shift=11 AND person=5');
   assert.match(importedInvitation?.attempt ?? '', /^[a-f0-9-]{36}$/);
+  assert.equal(importedInvitation?.declined_at, null);
   assert.deepEqual(await first(target.pool, 'SELECT status,revision,answers FROM responses WHERE shift=11 AND person=5'),
     { status: 'assigned', revision: 3, answers: '["Tor 4"]' });
   assert.deepEqual(await first(target.pool, 'SELECT evidence,revision FROM qualifications WHERE id=12'), { evidence: proof, revision: 7 });

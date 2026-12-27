@@ -1,5 +1,49 @@
 # Änderungen in Crew
 
+## 0.1.3.0
+
+### Personalportal
+
+- Offene Schichtangebote lassen sich nach Kalendertag in der Crew-Zeitzone filtern. Der Filter erfasst auch Schichten, die über Mitternacht laufen.
+- Die Detail-Links offener Angebote nennen Einsatz, Schicht und Termin für Screenreader. Wenn Angebote gleich heißen und dieselben Zeiten zeigen, steht zusätzlich die Schichtkennung auf der Karte und im Linknamen.
+- Im Schichtdetail stammen die eigene Rückmeldung, der Einladungszugriff und die angezeigte Belegung aus demselben Datenbank-Lesestand.
+- Offene persönliche Schichteinladungen sind im Angebot und im Schichtdetail gekennzeichnet. Bei einer abgelehnten Einladung zeigt das Detail Einsatz, Beginn und Ende.
+- Schichttermine in Dispo und Personalportal nennen die Crew-Zeitzone. Doppelte Ortszeiten bei der Zeitumstellung zeigen ihren jeweiligen UTC-Offset.
+- Nach einem eigenen Rückzug oder einer eigenen Absage führt „Meine Rückmeldungen“ wieder zum Schichtdetail, solange das Angebot noch offensteht.
+- Gespeicherte Links zu veröffentlichten Schichten zeigen nach Rücknahme den ursprünglichen Termin und den Rücknahmestatus, wenn eine eigene Rückmeldung oder eine noch gespeicherte persönliche Einladung vorliegt.
+
+### Disposition
+
+- Beim Hinzufügen einer Schicht kann die Dispo eine Vorlage aus einem anderen Einsatz wählen. Der neue Entwurf übernimmt unter anderem Plätze, Vergütung, Qualifikationen und Pflichtfragen. Beginn und Ende bleiben für den neuen Termin frei.
+- Wer einen Nachweis aus der gefilterten Personalliste prüft oder die Prüfung zurücknimmt, kann von der Prüfkarte zur gleichen Filterauswahl zurückkehren. Die Liste zeigt die aktuellen Treffer.
+- Während veröffentlichte Schichten laufen, zeigt die Dispo den Status „Läuft“ neben dem Empfängerkreis.
+- Die Personalansicht liest Nachweise und Nachforderungen je Profil gemeinsam, damit bei parallelen Prüfungen keine widersprüchlichen Zustände erscheinen.
+- Mehrzeilige Einsatzhinweise lassen sich bis zur gleichen Textgrenze wie einzeilige Hinweise speichern.
+
+### Betrieb
+
+- Das PostgreSQL-Schema bleibt gegenüber 0.1.2.0 auf Version 10. Verwende beim Wechsel zum neuen Quellpaket dieselbe Compose-Projektkennung, Betriebsumgebung und Datenbank. [Update und Rückweg auf 0.1.2.0](docs/installation.md#wechsel-zwischen-0120-und-0130)
+
+## 0.1.2.0
+
+### Personalportal
+
+- Personal kann eine Schichteinladung persönlich ablehnen. Die Dispo kann unbeantwortete Einladungen einzeln zurücknehmen. Eine identisch wiederholte Absage oder ein Interessenrückzug wird bei neu gespeicherten Rückzügen erkannt.
+- Schichtangebote, eigene Rückmeldungen und die angezeigte Belegung verwenden in der Portalübersicht einen gemeinsamen Lesestand. Wenn ein Schichtlink ohne Netz aufgerufen wird, bietet die installierte App einen erneuten Aufruf derselben Adresse an.
+- Offene Nachweisaufgaben sind in der Personalübersicht sichtbar. Erledigte Aufgaben sind einklappbar. Wenn zur offenen Nachforderung bereits ein eigener Nachweis vorliegt, führt der Aufgabenlink zur Bearbeitung. Ein geprüfter, abgelaufener Nachweis lässt die Aufgabe offen, bis gültiger Ersatz geprüft wurde.
+
+### Disposition
+
+- Die Dispo kann unveröffentlichte Schichtentwürfe bearbeiten und bestehende Schichten im selben Einsatz als Vorlage verwenden. Für die Kopie gibt sie den neuen Termin ein. In der Veröffentlichungsvorschau stehen Beginn und Ende zur Kontrolle. Schichtentwürfe speichern bis zu zehn Pflichtfragen mit je 200 Zeichen.
+- Die Dispo kann nach Personal mit Nachweisen in Prüfung filtern. Nachweisfilter und zugehöriger Profilstatus bleiben bei parallelen Änderungen konsistent. Nach einer Prüfung oder ihrer Rücknahme öffnet Crew die aktualisierte Prüfkarte. Die Freigabe einer Poolbewerbung bezieht sich auf die angezeigte Verfügbarkeit.
+- Die verbindliche Einteilung, Bewerbungen, Einladungen, Rücknahmen und Korrekturen berücksichtigen die tatsächlichen Zeitgrenzen beim Speichern. Zeitgleiche Buchungen und die Zahl freier Plätze werden bei der Einteilung geprüft.
+
+### Betrieb und Schnittstellen
+
+- Optional kann die Dispo ein Desk-Projekt beim Anlegen eines Einsatzes lesend übernehmen. Bereits eingegebene Einsatzdaten bleiben bei der Vorschau erhalten. Schichten werden in Crew geplant.
+- Der PostgreSQL-Profilexport verwendet auch bei laufendem Betrieb einen konsistenten Datenstand. Die Bereitschaftsprüfung erkennt unter anderem unvollständige Migrationen und Fehler bei Nachforderungszuständen. Bei einem Betriebsfehler mit HTTP 500 nennt das Protokoll die betroffene Prüfgruppe.
+- Beim Update von 0.1.1.0 wechselt die Datenbank von Schema 5 auf 10. Stoppe vor der Sicherung den bisherigen Webdienst und führe danach die Migration im neuen Stand aus. Halte den Zugriff bis zur Prüfung von `/ready` und der fachlichen Abnahme geschlossen. Für den Rückweg auf 0.1.1.0 stelle die Vorupdate-Sicherung aus Schema 5 getrennt wieder her. Prüfe zwischenzeitliche Änderungen vor der Freigabe anhand des dokumentierten Rückwegs. [Update-Anleitung](docs/installation.md#bestehende-postgresql-installation-aktualisieren) · [Rückweg auf 0.1.1.0](docs/sicherung.md#rückweg-von-0120-auf-0110)
+
 ## 0.1.1.0
 
 ### Personalportal

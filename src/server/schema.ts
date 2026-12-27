@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import { writeTransaction, type Query } from './db';
+import { first, rows, writeTransaction, type Query } from './db';
 
 const schema = `
 CREATE TABLE people (
@@ -88,6 +88,10 @@ const eventCreationSchema = `
 ALTER TABLE events ADD COLUMN creation_request uuid UNIQUE, ADD COLUMN creator_auth_id uuid,
   ADD CONSTRAINT event_creation_owner CHECK ((creation_request IS NULL) = (creator_auth_id IS NULL));
 `;
+const schema10RequestStates = ['open', 'submitted', 'replacement_required', 'done', 'withdrawn'];
+const schema10RequestStateSql = schema10RequestStates.map(state => "'" + state + "'");
+const sortedStateLiterals = schema10RequestStateSql.map(value => value + '::text').sort().join(', ');
+
 const migrations = [schema,
   'ALTER TABLE people ADD COLUMN application_revision integer NOT NULL DEFAULT 1',
   `ALTER TABLE qualification_requests
@@ -97,17 +101,83 @@ const migrations = [schema,
   eventCreationSchema,
   'ALTER TABLE shifts ADD COLUMN draft_request uuid UNIQUE',
   'ALTER TABLE invitations ADD COLUMN attempt uuid NOT NULL UNIQUE DEFAULT gen_random_uuid()',
+  'ALTER TABLE invitations ADD COLUMN declined_at timestamptz',
+  `ALTER TABLE responses ADD COLUMN withdrawn_from text
+    CHECK (withdrawn_from IS NULL OR (status='withdrawn' AND released_by_dispo=0 AND withdrawn_from IN ('assigned','interested')))`,
+  `CREATE TABLE event_desk_projects (
+    event integer PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+    origin text NOT NULL,
+    project uuid NOT NULL
+  )`,
+  `ALTER TABLE qualification_requests
+    DROP CONSTRAINT qualification_requests_state_check,
+    ADD CONSTRAINT qualification_requests_state_check
+      CHECK (state IN (${schema10RequestStateSql.join(',')}))`,
 ];
 
-export async function schemaReady(db: Query) {
+function validMigrationHistory(rows: { version: number }[]) {
+  return rows.length <= migrations.length && rows.every(({ version }, index) => version === index + 1);
+}
+
+export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | 'ready'> {
+  // Berücksichtige auch Sequenzen und die impliziten Indizes der Crew-Constraints.
+  const found = await first<{ history: boolean; visible_schema: boolean; empty: boolean }>(db, `SELECT
+    to_regclass('crew_schema') IS NOT NULL AS history,
+    current_schema() IS NOT NULL AS visible_schema,
+    NOT EXISTS (
+      SELECT 1 FROM pg_class WHERE relnamespace IN (
+        SELECT oid FROM pg_namespace WHERE nspname=ANY(current_schemas(true))
+      ) AND relname IN ('crew_schema','people','qualifications','qualification_requests','events','shifts','invitations',
+        'responses','erased_ids','sqlite_import','event_desk_projects','auth_users','auth_sessions','auth_accounts','auth_verifications',
+        'events_id_seq','shifts_id_seq','responses_person_status','invitations_person','auth_sessions_user',
+        'auth_accounts_user','auth_verifications_identifier',
+        'crew_schema_pkey','people_pkey','people_auth_id_key','people_email_key',
+        'qualifications_pkey','qualifications_person_name_key','qualification_requests_pkey',
+        'events_pkey','events_creation_request_key','event_desk_projects_pkey','shifts_pkey','shifts_draft_request_key',
+        'invitations_pkey','invitations_attempt_key','responses_pkey','erased_ids_pkey','sqlite_import_pkey',
+        'auth_sessions_pkey','auth_sessions_token_key','auth_accounts_pkey',
+        'auth_accounts_providerId_accountId_key','auth_verifications_pkey')
+    ) AS empty`);
+  if (!found?.history) {
+    if (found && !found.empty) return 'invalid';
+    if (found?.visible_schema) return 'pending';
+    throw new Error('Das Crew-Datenbankschema ist nicht lesbar.');
+  }
   const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
-  return rows.length === migrations.length && rows.every(({ version }, index) => version === index + 1);
+  if (!validMigrationHistory(rows)) return 'invalid';
+  return rows.length === migrations.length ? 'ready' : 'pending';
+}
+
+export async function hasQualificationRequestStateCheck(db: Query) {
+  const checks = await rows<{ definition: string; validated: boolean }>(db, `SELECT
+      pg_catalog.pg_get_expr(rule_check.conbin, rule_check.conrelid, true) AS definition,
+      rule_check.convalidated AS validated
+    FROM pg_catalog.pg_constraint rule_check
+    JOIN pg_catalog.pg_attribute state_column ON state_column.attrelid=rule_check.conrelid
+      AND state_column.attname='state' AND NOT state_column.attisdropped AND state_column.attnotnull
+      AND state_column.atttypid='pg_catalog.text'::regtype
+      AND state_column.attcollation='pg_catalog.default'::regcollation
+    WHERE rule_check.conrelid=pg_catalog.to_regclass('qualification_requests') AND rule_check.contype='c'
+      AND COALESCE((to_jsonb(rule_check)->>'conenforced')::boolean, true)
+      AND (COALESCE(cardinality(rule_check.conkey), 0)=0
+        OR 0=ANY(rule_check.conkey) OR state_column.attnum=ANY(rule_check.conkey))
+      AND (pg_catalog.current_setting('server_version_num')::int < 180000 OR EXISTS (
+        SELECT 1 FROM pg_catalog.pg_constraint not_null_check
+        WHERE not_null_check.conrelid=state_column.attrelid AND not_null_check.contype='n'
+          AND not_null_check.conkey=ARRAY[state_column.attnum] AND not_null_check.convalidated
+          AND COALESCE((to_jsonb(not_null_check)->>'conenforced')::boolean, true)
+      ))`);
+  // Check only the known Crew expression. Whole-row or constant checks may restrict states too.
+  return checks.some(check => check.validated) && checks.every(({ definition }) => {
+    const literals = /^state = ANY \(ARRAY\[(.*)\]\)$/.exec(definition)?.[1];
+    return literals?.split(', ').sort().join(', ') === sortedStateLiterals;
+  });
 }
 
 export async function ensureSchema(db: Query) {
   await db.query('CREATE TABLE IF NOT EXISTS crew_schema (version integer PRIMARY KEY)');
   const { rows } = await db.query<{ version: number }>('SELECT version FROM crew_schema ORDER BY version');
-  if (rows.length > migrations.length || rows.some(({ version }, index) => version !== index + 1)) {
+  if (!validMigrationHistory(rows)) {
     throw new Error('Unbekannte Version des Crew-Datenbankschemas.');
   }
   for (let index = rows.length; index < migrations.length; index++) {
