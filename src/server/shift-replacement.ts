@@ -3,7 +3,7 @@ import { first, type Query } from './db';
 import { eventCreationRequest } from './forms';
 import { requireInput } from './inputs';
 import { cancelShift, shiftQuery, type ReplyStatus, type Requirement, type Shift } from './planning';
-import { isLegacyQualification } from './qualification-names';
+import { draftRequirements, isLegacyQualification } from './qualification-names';
 import { ShiftTimeInputError, shiftTimes, storedLocalTime } from './shift-time';
 
 type Participant = { person: number; name: string };
@@ -15,7 +15,7 @@ export type ReplacementSource = Pick<Shift, 'id' | 'event_title' | 'title' | 'st
   successor: { id: number; starts: string; ends: string; visibility: Shift['visibility']; cancelled_at: string | null } | null;
 };
 type Window = Pick<Shift, 'starts' | 'ends'>;
-type Confirmation = { request: string; digest: string; proof: string };
+type Confirmation = { request: string; digest: string; proof: string; requirements: string };
 
 export const changedReplacement = 'Die Schicht oder ihre Rückmeldungen haben sich geändert. Prüfe den aktuellen Stand erneut.';
 const unavailable = 'Für diese Schicht kann kein Nachfolgetermin angelegt werden.';
@@ -52,23 +52,30 @@ function sourceDigest(source: ReplacementSource) {
   return createHash('sha256').update(JSON.stringify(source)).digest('hex');
 }
 
-function proofFor(secret: string, context: string, shift: number, window: Window, request: string, digest: string) {
+function proofFor(secret: string, context: string, shift: number, window: Window, request: string, digest: string, requirements: string) {
   return createHmac('sha256', secret).update('crew:shift-replacement\0')
-    .update(JSON.stringify([context, shift, window.starts, window.ends, request, digest])).digest();
+    .update(JSON.stringify([context, shift, window.starts, window.ends, request, digest, requirements])).digest();
 }
 
 function readConfirmation(form: FormData): Confirmation {
   const request = eventCreationRequest(form);
   const digest = form.get('replacementDigest');
   const proof = form.get('replacementProof');
+  const requirements = form.get('replacementRequirements');
   requireInput(request && typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest)
-    && typeof proof === 'string' && /^[a-f0-9]{64}$/.test(proof), changedReplacement);
-  return { request, digest, proof };
+    && typeof proof === 'string' && /^[a-f0-9]{64}$/.test(proof) && typeof requirements === 'string', changedReplacement);
+  return { request, digest, proof, requirements };
 }
 
-function requireCopyable(source: ReplacementSource) {
-  requireInput(!(JSON.parse(source.requirements) as Requirement[]).some(requirement => isLegacyQualification(requirement.name)),
-    'Diese Schicht hat ältere Qualifikationsbezeichnungen. Öffne sie als Vorlage und korrigiere die Angaben für den neuen Entwurf.');
+export function legacyReplacementRequirements(source: ReplacementSource) {
+  const requirements = JSON.parse(source.requirements) as Requirement[];
+  return requirements.some(requirement => isLegacyQualification(requirement.name)) ? requirements : undefined;
+}
+
+function replacementRequirements(source: ReplacementSource, form: FormData) {
+  if (!legacyReplacementRequirements(source)) return JSON.stringify(JSON.parse(source.requirements));
+  requireInput(form.has('apply') && form.has('assign'), 'Korrigiere im neuen Entwurf zuerst die älteren Qualifikationsbezeichnungen.');
+  return draftRequirements(form, source.requirements, true);
 }
 
 function requireNewWindow(source: ReplacementSource, window: Window, timezone: string) {
@@ -79,34 +86,34 @@ function requireNewWindow(source: ReplacementSource, window: Window, timezone: s
 
 export async function previewReplacement(db: Query, source: ReplacementSource, form: FormData, timezone: string, secret: string, context: string) {
   requireInput(canReplaceShift(source), unavailable);
-  requireCopyable(source);
+  const requirements = replacementRequirements(source, form);
   const window = replacementWindow(form, timezone);
   requireNewWindow(source, window, timezone);
   const future = await first<{ valid: boolean }>(db, 'SELECT $1::timestamptz>statement_timestamp() AS valid', [window.starts]);
   if (!future?.valid) throw new ShiftTimeInputError({ starts: 'Der neue Termin muss in der Zukunft beginnen.' });
   const request = randomUUID();
   const digest = sourceDigest(source);
-  const proof = proofFor(secret, context, source.id, window, request, digest).toString('hex');
-  return { window, request, digest, proof };
+  const proof = proofFor(secret, context, source.id, window, request, digest, requirements).toString('hex');
+  return { window, request, digest, proof, requirements };
 }
 
 // Called inside the same write transaction as the authenticated Dispo action.
 export async function saveReplacement(db: Query, shift: number, form: FormData, timezone: string, secret: string, context: string) {
   const window = replacementWindow(form, timezone);
-  const { request, digest, proof } = readConfirmation(form);
-  requireInput(timingSafeEqual(Buffer.from(proof, 'hex'), proofFor(secret, context, shift, window, request, digest)), changedReplacement);
+  const { request, digest, proof, requirements } = readConfirmation(form);
+  requireInput(timingSafeEqual(Buffer.from(proof, 'hex'), proofFor(secret, context, shift, window, request, digest, requirements)),
+    changedReplacement);
   await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shift]);
   const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE predecessor=$1 AND draft_request=$2', [shift, request]);
   if (previous) return previous.id;
   const source = await readReplacementSource(db, shift);
   requireInput(source && canReplaceShift(source) && sourceDigest(source) === digest, changedReplacement);
-  requireCopyable(source);
   requireNewWindow(source, window, timezone);
   await cancelShift(db, shift, source.placement_revision);
   const created = await first<{ id: number }>(db, `
     INSERT INTO shifts(event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request,predecessor)
-    SELECT event,title,$2,$3,slots,cents,requirements,questions,'draft',$4,id FROM shifts
-    WHERE id=$1 AND $2::text::timestamptz>clock_timestamp() RETURNING id`, [shift, window.starts, window.ends, request]);
+    SELECT event,title,$2,$3,slots,cents,$5,questions,'draft',$4,id FROM shifts
+    WHERE id=$1 AND $2::text::timestamptz>clock_timestamp() RETURNING id`, [shift, window.starts, window.ends, request, requirements]);
   if (!created) throw new ShiftTimeInputError({ starts: 'Der neue Termin muss in der Zukunft beginnen.' });
   return created.id;
 }

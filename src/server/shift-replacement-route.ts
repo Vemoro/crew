@@ -5,6 +5,7 @@ import type { Person } from './auth';
 import { writeTransaction } from './db';
 import { formSessionContext, id, requireFormSession } from './forms';
 import { InputError, requireInput } from './inputs';
+import { QualificationLineError } from './qualification-names';
 import { previewReplacement, readReplacementSource, saveReplacement } from './shift-replacement';
 import { ShiftTimeInputError } from './shift-time';
 
@@ -41,7 +42,8 @@ export async function submitShiftReplacement(pool: Pool, session: string, form: 
     const source = await readReplacementSource(pool, shift);
     if (!source) throw error;
     const fields = error instanceof ShiftTimeInputError ? error.fields : undefined;
-    return { body: shiftReplacementView(current, source, context, timezone, form, undefined, { message: error.message, fields }),
+    const qualification = error instanceof QualificationLineError ? error : undefined;
+    return { body: shiftReplacementView(current, source, context, timezone, form, undefined, { message: error.message, fields, qualification }),
       status: 422 };
   }
 }

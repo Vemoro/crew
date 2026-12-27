@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { writeTransaction } from '../src/server/db';
 import { createReadinessHandler } from '../src/server/readiness';
 import { createCrewHandler } from '../src/server/request';
 import { migrate } from '../src/server/schema';
@@ -14,8 +15,9 @@ const later = { starts: '2099-01-05T10:00', ends: '2099-01-05T14:00' };
 function inputs(html: string) {
   const form = html.match(/<form\b[^>]*action="\/dispo\/nachfolgetermin"[^>]*>[\s\S]*?<\/form>/)?.[0];
   assert.ok(form, 'Gerendertes Nachfolgeformular');
+  const entities: Record<string, string> = { '&amp;':'&', '&quot;':'"', '&#x27;':"'", '&lt;':'<', '&gt;':'>' };
   return Object.fromEntries([...form.matchAll(/<input\b[^>]*name="([^"]+)"[^>]*value="([^"]*)"/g)]
-    .map(([, name, value]) => [name, value]));
+    .map(([, name, value]) => [name, value.replace(/&(?:amp|quot|#x27|lt|gt);/g, entity => entities[entity])]));
 }
 
 test('Nachfolgeschichten verbinden sichere Rücknahme, Bestätigung und getrennten Personalzugriff', async t => {
@@ -30,6 +32,7 @@ test('Nachfolgeschichten verbinden sichere Rücknahme, Bestätigung und getrennt
   const handler = createCrewHandler(pool, pool, webConfig({ CREW_ORIGIN: origin }), 'Europe/Berlin');
   const password = 'synthetic-shift-replacement-password';
   const dispo = await seedPerson(pool, 'dispo@example.test', 'Dispo Beispiel', password, 'admin');
+  const expiringAdmin = await seedPerson(pool, 'ablauf@example.test', 'Dispo Ablauf', password, 'admin');
   const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
   const kim = await seedPerson(pool, 'kim@example.test', 'Kim West', password);
   const noa = await seedPerson(pool, 'noa@example.test', 'Noa Ost', password);
@@ -45,9 +48,14 @@ test('Nachfolgeschichten verbinden sichere Rücknahme, Bestätigung und getrennt
     (16,10,'Alte Rücknahme','2099-01-03T08:00:00Z','2099-01-03T12:00:00Z',2,9500,'[]','[]','pool','2029-01-01T10:00:00Z',0),
     (17,10,'Alte Anforderung','2099-01-03T08:00:00Z','2099-01-03T12:00:00Z',2,9500,
       '[{"timing":"assign","name":"funk dienst "}]','[]','pool',NULL,0),
-    (18,10,'Zwei Terminvorschläge','2099-01-03T08:00:00Z','2099-01-03T12:00:00Z',2,9500,'[]','[]','pool',NULL,0);`);
+    (18,10,'Zwei Terminvorschläge','2099-01-03T08:00:00Z','2099-01-03T12:00:00Z',2,9500,'[]','[]','pool',NULL,0),
+    (19,10,'Belegung ändert sich','2099-01-03T08:00:00Z','2099-01-03T12:00:00Z',3,9500,'[]','[]','pool',NULL,0),
+    (20,10,'Sitzung läuft ab','2099-01-03T08:00:00Z','2099-01-03T12:00:00Z',3,9500,'[]','[]','pool',NULL,0);`);
+  const pretty = JSON.stringify([{ name: 'funk', timing: 'assign' }], null, 2);
+  await pool.query('UPDATE shifts SET requirements=$1 WHERE id=20',[pretty]);
   await pool.query(`INSERT INTO responses(shift,person,status,answers) VALUES
-    (11,$1,'assigned','["Tor 4"]'),(11,$2,'interested','["Tor 2"]')`, [mira.id,kim.id]);
+    (11,$1,'assigned','["Tor 4"]'),(11,$2,'interested','["Tor 2"]'),
+    (19,$1,'assigned','[]'),(19,$2,'interested','[]')`, [mira.id,kim.id]);
   await pool.query('INSERT INTO invitations(shift,person) VALUES(12,$1)', [kim.id]);
 
   async function visit(path: string, expected: number | number[], cookie = '', data?: FormFields) {
@@ -153,6 +161,15 @@ test('Nachfolgeschichten verbinden sichere Rücknahme, Bestätigung und getrennt
   assert.match(alternatives[1 - winner].html,/Gespeicherte Nachfolgeschicht/);
   assert.ok(alternatives[1 - winner].html.includes(finalDate));
 
+  const beforeAssignment = inputs((await prepare(19)).html);
+  await visit('/dispo/einteilen',303,admin,{shift:19,person:kim.id,revision:1,formContext:context});
+  assert.match((await save(beforeAssignment,422)).html,/Rückmeldungen haben sich geändert[\s\S]+2 von 3 Plätzen/);
+  const beforeRelease = inputs((await prepare(19)).html);
+  await visit('/dispo/platz-freigeben',303,admin,{shift:19,person:kim.id,revision:1,formContext:context});
+  assert.match((await save(beforeRelease,422)).html,/Rückmeldungen haben sich geändert[\s\S]+1 von 3 Plätzen/);
+  await save(inputs((await prepare(19)).html),303);
+  await visit('/dispo/platz-freigeben',422,admin,{shift:19,person:mira.id,revision:1,formContext:context});
+
   for (const shift of [14,15,16]) {
     const denied = await visit(route,422,admin,{shift,formContext:context,...window});
     assert.match(denied.html,/kein Nachfolgetermin/);
@@ -162,7 +179,18 @@ test('Nachfolgeschichten verbinden sichere Rücknahme, Bestätigung und getrennt
   assert.match(invalidWindow.html,/Ende muss nach dem Beginn liegen/);
   const unchanged = await visit(route,422,admin,{shift:13,formContext:context,starts:'2099-01-03T09:00',ends:'2099-01-03T13:00'});
   assert.match(unchanged.html,/abweichenden Beginn oder ein abweichendes Ende/);
-  assert.match((await visit(route,422,admin,{shift:17,formContext:context,...window})).html,/ältere Qualifikationsbezeichnungen/);
+  assert.match((await visit(route,422,admin,{shift:17,formContext:context,...window})).html,/älteren Qualifikationsbezeichnungen/);
+  const legacy = await row(17);
+  const sameLegacy = await visit(route,422,admin,{shift:17,formContext:context,...window,apply:'',assign:'funk dienst '});
+  assert.match(sameLegacy.html,/data-error-line="1"[\s\S]+Korrigiere diese ältere Qualifikationsbezeichnung/);
+  const corrected = await visit(route,200,admin,{shift:17,formContext:context,...window,apply:'',assign:'Funkdienst'});
+  assert.match(corrected.html,/Korrigierte Qualifikationen: funkdienst/);
+  const correctedFields = inputs(corrected.html);
+  await save({...correctedFields,replacementRequirements:'[]'},422);
+  assert.equal((await offers(17)).rowCount,0);
+  await save(correctedFields,303);
+  assert.equal((await row(17)).requirements,legacy.requirements);
+  assert.deepEqual(JSON.parse((await offers(17)).rows[0].requirements),[{name:'funkdienst',timing:'assign'}]);
   const valid = inputs((await prepare(13)).html);
   const original = await row(13);
   const eventBefore = (await pool.query('SELECT revision FROM events WHERE id=10')).rows[0].revision;
@@ -174,6 +202,36 @@ test('Nachfolgeschichten verbinden sichere Rücknahme, Bestätigung und getrennt
   await pool.query('ALTER TABLE shifts DROP CONSTRAINT replacement_test_fault');
   await save(valid,303);
   assert.equal((await offers(13)).rowCount,1);
+
+  const expiringCookie = await login(expiringAdmin.email);
+  const sessionContext = profileFormContext((await visit('/dispo',200,expiringCookie)).html);
+  const expiringPreview = await visit(route,200,expiringCookie,{shift:20,formContext:sessionContext,...window});
+  const expiringForm = inputs(expiringPreview.html);
+  assert.equal(expiringForm.replacementRequirements,JSON.stringify(JSON.parse(pretty)));
+  let queued: ReturnType<typeof save> | undefined;
+  await writeTransaction(pool, async db => {
+    const { rows: [{ pid }] } = await db.query('SELECT pg_backend_pid() AS pid');
+    queued = save(expiringForm,422,expiringCookie);
+    void queued.catch(() => undefined);
+    const deadline = Date.now() + 3000;
+    for (;;) {
+      const { rows: [{ blocked }] } = await db.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+        WHERE wait_event='advisory' AND $1=ANY(pg_blocking_pids(pid))) AS blocked`, [pid]);
+      if (blocked) break;
+      assert.ok(Date.now() < deadline, 'Die Bestätigung muss auf die gemeinsame Schreibsperre warten.');
+      await Bun.sleep(20);
+    }
+    await db.query('UPDATE auth_sessions SET "expiresAt"=clock_timestamp() WHERE "userId"=$1', [expiringAdmin.auth_id]);
+  });
+  assert.ok(queued);
+  assert.match((await queued).html,/erneut als Dispo an/);
+  assert.equal((await row(20)).cancelled_at,null);
+  assert.equal((await offers(20)).rowCount,0);
+  const renewed = await login(expiringAdmin.email);
+  const renewedContext = profileFormContext((await visit('/dispo',200,renewed)).html);
+  const renewedPreview = await visit(route,200,renewed,{shift:20,formContext:renewedContext,...window});
+  await save(inputs(renewedPreview.html),303,renewed);
+  assert.deepEqual(JSON.parse((await offers(20)).rows[0].requirements),JSON.parse(pretty));
 });
 
 test('Schema 11 erhält bestehende Schichten ohne Vorgänger und kann erneut migriert werden', async t => {
