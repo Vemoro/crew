@@ -42,7 +42,7 @@ test('Personal und Dispo sehen dieselbe Bezugszeitzone an Schichtterminen', asyn
   assert.match(declined, /07\.01\.2099, 15:00 bis 07\.01\.2099, 17:00 · Zeitzone: Europe\/Berlin/);
   assert.match(declined, /Einladung abgelehnt/);
   assert.doesNotMatch(declined, /Musterhalle|80,00\s*€/);
-  for (const html of [await visit('/dispo/verlauf/10', dispo), await visit('/', staff)]) {
+  for (const html of [await visit('/dispo/verlauf/10', dispo), await visit('/rueckmeldungen/verlauf', staff)]) {
     assert.match(html, /04\.01\.2020[^<]*12:00 bis 04\.01\.2020[^<]*14:00 · Zeitzone: Europe\/Berlin/);
   }
   assert.deepEqual((await pool.query('SELECT starts,ends,cents FROM shifts ORDER BY id')).rows, before);

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { staffHome } from '../src/views/staff';
-import { createTestDatabase, seedPerson } from './runtime';
+import { personalHistoryForSession } from '../src/server/staff-shifts';
+import { createTestDatabase, seedPerson, seedTestSession } from './runtime';
 
 test('Personal unterscheidet laufende und zukünftige Einteilungen an beiden Zeitgrenzen', async () => {
   const { pool, close } = await createTestDatabase();
@@ -24,7 +25,9 @@ test('Personal unterscheidet laufende und zukünftige Einteilungen an beiden Zei
     expect(next).not.toContain('cancel-1');
     expect(next).toContain('cancel-2');
     expect(next).not.toContain('Gerade beendet');
-    expect(html).toMatch(/Meine Rückmeldungen.*Gerade beendet/s);
+    expect(html).toMatch(/Meine Rückmeldungen.*Vergangene Rückmeldungen/s);
+    expect(html).not.toContain('Gerade beendet');
+    expect((await personalHistoryForSession(pool,mira.id,await seedTestSession(pool,mira.auth_id),time.toISOString()))?.map(shift => shift.title)).toEqual(['Gerade beendet']);
     expect(html).not.toContain('Nur Leni');
     expect(html).not.toContain('Interner Treffpunkt Süd');
     const other = await staffHome(pool, { ...leni, status: 'active' }, 'Europe/Berlin', { formContext: 'synthetic-leni-session' }, time);

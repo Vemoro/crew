@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { updatePoolAccess } from '../src/server/auth';
+import { writeTransaction } from '../src/server/db';
 import { createCrewHandler } from '../src/server/request';
 import { webConfig } from '../src/server/web-config';
 import { createTestDatabase, encodeForm, seedPerson, type FormFields } from './runtime';
@@ -47,14 +49,21 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   await pool.query('DELETE FROM invitations WHERE shift=93');
 
   let now = '2030-01-03T10:00:00.123455Z';
+  let revokeAtClock = false;
   let historyRead: { args: unknown[]; ids: number[] } | undefined;
   const queries: string[] = [];
   const observed: typeof pool = Object.create(pool);
   observed.query = (async (sql: string, args: unknown[] = []) => {
     queries.push(sql);
-    if (sql.includes('to_char(statement_timestamp()')) return pool.query('SELECT $1::text AS time',[now]);
+    if (sql.includes('to_char(statement_timestamp()')) {
+      if (revokeAtClock) {
+        revokeAtClock = false;
+        await writeTransaction(pool,db => updatePoolAccess(db,mira.id,1,1));
+      }
+      return pool.query('SELECT $1::text AS time',[now]);
+    }
     const result = await pool.query(sql,args);
-    if (sql.includes('WITH history_page AS MATERIALIZED')) historyRead = { args, ids:result.rows.map(row => row.id) };
+    if (sql.includes('history_page AS MATERIALIZED')) historyRead = { args, ids:result.rows[0].entries.map((row: { id: number }) => row.id) };
     return result;
   }) as typeof pool.query;
   const origin = 'http://localhost:8080';
@@ -121,9 +130,18 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
     await visit(next,404,cookie);
     assert.ok(!queries.some(sql => sql.includes('history_page')));
   }
-  now = '2030-01-03T10:31:00.123456Z';
+  now = '2030-01-03T10:30:00.123455Z';
+  assert.deepEqual(ids((await visit(next,200,miraCookie)).html),Array.from({ length:9 },(_,i) => i+119));
+  now = '2030-01-03T10:30:00.123456Z';
   assert.equal((await visit(next,303,miraCookie)).location,path+'?neu=1');
-  await pool.query('UPDATE people SET access_suspended=1 WHERE id=$1',[mira.id]);
+
+  now = '2030-01-03T10:00:00.123457Z';
+  revokeAtClock = true;
+  const blocked = await visit(next,404,miraCookie);
+  assert.equal(revokeAtClock,false);
+  assert.doesNotMatch(blocked.html,/Archivschicht/);
+  const blockedRead = historyRead as { ids: number[] } | undefined;
+  assert.deepEqual(blockedRead?.ids,[]);
   await visit(next,404,miraCookie);
   assert.ok(!queries.some(sql => sql.includes('history_page')));
 });

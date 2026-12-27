@@ -60,7 +60,7 @@ export async function checkPersonalHistoryWithoutScripts(browser: Browser, staff
     await page.goto(origin+'/#bewerbungen');
     await page.getByRole('link',{ name:'Vergangene Rückmeldungen',exact:true }).tap();
     await page.waitForURL('**/rueckmeldungen/verlauf');
-    await page.getByText('Archivschicht 9500',{exact:false}).waitFor();
+    await page.getByRole('heading',{ name:/Archivschicht 9500/,level:2 }).waitFor();
     assert.equal(await page.getByText('Archivschicht 9522',{exact:false}).count(),0);
     await page.getByRole('link',{ name:'Ältere Rückmeldungen' }).tap();
     await page.waitForURL(url => url.pathname === '/rueckmeldungen/verlauf' && url.searchParams.has('weiter'));

@@ -4,9 +4,9 @@ import type { Pool } from 'pg';
 import type { Query } from '../src/server/db';
 import { adminHome, adminShiftPage } from '../src/views/admin';
 import { staffHome } from '../src/views/staff';
-import { portalHistory } from '../src/server/staff-shifts';
+import { personalHistoryForSession } from '../src/server/staff-shifts';
 import { personalHistoryView } from '../src/views/staff-responses';
-import { createTestDatabase, seedPerson } from './runtime';
+import { createTestDatabase, seedPerson, seedTestSession } from './runtime';
 
 const start = '2099-01-02T23:00:00.000Z';
 const end = '2099-01-02T23:01:00.000Z';
@@ -58,6 +58,7 @@ function ownView(db: Query, user: Awaited<ReturnType<typeof seedPerson>>) {
 
 test('Personal verwendet die Datenbankzeit für Schichten, Vergütung, Einladungen und den Gültigkeitstag', async t => {
   const { pool, staff, other } = await fixture(t);
+  const session = await seedTestSession(pool,staff.auth_id);
   const clock = controlledClock(pool, before);
   const OriginalDate = Date;
   const snapshot = () => pool.query('SELECT * FROM shifts ORDER BY id').then(result => result.rows);
@@ -93,7 +94,7 @@ test('Personal verwendet die Datenbankzeit für Schichten, Vergütung, Einladung
       assert.match(finished, /Erwartete Vergütung<\/span><strong>0,00/);
       assert.match(finished,/href="\/rueckmeldungen\/verlauf">Vergangene Rückmeldungen/);
       assert.doesNotMatch(finished,/Eigene Einteilung|Zurückgenommen/);
-      const history = personalHistoryView(staff,timezone,context,await portalHistory(clock.db,staff.id,end));
+      const history = personalHistoryView(staff,timezone,context,(await personalHistoryForSession(clock.db,staff.id,session,end)) ?? []);
       assert.match(history, /Eigene Einteilung/);
       assert.match(history, /Zurückgenommen/);
       assert.doesNotMatch(finished, />Läuft</);

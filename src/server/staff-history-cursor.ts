@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { HistoryPosition } from './staff-shifts';
 
 type HistoryCursor = HistoryPosition & { asOf: string };
-const lifetime = 30 * 60 * 1000;
+const lifetime = 30 * 60 * 1_000_000;
 const timestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
 function signature(payload: string, context: string, secret: string) {
@@ -22,7 +22,7 @@ export function readPersonalHistoryMarker(value: string, now: string, context: s
   try {
     const { asOf, starts, id } = JSON.parse(Buffer.from(payload,'base64url').toString()) as HistoryCursor;
     if (!timestamp.test(asOf) || !timestamp.test(starts) || !Number.isInteger(id) || id<1 || id>2147483647) return;
-    const age = Date.parse(now)-Date.parse(asOf);
+    const age = (Date.parse(now)-Date.parse(asOf))*1000 + Number(now.slice(-4,-1)) - Number(asOf.slice(-4,-1));
     if (!Number.isFinite(age) || age<0 || age>=lifetime || !Number.isFinite(Date.parse(starts))) return;
     return { asOf, starts, id };
   } catch { return; }

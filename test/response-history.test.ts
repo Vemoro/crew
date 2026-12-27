@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { staffHome } from '../src/views/staff';
-import { portalHistory } from '../src/server/staff-shifts';
+import { personalHistoryForSession } from '../src/server/staff-shifts';
 import { personalHistoryView } from '../src/views/staff-responses';
-import { createTestDatabase, seedPerson } from './runtime';
+import { createTestDatabase, seedPerson, seedTestSession } from './runtime';
 
 test('Rückmeldungen wechseln am Schichtende in den persönlichen Verlauf', async t => {
   const database = await createTestDatabase();
@@ -31,7 +31,7 @@ test('Rückmeldungen wechseln am Schichtende in den persönlichen Verlauf', asyn
   const portal = await staffHome(db, { ...mira, status: 'active' }, 'Europe/Berlin', { formContext: 'synthetic-context' }, new Date(now));
   const section = responses(portal);
   const current = section;
-  const history = personalHistoryView(mira,'Europe/Berlin','synthetic-context',await portalHistory(db,mira.id,now));
+  const history = personalHistoryView(mira,'Europe/Berlin','synthetic-context',(await personalHistoryForSession(db,mira.id,await seedTestSession(db,mira.auth_id),now)) ?? []);
   assert.match(current, /Läuft noch[\s\S]+Spätere Bewerbung[\s\S]+Interesse zurückziehen[\s\S]+Künftige Rücknahme/);
   assert.doesNotMatch(current, /Endet jetzt|Vergangener Aufbau|Vergangene Rücknahme/);
   assert.match(current, /href="\/rueckmeldungen\/verlauf">Vergangene Rückmeldungen/);
@@ -47,7 +47,7 @@ test('Rückmeldungen wechseln am Schichtende in den persönlichen Verlauf', asyn
   assert.match(other, /Du hast keine aktuellen Rückmeldungen/);
   assert.match(other, /href="\/rueckmeldungen\/verlauf">Vergangene Rückmeldungen/);
   assert.doesNotMatch(other, /Lenis Rückmeldung/);
-  assert.match(personalHistoryView(lena,'Europe/Berlin','synthetic-context',await portalHistory(db,lena.id,now)), /Lenis Rückmeldung/);
+  assert.match(personalHistoryView(lena,'Europe/Berlin','synthetic-context',(await personalHistoryForSession(db,lena.id,await seedTestSession(db,lena.auth_id),now)) ?? []), /Lenis Rückmeldung/);
   assert.doesNotMatch(other, /Läuft noch|Vergangener Aufbau|Spätere Bewerbung|Rücknahme/);
 });
 

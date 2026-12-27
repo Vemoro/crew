@@ -20,7 +20,7 @@ export function personalHistoryView(user: Person, timezone: string, formContext:
     <h1 id="personal-history-title">{title}</h1>
     <p><a className="planning-link" href="/#bewerbungen">Zu meinen Rückmeldungen</a></p>
     {restarted && <Alert message="Dieser Verlaufslink ist abgelaufen oder ungültig. Du siehst die neuesten Rückmeldungen."/>}
-    <section aria-labelledby="personal-history-title"><ShiftList shifts={shifts} timezone={timezone}
+    <section aria-labelledby="personal-history-title"><ShiftList shifts={shifts} timezone={timezone} heading="h2"
       empty={continued ? 'Hier gibt es keine weiteren Rückmeldungen.' : 'Du hast keine vergangenen Rückmeldungen.'}
       render={shift => <><ReplyStatus shift={shift}/>{shift.cancelled_at &&
         <ResponseShiftLink shift={shift} status="cancelled" timezone={timezone}/>}</>}/>
@@ -32,8 +32,10 @@ export function personalHistoryView(user: Person, timezone: string, formContext:
   </> });
 }
 
-export function ShiftList<Item extends Shift>({ shifts, render, timezone, empty }: { shifts: Item[]; render: (shift: Item) => ReactNode; timezone: string; empty: string }) {
-  return shifts.length ? <ul className="items">{shifts.map(shift => <li key={shift.id}><h3>{shift.event_title} · {shift.title}</h3>
+export function ShiftList<Item extends Shift>({ shifts, render, timezone, empty, heading: Heading = 'h3' }: {
+  shifts: Item[]; render: (shift: Item) => ReactNode; timezone: string; empty: string; heading?: 'h2' | 'h3';
+}) {
+  return shifts.length ? <ul className="items">{shifts.map(shift => <li key={shift.id}><Heading>{shift.event_title} · {shift.title}</Heading>
     <ShiftFacts shift={shift} timezone={timezone}/>{render(shift)}</li>)}</ul> : <Empty>{empty}</Empty>;
 }
 

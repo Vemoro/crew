@@ -3,8 +3,12 @@ import { shiftsFrom, type PortalShift } from './planning';
 
 const replies = `r.status AS reply_status,r.revision AS reply_revision,r.released_by_dispo,
   r.shift IS NULL AND i.declined_at IS NOT NULL AS declined`;
-const ownReplies = `LEFT JOIN responses r ON r.shift=s.id AND r.person=$1
-  LEFT JOIN invitations i ON i.shift=s.id AND i.person=$1`;
+// Keep these lookups tied to the selected shift so PostgreSQL cannot hash the person's entire history.
+const ownReplies = `LEFT JOIN LATERAL (
+    SELECT shift,status,revision,released_by_dispo FROM responses WHERE shift=s.id AND person=$1 OFFSET 0
+  ) r ON true LEFT JOIN LATERAL (
+    SELECT shift,declined_at FROM invitations WHERE shift=s.id AND person=$1 OFFSET 0
+  ) i ON true`;
 const closedInvitation = `r.shift IS NULL AND i.shift IS NOT NULL AND (s.cancelled_at IS NOT NULL OR i.declined_at IS NOT NULL)`;
 
 export function portalShifts(db: Query, person: number, now: string) {
@@ -24,13 +28,13 @@ export function portalShifts(db: Query, person: number, now: string) {
   ) SELECT * FROM (${shiftsFrom('selected_shifts')}) portal ORDER BY starts,reply_status IS NULL`, [person,now]);
 }
 
-const historicalReplies = `SELECT r.shift FROM responses r JOIN shifts s ON s.id=r.shift
-  WHERE r.person=$1 AND s.ends::timestamptz<=$2::timestamptz`;
-const historicalInvitations = `SELECT i.shift FROM invitations i JOIN shifts s ON s.id=i.shift
-  WHERE i.person=$1 AND s.ends::timestamptz<=$2::timestamptz AND (s.cancelled_at IS NOT NULL OR i.declined_at IS NOT NULL)`;
+const historicalReplies = (person: string) => `SELECT r.shift FROM responses r JOIN shifts s ON s.id=r.shift
+  WHERE r.person=${person} AND s.ends::timestamptz<=$2::timestamptz`;
+const historicalInvitations = (person: string) => `SELECT i.shift FROM invitations i JOIN shifts s ON s.id=i.shift
+  WHERE i.person=${person} AND s.ends::timestamptz<=$2::timestamptz AND (s.cancelled_at IS NOT NULL OR i.declined_at IS NOT NULL)`;
 
 export async function hasPortalHistory(db: Query, person: number, now: string) {
-  return Boolean(await first(db, `SELECT 1 FROM (${historicalReplies} UNION ALL ${historicalInvitations}) own LIMIT 1`, [person,now]));
+  return Boolean(await first(db, `SELECT 1 FROM (${historicalReplies('$1')} UNION ALL ${historicalInvitations('$1')}) own LIMIT 1`, [person,now]));
 }
 
 export type HistoryPosition = { starts: string; id: number };
@@ -38,16 +42,23 @@ export type HistoricalPortalShift = PortalShift & { cursor_start: string };
 
 export const historyPageSize = 20;
 
-export function portalHistory(db: Query, person: number, asOf: string, after?: HistoryPosition) {
-  return rows<HistoricalPortalShift>(db, `WITH history_page AS MATERIALIZED (
-    SELECT s.* FROM (${historicalReplies} UNION ${historicalInvitations}) own JOIN shifts s ON s.id=own.shift
+export async function personalHistoryForSession(db: Query, person: number, session: string, asOf: string, after?: HistoryPosition) {
+  const page = await first<{ allowed: boolean; entries: HistoricalPortalShift[] }>(db, `WITH viewer AS MATERIALIZED (
+    SELECT p.id FROM auth_sessions a JOIN people p ON p.auth_id=a."userId"
+      WHERE a.id=$6 AND p.id=$1 AND a."expiresAt">statement_timestamp()
+        AND p.role='staff' AND p.status='active' AND p.access_suspended=0),
+    history_page AS MATERIALIZED (
+      SELECT s.* FROM (${historicalReplies('(SELECT id FROM viewer)')}
+        UNION ${historicalInvitations('(SELECT id FROM viewer)')}) own JOIN shifts s ON s.id=own.shift
       WHERE ($3::timestamptz IS NULL OR s.starts::timestamptz<$3 OR (s.starts::timestamptz=$3 AND s.id>$4))
-    ORDER BY s.starts::timestamptz DESC,s.id LIMIT $5
+      ORDER BY s.starts::timestamptz DESC,s.id LIMIT $5
   ), selected_shifts AS MATERIALIZED (
     SELECT s.*,${replies},false AS starts_in_future,false AS ends_in_future,false AS offered,
       ${closedInvitation} AS closed_invitation,false AS assignment_detail_visible,
       to_char(s.starts::timestamptz AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_start
     FROM history_page s ${ownReplies}
-  ) SELECT * FROM (${shiftsFrom('selected_shifts')}) history ORDER BY starts::timestamptz DESC,id`,
-    [person,asOf,after?.starts ?? null,after?.id ?? null,historyPageSize+1]);
+  ) SELECT EXISTS (SELECT 1 FROM viewer) AS allowed,
+    coalesce(json_agg(history ORDER BY starts::timestamptz DESC,id),'[]'::json) AS entries
+    FROM (${shiftsFrom('selected_shifts')}) history`, [person,asOf,after?.starts ?? null,after?.id ?? null,historyPageSize+1,session]);
+  return page?.allowed ? page.entries : undefined;
 }
