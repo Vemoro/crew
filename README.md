@@ -5,7 +5,11 @@
 
 # Schichten aus dem Personalpool besetzen
 
+Deutsch · [English](README.en.md)
+
 **Crew ist die selbst gehostete Personalplanung für Teams mit wechselnden Einsätzen.** Die Dispo nimmt Personal auf, prüft Qualifikationen und besetzt Schichten. Poolmitglieder melden Interesse und sehen Zusagen, Aufgaben und erwartete Vergütung im eigenen Portal. Crew lässt sich auf dem Smartphone und Desktop als Web-App installieren.
+
+[Produktseite](https://vemoro.de/crew/) · [Schnellstart](#schnellstart) · [Releases](https://github.com/Vemoro/crew/releases) · [Mitwirken](CONTRIBUTING.md)
 
 [![Lizenz AGPL-3.0-only](docs/marke/badge-lizenz.svg)](LICENSE)
 [![Betrieb mit Docker](docs/marke/badge-betrieb.svg)](docs/installation.md#docker-compose)

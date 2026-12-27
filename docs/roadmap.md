@@ -1,5 +1,7 @@
 # Crew Roadmap
 
+Deutsch · [English](roadmap.en.md)
+
 Crew unterstützt Teams mit wechselnden Einsatzorten und einem Personalpool für unregelmäßige Einsätze. Der Kern führt von der Bewerbung mit Grunddaten, Qualifikationen und Verfügbarkeiten über die Aufnahme in den Pool zur verbindlichen Besetzung einer Schicht. Im Portal sieht das Personal offene Schichten, Rückmeldungen, Aufgaben, bevorstehende Einsätze und erwartete Vergütung.
 
 Schichten können im freigegebenen Pool sichtbar sein oder einen Einladungskreis haben. Anforderungen können vor der Bewerbung oder vor der Einteilung fällig sein. Individuelle Fragebögen werden manuell ausgewertet. Crew ist eigenständig lauffähig. Desk und andere Tools sind mögliche Quellen für Einsätze. Haben oder andere Abrechnungssysteme können später Abrechnungsdaten liefern, soweit die jeweilige Schnittstelle das fachlich unterstützt.
