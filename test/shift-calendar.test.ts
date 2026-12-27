@@ -16,7 +16,7 @@ const password = 'synthetic-shift-calendar';
 async function seedShift(pool: Awaited<ReturnType<typeof createTestDatabase>>['pool']) {
   await pool.query("INSERT INTO events (id,title,location,instructions,reference) VALUES (10,'Stadtfest West','Neuer Ort','Treffpunkt Tor 4','Interne Referenz')");
   await pool.query(`INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility,locked_location)
-    VALUES (11,10,$1,$2,$3,4,8000,'[]','["Interne Frage?"]','pool',$4)`, [title, starts, ends, location]);
+    VALUES (11,10,$1,$2,$3,4,8000,'[]','["Interne Frage?"]','pool',$4)`, [title, starts, '2099-10-25T03:30:00+01:00', location]);
 }
 
 test('Eigene aktive Einteilung lädt eine einzelne Kalenderdatei mit stabiler Kennung', async t => {
@@ -46,6 +46,8 @@ test('Eigene aktive Einteilung lädt eine einzelne Kalenderdatei mit stabiler Ke
   assert.equal(download.headers.get('content-disposition'), 'attachment; filename="crew-schicht-11.ics"');
   assert.equal(download.headers.get('cache-control'), 'no-store');
   const raw = await download.text();
+  const portal = async () => (await fetch(origin + '/', { headers: { Cookie: cookie }, proxy: false })).text();
+  assert.ok((await portal()).includes(`href="${calendarPath}"`));
   assert.ok(raw.endsWith('END:VCALENDAR\r\n'));
   assert.ok(raw.split('\r\n').every(line => Buffer.byteLength(line) <= 75));
   const unfolded = raw.replaceAll('\r\n ', '');
@@ -60,8 +62,11 @@ test('Eigene aktive Einteilung lädt eine einzelne Kalenderdatei mit stabiler Ke
   await writeTransaction(pool, db => correctEvent(db, 10, 1, 'Geänderter Einsatzort', 'Tor 6'));
   assert.equal(await (await get(cookie)).text(), raw);
   await pool.query("UPDATE shifts SET locked_location=NULL,calendar_updated_at='2029-01-03T08:00:00Z' WHERE id=11");
-  assert.match(await (await get(cookie)).text(), /DTSTAMP:20290103T080000Z/);
-  await writeTransaction(pool, db => correctEvent(db, 10, 2, 'Neue Halle', 'Tor 7'));
+  const beforeInstructions = await (await get(cookie)).text();
+  assert.match(beforeInstructions, /DTSTAMP:20290103T080000Z/);
+  await writeTransaction(pool, db => correctEvent(db, 10, 2, 'Geänderter Einsatzort', 'Nur neuer Treffpunkt'));
+  assert.equal(await (await get(cookie)).text(), beforeInstructions);
+  await writeTransaction(pool, db => correctEvent(db, 10, 3, 'Neue Halle', 'Tor 7'));
   const updated = await (await get(cookie)).text();
   assert.match(updated, /LOCATION:Neue Halle/);
   assert.doesNotMatch(updated, /DTSTAMP:20290103T080000Z/);
@@ -84,6 +89,10 @@ test('Eigene aktive Einteilung lädt eine einzelne Kalenderdatei mit stabiler Ke
   await pool.query('UPDATE shifts SET cancelled_at=NOW() WHERE id=11');
   await denied(cookie);
   await pool.query('UPDATE shifts SET cancelled_at=NULL WHERE id=11');
+  await pool.query("UPDATE shifts SET visibility='draft' WHERE id=11");
+  assert.ok(!(await portal()).includes(`href="${calendarPath}"`));
+  await denied(cookie);
+  await pool.query("UPDATE shifts SET visibility='pool' WHERE id=11");
   await pool.query("UPDATE people SET status='pending' WHERE id=$1", [mira.id]);
   await denied(cookie);
   await pool.query("UPDATE people SET status='active',access_suspended=1 WHERE id=$1", [mira.id]);
