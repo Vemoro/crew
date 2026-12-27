@@ -55,9 +55,14 @@ test('Personal kann die Detail-Links gleich benannter sichtbarer Angebote zuordn
   const render = (offerDay?: string) => staffHome(pool, { ...person, status: 'active' }, timezone,
     { formContext: context, offerDay }, new Date('2099-08-01T09:00:00.000Z'));
   const html = await render();
+  const cards = html.match(/<li>[^]*?<\/li>/g) ?? [];
   for (const id of [11, 12, 13]) {
     const action = id === 13 ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen';
-    assert.match(html, new RegExp(`>Schicht #${id}</p><a href="/schichten/${id}" aria-label="${action}: Stadtfest[^"]+Schicht #${id}">${action}</a>`));
+    const card = cards.find(card => card.includes(`href="/schichten/${id}"`));
+    assert.ok(card);
+    assert.ok(card.includes(`>Schicht #${id}</p>`));
+    assert.equal(card.includes('>Persönliche Einladung</p>'), id === 12);
+    assert.match(card, new RegExp(`<a href="/schichten/${id}" aria-label="${action}: Stadtfest[^"]+Schicht #${id}">${action}</a>`));
   }
   assert.match(html, /href="\/schichten\/14" aria-label="Schicht ansehen: Stadtfest · Aufbau · 02\.08\.2099[^"]+"/);
   assert.match(html, /href="\/schichten\/15" aria-label="Schicht ansehen: Sportfest · Aufbau[^"]+"/);

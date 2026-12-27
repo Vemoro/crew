@@ -155,6 +155,7 @@ function Offer({ shift, missing, timezone, repeated }: { shift: Shift; missing: 
   const identifier = `Schicht #${shift.id}`;
   const label = `${action}: ${offerLabel(shift, timezone)}${repeated ? ` · ${identifier}` : ''}`;
   return <>{repeated && <p className="muted">{identifier}</p>}
+    {shift.visibility === 'invite' && <p>Persönliche Einladung</p>}
     {missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
     <a href={`/schichten/${shift.id}`} aria-label={label}>{action}</a></>;
 }
@@ -265,7 +266,9 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const shift = await portalShiftDetail(db, id, user.id);
   if (!shift) return null;
   if (shift.declined) return page({ user, formContext, title: shift.title, children: <>
-    <h1>{shift.title}</h1><p><Status state="declined"/></p>
+    <p className="eyebrow">{shift.event_title}</p><h1>{shift.title}</h1>
+    <p className="muted">{date(shift.starts, timezone)} bis {date(shift.ends, timezone)}</p>
+    <p><Status state="declined"/></p>
     <Alert focus={Boolean(failure)} message={failure?.message}/><p><a href="/#bewerbungen">Zu meinen Rückmeldungen</a></p></> });
   const requirements = await missingRequirements(db, shift, user.id, timezone);
   const { invitation, reply: response } = shift;
@@ -285,6 +288,7 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const full = shift.filled >= shift.slots;
   return page({ user, formContext, title: shift.title, children: <><a href="/#schichten">Alle offenen Schichten</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/>
+    {invitation && !hasActiveReply && <p>Persönliche Einladung</p>}
     <Alert focus={Boolean(reopen || failure?.invalidCount)} message={answerIndex === undefined ? alert : undefined}/>
     {released && <p><Status state="released"/></p>}
     {response?.status === 'assigned' && shift.instructions.trim() && <Box title="Treffpunkt und Hinweise">

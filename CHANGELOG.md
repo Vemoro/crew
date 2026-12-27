@@ -7,6 +7,7 @@
 - Offene Schichtangebote lassen sich nach Kalendertag in der Crew-Zeitzone filtern. Der Filter erfasst auch Schichten, die über Mitternacht laufen.
 - Die Detail-Links offener Angebote nennen Einsatz, Schicht und Termin für Screenreader. Wenn Angebote gleich heißen und dieselben Zeiten zeigen, steht zusätzlich die Schichtkennung auf der Karte und im Linknamen.
 - Im Schichtdetail stammen die eigene Rückmeldung, der Einladungszugriff und die angezeigte Belegung aus demselben Datenbank-Lesestand.
+- Offene persönliche Schichteinladungen sind im Angebot und im Schichtdetail gekennzeichnet. Bei einer abgelehnten Einladung zeigt das Detail Einsatz, Beginn und Ende.
 
 ### Disposition
 
