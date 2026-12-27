@@ -24,6 +24,8 @@ Deutsch · [English](README.en.md)
 > [!NOTE]
 > Die aktuelle veröffentlichte Version enthält das Quellarchiv und `SHA256SUMS`. Aus dem geprüften Archiv kannst du Crew selbst installieren. [Aktueller Release](https://github.com/Vemoro/crew/releases/latest) · [Quellpaket prüfen](docs/quellpaket.md) · [Schnellstart](#schnellstart)
 
+Der 34-Sekunden-Clip zeigt Aufnahme, Schichtangebot und bestätigte Einteilung in Crew 0.1.3.0 mit fiktiven Daten. [Ablauf ansehen (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4)
+
 ## Warum Crew?
 
 Bei wiederkehrenden Veranstaltungen ändern sich Ort, Uhrzeit und Besetzung. Die Dispo muss wissen, wer für eine Schicht infrage kommt, welche Nachweise fehlen und welche Zusagen bereits verbindlich sind. In Crew hängen diese Informationen am jeweiligen Poolprofil und an der Schicht. Frei gewordene Plätze können gezielt neu besetzt werden.
