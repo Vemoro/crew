@@ -46,6 +46,7 @@ if (lineField) {
     const start = lines.slice(0, index).reduce((offset, line) => offset + line.length + 1, 0);
     lineField.focus();
     lineField.setSelectionRange(start, start + lines[index].length);
+    lineField.closest('.field')?.scrollIntoView({ block: 'center' });
   }
 }
 
