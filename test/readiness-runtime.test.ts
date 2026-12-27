@@ -89,6 +89,7 @@ test('Readiness prüft Sitzungen über beide Laufzeitverbindungen und Rückmeldu
   await pool.query(`DROP TABLE event_desk_projects;
     ALTER TABLE invitations DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
+    ALTER TABLE shifts DROP COLUMN predecessor;
     DELETE FROM crew_schema WHERE version>=7`);
   await check(limitedBusiness,503);
 });

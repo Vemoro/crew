@@ -15,6 +15,7 @@ test('Persönliche Ablehnung bindet Einladung und Sitzung und bleibt nach Neusta
   await pool.query(`DROP TABLE event_desk_projects;
     ALTER TABLE invitations DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
+    ALTER TABLE shifts DROP COLUMN predecessor;
     DELETE FROM crew_schema WHERE version>=7;
     INSERT INTO events (id,title,location,instructions) VALUES
     (10,'Stadtfest West','Musterhalle','Treffpunkt Tor 4'),(20,'Markt Nord','Marktplatz','Interner Einlass');

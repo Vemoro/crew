@@ -132,7 +132,7 @@ test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar
   const { pool, close } = await createTestDatabase();
   t.after(close);
   await pool.query(`DROP TABLE event_desk_projects;
-    ALTER TABLE shifts DROP COLUMN draft_request;
+    ALTER TABLE shifts DROP COLUMN draft_request, DROP COLUMN predecessor;
     ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     DELETE FROM crew_schema WHERE version>=5;
@@ -142,6 +142,6 @@ test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar
   const previous = (await pool.query('SELECT * FROM shifts')).rows;
   await migrate(pool);
   await migrate(pool);
-  assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows, previous.map(row => ({ ...row, draft_request: null })));
+  assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows, previous.map(row => ({ ...row, draft_request: null, predecessor: null })));
   assert.equal((await pool.query('SELECT revision FROM events')).rows[0].revision, 7);
 });
