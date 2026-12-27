@@ -18,9 +18,10 @@ test('Frühere und zurückgenommene Schichten liegen am zugehörigen Einsatz im 
     (12,10,'Einlass','2030-01-03T10:00:00.000Z','2030-01-03T12:00:00.000Z',2,6000,'[]','[]','pool',NULL),
     (13,10,'Abbau','2030-01-03T12:00:00.000Z','2030-01-03T13:00:00.000Z',2,4000,'[]','[]','pool',NULL),
     (14,10,'Zurückgenommen','2030-01-04T11:00:00.000Z','2030-01-04T13:00:00.000Z',2,8000,'[]','[]','invite','2029-01-03T11:00:00.000Z'),
-    (21,20,'Alte Ausgabe','2030-01-03T09:00:00.000Z','2030-01-03T11:00:00.000Z',2,2500,'[]','[]','pool',NULL)`);
+    (21,20,'Alte Ausgabe','2030-01-03T09:00:00.000Z','2030-01-03T11:00:00.000Z',2,2500,'[]','[]','pool',NULL),
+    (22,20,'Aktuelle Ausgabe','2030-01-03T12:00:00.000Z','2030-01-03T13:00:00.000Z',2,2500,'[]','[]','pool',NULL)`);
   await pool.query(`INSERT INTO responses (shift,person,status,answers) VALUES
-    (11,$1,'assigned','["Tor 4"]'), (12,$1,'interested','[]')`, [staff.id]);
+    (11,$1,'assigned','["Tor 4"]'), (12,$1,'interested','[]'), (14,$1,'interested','[]')`, [staff.id]);
   await pool.query('INSERT INTO invitations(shift,person) VALUES(14,$1)', [staff.id]);
   await pool.query("INSERT INTO placement_decisions(shift,person,decision) VALUES(11,$1,'assigned')", [staff.id]);
   const time = new Date('2030-01-03T11:00:00.000Z');
@@ -34,6 +35,7 @@ test('Frühere und zurückgenommene Schichten liegen am zugehörigen Einsatz im 
   assert.match(view, /href="\/dispo\/verlauf\/10">Frühere und zurückgenommene Schichten/);
   assert.match(view, /href="\/dispo\/verlauf\/20">Frühere und zurückgenommene Schichten/);
   assert.match(view, /id="shift-12"[^]*id="shift-13"/);
+  assert.match(view, /id="shift-22"/);
   assert.doesNotMatch(view, /id="shift-(11|14|21)"|Tor 4|Einteilung bestätigt/);
   assert.equal(queried.filter(({ sql }) => sql.includes('WHERE person=$1 AND verified=1')).length, 1);
   assert.ok(queried.some(({ sql }) => sql.includes('qualification_requests')), 'Personalprofil weiterhin geladen');
@@ -49,15 +51,15 @@ test('Frühere und zurückgenommene Schichten liegen am zugehörigen Einsatz im 
     assert.equal(queried.filter(({ sql }) => /FROM responses|FROM invitations|FROM placement_decisions/.test(sql)).length, 1);
     queried.length = 0;
   }
-  await selectedRows([12,13]);
+  await selectedRows([12,13,22]);
   const first = await adminShiftPage(db, admin, 'Europe/Berlin', 'synthetic-context', { event:10, history:true }, undefined, time) ?? '';
   assert.match(first, /id="shift-11".*80,00\s€.*Mira Nord.*Tor 4.*Einteilung bestätigt.*id="shift-14".*Eingeladen: Mira Nord/s);
-  assert.doesNotMatch(first, /id="shift-1[23]"|id="shift-21"/);
+  assert.doesNotMatch(first, /id="shift-1[23]"|id="shift-2[12]"/);
   await selectedRows([11,14]);
 
   const second = await adminShiftPage(db, admin, 'Europe/Berlin', 'synthetic-context', { event:20, history:true }, undefined, time) ?? '';
   assert.match(second, /id="shift-21"/);
-  assert.doesNotMatch(second, /id="shift-1[1-4]"/);
+  assert.doesNotMatch(second, /id="shift-1[1-4]"|id="shift-22"/);
   await selectedRows([21]);
 });
 

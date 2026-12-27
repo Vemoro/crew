@@ -111,8 +111,10 @@ export function portalShiftDetail(db: Query, shift: number, person: number, read
       ))`, [shift,person,readingTime ?? null]);
 }
 
-export const assignmentOverlapQuery = (endExpression: string, startExpression: string) => `FROM responses booked JOIN shifts planned ON planned.id=booked.shift
-  WHERE booked.status='assigned' AND planned.cancelled_at IS NULL AND planned.starts<${endExpression} AND planned.ends>${startExpression}`;
+export const assignmentOverlapWindow = (endExpression: string, startExpression: string) =>
+  `planned.cancelled_at IS NULL AND planned.starts<${endExpression} AND planned.ends>${startExpression}`;
+const assignmentOverlapQuery = (endExpression: string, startExpression: string) => `FROM responses booked JOIN shifts planned ON planned.id=booked.shift
+  WHERE booked.status='assigned' AND ${assignmentOverlapWindow(endExpression, startExpression)}`;
 export const assignmentOverlapNotice = 'Die Person ist zeitgleich bereits eingeteilt.';
 
 export async function missingRequirements(db: Query, shift: Shift, person: number, timezone: string) {

@@ -260,8 +260,8 @@ async function renderPlanningFailure(pool: Pool, user: Person | undefined, path:
   const details = await adminFailure(pool, path === '/dispo/desk-projekt' ? '/dispo/einsatz' : path, form, error);
   if (!details) return;
   if (details.shift) {
-    const historical = await adminShiftPage(pool, user, timezone, context, { shift: details.shift, history: true }, details);
-    if (historical) return historical;
+    const target = await adminShiftPage(pool, user, timezone, context, { shift: details.shift }, details);
+    if (target) return target;
   }
   if (path === '/dispo/desk-projekt') details.form?.delete('creationRequest');
   const attempt = eventCreationRequest(form);

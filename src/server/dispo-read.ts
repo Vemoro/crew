@@ -1,5 +1,5 @@
 import { rows, type Query } from './db';
-import { assignmentOverlapQuery, shiftsFrom, type CrewEvent, type OverviewShift, type Reply, type Shift } from './planning';
+import { assignmentOverlapWindow, shiftsFrom, type CrewEvent, type OverviewShift, type Reply, type Shift } from './planning';
 
 export type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
 type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
@@ -16,13 +16,18 @@ export function planningEvents(db: Query, now: string, { event, shift, history =
       AND ($3::integer IS NULL OR s.id=$3)
       AND CASE WHEN $4::boolean THEN s.cancelled_at IS NOT NULL OR s.ends::timestamptz<=$1::timestamptz
         ELSE $3 IS NOT NULL OR (s.cancelled_at IS NULL AND s.ends::timestamptz>$1::timestamptz) END
+    ), overlap_windows AS MATERIALIZED (
+      SELECT id,starts,ends,cancelled_at FROM shifts WHERE cancelled_at IS NULL AND ends::timestamptz>$1::timestamptz
     ), planned AS (
     SELECT slot.*,next.id AS successor,slot.starts::timestamptz>$1::timestamptz AS starts_in_future,
       slot.ends::timestamptz>$1::timestamptz AS ends_in_future,coalesce((
     SELECT json_agg(reply ORDER BY CASE reply.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,reply.name)
     FROM (SELECT r.*,p.name,p.email,p.access_suspended,
       CASE WHEN r.status='interested' AND slot.cancelled_at IS NULL AND slot.starts::timestamptz>$1::timestamptz THEN
-        (SELECT planned.id ${assignmentOverlapQuery('slot.ends', 'slot.starts')} AND booked.person=r.person ORDER BY planned.starts,planned.id LIMIT 1)
+        (SELECT planned.id FROM overlap_windows planned WHERE CASE WHEN
+          planned.id<>slot.id AND ${assignmentOverlapWindow('slot.ends','slot.starts')}
+          THEN (SELECT booked.status FROM responses booked WHERE booked.shift=planned.id AND booked.person=r.person)='assigned'
+          ELSE false END ORDER BY planned.starts,planned.id LIMIT 1)
       END AS conflicting_shift
       FROM responses r JOIN people p ON p.id=r.person WHERE r.shift=slot.id) reply
     ),'[]'::json) AS replies,coalesce((

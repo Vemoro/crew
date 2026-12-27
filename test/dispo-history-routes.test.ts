@@ -26,9 +26,11 @@ test('Dispo-Verlauf wahrt Vorlagen, Terminlinks, Rückwege und Zugriffsgrenzen',
       (21,20,'Anderer Einsatz','2099-01-07T08:00:00Z','2099-01-07T12:00:00Z',2,8500,'[]','[]','draft',NULL,0,NULL);
     UPDATE shifts SET predecessor=11 WHERE id=12;`);
   const reads: string[] = [];
+  const readTimes: string[] = [];
   const observed: typeof pool = Object.create(pool);
   observed.query = ((sql: string, values: unknown[] = []) => {
     reads.push(sql);
+    if (readTimes.length && sql.includes('to_char(statement_timestamp()')) return pool.query('SELECT $1::text AS time',[readTimes.shift()]);
     return pool.query(sql, values);
   }) as typeof pool.query;
   const origin = 'http://localhost:8080';
@@ -92,7 +94,10 @@ test('Dispo-Verlauf wahrt Vorlagen, Terminlinks, Rückwege und Zugriffsgrenzen',
   const opened = await visit('/dispo/schichten/13/ruecknahme',200,dispo);
   await pool.query("UPDATE shifts SET starts='2020-01-01T10:00:00Z',ends='2020-01-01T12:00:00Z' WHERE id=13");
   const before = (await pool.query('SELECT * FROM shifts WHERE id=13')).rows;
+  readTimes.push('2020-01-01T11:59:59.999999Z','2020-01-01T12:00:00.000000Z');
   const stale = await visit(cancel,422,dispo,{ shift:13,revision:1,formContext:profileFormContext(opened.html) });
+  assert.equal(readTimes.length,1,'Die Fehleransicht klassifiziert nicht erneut zur Endzeit.');
+  readTimes.length = 0;
   assert.match(stale.html,/href="#shift-13">Zur Schicht mit der Fehlermeldung/);
   assert.match(stale.html,/id="shift-13"[^]*role="alert"/);
   assert.deepEqual((await pool.query('SELECT * FROM shifts WHERE id=13')).rows,before);
