@@ -119,7 +119,7 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   const first = (await visit(path,200,miraCookie)).html;
   const next = /href="([^"]+\?weiter=[^"]+)">Ältere Rückmeldungen/.exec(first)?.[1];
   assert.ok(next);
-  assert.match(first,/Endet vor Seite eins[^]*Schicht zurückgenommen[^]*Einladung abgelehnt[^]*Rücknahme ansehen/);
+  assert.match(card(first,'Endet vor Seite eins'),/Schicht zurückgenommen[^]*Einladung abgelehnt[^]*Rücknahme ansehen/);
   assert.doesNotMatch(card(first,'Endet vor Seite eins'),/Ohne Einteilung beendet/);
   assert.doesNotMatch(first,/Endet beim Blättern|Fremde Rückmeldung|Unbeantwortete Einladung|Gelöschte Einladung/);
   assert.doesNotMatch(first,/Antwort an der Zeitgrenze|Eigene Antwort der Folgeseite|Kims Antwort derselben Schicht/);
@@ -129,6 +129,8 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   assert.equal(pageOne?.ids.length,21);
   assert.deepEqual(ids(first),Array.from({ length:19 },(_,i) => i+100));
 
+  const savedShift = (await pool.query('SELECT * FROM shifts WHERE id=85')).rows;
+  const savedReply = (await pool.query('SELECT * FROM responses WHERE shift=85 AND person=$1',[mira.id])).rows;
   now = '2030-01-03T10:00:00.123457Z';
   assert.doesNotMatch((await visit('/',200,miraCookie)).html,/Endet beim Blättern|Endet ohne Fragen/);
   const second = (await visit(next,200,miraCookie)).html;
@@ -148,6 +150,8 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   assert.match(card(restartedSecond,'Endet ohne Fragen'),/Ohne Einteilung beendet/);
   assert.doesNotMatch(card(restartedSecond,'Endet ohne Fragen'),/Meine Antworten/);
   assert.match(card(restartedSecond,'Endet beim Blättern'),/Ohne Einteilung beendet[^]*Antwort an der Zeitgrenze/);
+  assert.deepEqual((await pool.query('SELECT * FROM shifts WHERE id=85')).rows,savedShift);
+  assert.deepEqual((await pool.query('SELECT * FROM responses WHERE shift=85 AND person=$1',[mira.id])).rows,savedReply);
 
   const old = (await visit('/schichten/90',200,miraCookie)).html;
   assert.doesNotMatch(old,/Nachfolgeschicht ansehen/);

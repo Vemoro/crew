@@ -51,7 +51,7 @@ Mit „Nachfolgetermin vorbereiten“ kann die Dispo einen neuen Beginn oder ein
 
 Unter „Meine Rückmeldungen“ öffnet „Vergangene Rückmeldungen“ den eigenen Verlauf. Über „Ältere Rückmeldungen“ blätterst du weiter. Endet beim Blättern eine Schicht, zu der du eine Rückmeldung abgegeben hast, öffne den Verlauf erneut, um sie zu sehen. Nach 30 Minuten führt ein älterer Fortsetzungslink wieder zu den neuesten Rückmeldungen. „Zu meinen Rückmeldungen“ bringt dich zur Übersicht zurück.
 
-Der Status „Ohne Einteilung beendet“ zeigt eine regulär beendete Schicht, für die du Interesse gemeldet und keine Einteilung erhalten hast. Sind zu deiner Bewerbung vollständige Frage-Antwort-Paare gespeichert, kannst du sie nach Schichtende im Verlauf unter „Meine Antworten“ aufklappen. Hast du dich erneut auf dieselbe Schicht beworben, zeigt der Verlauf deine neueren Antworten.
+Der Status „Ohne Einteilung beendet“ erscheint im Verlauf, wenn dein zuletzt gemeldetes Interesse an einer regulär beendeten Schicht bis zum Ende offen blieb. Sind zu deiner Bewerbung vollständige Frage-Antwort-Paare gespeichert, kannst du sie nach Schichtende im Verlauf unter „Meine Antworten“ aufklappen. Hast du dich erneut auf dieselbe Schicht beworben, zeigt der Verlauf deine neueren Antworten.
 
 Enthält die alte Schicht ältere Qualifikationsbezeichnungen, markiert Crew sie beim Vorbereiten zur Korrektur. Die korrigierten Bezeichnungen gelten für den neuen Entwurf. Die Anforderungen am ursprünglichen Termin bleiben erhalten.
 
