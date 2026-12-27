@@ -5,8 +5,14 @@ on:
     paths:
       - '.github/workflows/oci-candidate.yml'
       - 'Dockerfile'
+      - '.dockerignore'
+      - 'LICENSE'
+      - 'package.json'
+      - 'bun.lock'
+      - 'vite.config.ts'
       - 'compose.release.yaml'
       - 'scripts/check-release-oci.sh'
+      - 'scripts/package-release-source.py'
       - 'scripts/container-login.sh'
   workflow_dispatch:
     inputs:
