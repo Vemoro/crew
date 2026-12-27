@@ -150,6 +150,19 @@ function offerLabel(shift: Shift, timezone: string) {
   return `${shift.event_title} · ${shift.title} · ${date(shift.starts, timezone)} bis ${date(shift.ends, timezone)}`;
 }
 
+function ResponseShiftLink({ shift, status, now, timezone }: {
+  shift: PortalShift; status: StatusName; now: string; timezone: string;
+}) {
+  const href = `/schichten/${shift.id}`;
+  if (shift.offered && status === 'withdrawn') {
+    return <p><a href={href} aria-label={`Schicht erneut ansehen: ${offerLabel(shift, timezone)}`}>Schicht erneut ansehen</a></p>;
+  }
+  if ((shift.offered && ['interested', 'assigned'].includes(status)) || (status === 'declined' && shift.starts > now)) {
+    return <p><a href={href}>Schicht ansehen</a></p>;
+  }
+  return null;
+}
+
 function Offer({ shift, missing, timezone, repeated }: { shift: Shift; missing: string[]; timezone: string; repeated: boolean }) {
   const action = shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen';
   const identifier = `Schicht #${shift.id}`;
@@ -234,8 +247,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>}/></Box>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
       render={shift => <>{replyStatus(shift)}
-        {((shift.offered && ['interested', 'assigned'].includes(state(shift))) || (state(shift) === 'declined' && shift.starts > now)) &&
-          <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
+        <ResponseShiftLink shift={shift} status={state(shift)} now={now} timezone={timezone}/>
         {state(shift) === 'interested' && shift.starts > now && <Form action="/absagen" secondary>
         <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={shift.reply_revision!}/>
         <Hidden name="formContext" value={profileOptions.formContext}/>
