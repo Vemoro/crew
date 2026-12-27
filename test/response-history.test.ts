@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { staffHome } from '../src/views/staff';
-import { createTestDatabase, seedPerson } from './runtime';
+import { personalHistoryForSession } from '../src/server/staff-shifts';
+import { personalHistoryView } from '../src/views/staff-responses';
+import { createTestDatabase, seedPerson, seedTestSession } from './runtime';
 
 test('Rückmeldungen wechseln am Schichtende in den persönlichen Verlauf', async t => {
   const database = await createTestDatabase();
@@ -28,11 +30,12 @@ test('Rückmeldungen wechseln am Schichtende in den persönlichen Verlauf', asyn
 
   const portal = await staffHome(db, { ...mira, status: 'active' }, 'Europe/Berlin', { formContext: 'synthetic-context' }, new Date(now));
   const section = responses(portal);
-  const [current, history] = section.split('<details>');
-  assert.ok(history, 'Vergangene Rückmeldungen haben einen eigenen aufklappbaren Abschnitt.');
+  const current = section;
+  const history = personalHistoryView(mira,'Europe/Berlin','synthetic-context',(await personalHistoryForSession(db,mira.id,await seedTestSession(db,mira.auth_id),now)) ?? []);
   assert.match(current, /Läuft noch[\s\S]+Spätere Bewerbung[\s\S]+Interesse zurückziehen[\s\S]+Künftige Rücknahme/);
   assert.doesNotMatch(current, /Endet jetzt|Vergangener Aufbau|Vergangene Rücknahme/);
-  assert.match(history, /<summary>Vergangene Rückmeldungen<\/summary>/);
+  assert.match(current, /href="\/rueckmeldungen\/verlauf">Vergangene Rückmeldungen/);
+  assert.match(history, /<h1[^>]*>Vergangene Rückmeldungen/);
   assert.match(history, /Endet jetzt[\s\S]+Vergangener Aufbau/);
   assert.match(history, /Vergangene Rücknahme/);
   assert.doesNotMatch(history, /Künftige Rücknahme|Interesse zurückziehen/);
@@ -42,7 +45,9 @@ test('Rückmeldungen wechseln am Schichtende in den persönlichen Verlauf', asyn
 
   const other = responses(await staffHome(db, { ...lena, status: 'active' }, 'Europe/Berlin', { formContext: 'synthetic-context' }, new Date(now)));
   assert.match(other, /Du hast keine aktuellen Rückmeldungen/);
-  assert.match(other, /Vergangene Rückmeldungen[\s\S]+Lenis Rückmeldung/);
+  assert.match(other, /href="\/rueckmeldungen\/verlauf">Vergangene Rückmeldungen/);
+  assert.doesNotMatch(other, /Lenis Rückmeldung/);
+  assert.match(personalHistoryView(lena,'Europe/Berlin','synthetic-context',(await personalHistoryForSession(db,lena.id,await seedTestSession(db,lena.auth_id),now)) ?? []), /Lenis Rückmeldung/);
   assert.doesNotMatch(other, /Läuft noch|Vergangener Aufbau|Spätere Bewerbung|Rücknahme/);
 });
 

@@ -1,14 +1,15 @@
-import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { readDatabaseTime, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
-import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, portalShifts, type PortalShift, type Shift, type Requirement } from '../server/planning';
+import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, type Shift, type Requirement } from '../server/planning';
+import { portalShifts, hasPortalHistory } from '../server/staff-shifts';
+import { offerLabel, personalHistoryPath, portalShiftStatus, ReplyStatus, ResponseShiftLink, ShiftList } from './staff-responses';
 import { isLegacyQualification, qualificationNameLimit } from '../server/qualification-names';
 import { readShiftQualification, type ShiftQualification, type ShiftQualificationRef } from '../server/shift-qualification';
 import { qualificationRequestKey, type Qualification, type QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, ambiguousShiftIds, date, money, page, shiftPeriod, valueOf, type StatusName } from './ui';
+  Submit, ambiguousShiftIds, date, money, page, shiftPeriod, valueOf } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -148,31 +149,6 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
   </section>;
 }
 
-function ShiftList<Item extends Shift>({ shifts, render, timezone, empty }: { shifts: Item[]; render: (shift: Item) => ReactNode; timezone: string; empty: string }) {
-  return shifts.length ? <ul className="items">{shifts.map(shift => <li key={shift.id}><h3>{shift.event_title} · {shift.title}</h3>
-    <ShiftFacts shift={shift} timezone={timezone}/>{render(shift)}</li>)}</ul> : <Empty>{empty}</Empty>;
-}
-
-function offerLabel(shift: Shift, timezone: string) {
-  return `${shift.event_title} · ${shift.title} · ${date(shift.starts, timezone)} bis ${date(shift.ends, timezone)}`;
-}
-
-function ResponseShiftLink({ shift, status, timezone }: {
-  shift: PortalShift; status: StatusName; timezone: string;
-}) {
-  const href = `/schichten/${shift.id}`;
-  if (status === 'cancelled' && shift.visibility !== 'draft') {
-    return <p><a href={href}>Rücknahme ansehen</a></p>;
-  }
-  if (shift.offered && status === 'withdrawn') {
-    return <p><a href={href} aria-label={`Schicht erneut ansehen: ${offerLabel(shift, timezone)}`}>Schicht erneut ansehen</a></p>;
-  }
-  if ((shift.offered && ['interested', 'assigned'].includes(status)) || (status === 'declined' && shift.starts_in_future)) {
-    return <p><a href={href}>Schicht ansehen</a></p>;
-  }
-  return null;
-}
-
 function Offer({ shift, missing, timezone, repeated }: { shift: Shift; missing: string[]; timezone: string; repeated: boolean }) {
   const action = shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen';
   const identifier = `Schicht #${shift.id}`;
@@ -200,9 +176,6 @@ function OfferDayFilter({ day, invalid, timezone }: { day?: string; invalid: boo
   </form>;
 }
 
-const portalShiftStatus = (shift: PortalShift): StatusName => shift.cancelled_at ? 'cancelled'
-  : shift.declined ? 'declined' : shift.released_by_dispo ? 'released' : shift.reply_status ?? 'interested';
-
 export async function staffHome(db: Query, user: Person, timezone: string, profileOptions: ProfileOptions & { requestKey?: string; offerDay?: string; invalidOfferDay?: boolean }, readingTime?: Date) {
   const { requestKey, legacyRef, offerDay: day, invalidOfferDay = false, ...options } = profileOptions;
   const now = readingTime?.toISOString() ?? await readDatabaseTime(db);
@@ -212,9 +185,10 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     <Box title="Meine Bewerbung" id="bewerbungen"><p><Status state={user.status}/></p>
       {user.review_note && <p>{user.review_note}</p>}</Box>
       <Profile user={user} qualifications={await loadQualifications(db, user.id)} today={today} {...options} requestMissing={requestKey !== undefined} legacyMissing={legacyRef !== undefined}/></> });
-  const [shifts, { qualifications, requests }, legacy] = await Promise.all([
+  const [shifts, { qualifications, requests }, legacy, hasHistory] = await Promise.all([
     portalShifts(db, user.id, now), loadProofSnapshot(db, user.id, false),
     !requestKey && legacyRef ? readShiftQualification(db, user.id, legacyRef, profileOptions.formContext) : undefined,
+    hasPortalHistory(db, user.id, now),
   ]);
   const completedRequests = requests.filter(request => request.state === 'done');
   const openQualificationTasks = requests.filter(request => request.state === 'open' || request.state === 'replacement_required').length;
@@ -225,8 +199,6 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const legacyMissing = legacyRef !== undefined && !legacy;
   const selectedName = requestName ?? legacy?.name;
   const requestedProof = selectedName ? qualifications.find(entry => entry.name === selectedName) : undefined;
-  const replyStatus = (shift: PortalShift) => <p><Status state={portalShiftStatus(shift)}/>
-    {shift.cancelled_at && shift.declined && <> <Status state="declined"/></>}</p>;
   const currentAssignments = responses.filter(shift => shift.ends_in_future && portalShiftStatus(shift) === 'assigned');
   const upcoming = currentAssignments.filter(shift => shift.starts_in_future);
   const open = shifts.filter(shift => shift.offered && (shift.reply_status === null || !['assigned','interested'].includes(portalShiftStatus(shift))));
@@ -239,9 +211,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
   const tasks = responses.filter(shift => portalShiftStatus(shift) === 'interested' && shift.starts_in_future)
     .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
-  const responsesByStart = shifts.filter(shift => shift.reply_status !== null || shift.closed_invitation);
-  const current = responsesByStart.filter(shift => shift.ends_in_future);
-  const history = responsesByStart.filter(shift => !shift.ends_in_future).reverse();
+  const current = shifts.filter(shift => shift.reply_status !== null || shift.closed_invitation);
   return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
     {openQualificationTasks > 0 && <p><a href="#aufgaben">{openQualificationTasks === 1
       ? '1 offene Nachweisaufgabe' : `${openQualificationTasks} offene Nachweisaufgaben`}</a></p>}
@@ -263,17 +233,13 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       render={shift => <Offer shift={shift} timezone={timezone} repeated={ambiguousOffers.has(shift.id)} missing={missingRequirementsForShift(shift, verified, timezone)
         .filter(requirement => requirement.timing === 'apply').map(requirement => requirement.name)}/>}/></Box>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
-      render={shift => <>{replyStatus(shift)}
+      render={shift => <><ReplyStatus shift={shift}/>
         <ResponseShiftLink shift={shift} status={portalShiftStatus(shift)} timezone={timezone}/>
         {portalShiftStatus(shift) === 'interested' && shift.starts_in_future && <Form action="/absagen" secondary>
         <Hidden name="shift" value={shift.id}/><Hidden name="status" value="interested"/><Hidden name="revision" value={shift.reply_revision!}/>
         <Hidden name="formContext" value={profileOptions.formContext}/>
         <Submit>Interesse zurückziehen</Submit></Form>}</>}/>
-      {history.length > 0 && <details><summary>Vergangene Rückmeldungen</summary>
-        <ShiftList shifts={history} timezone={timezone} empty="Du hast keine vergangenen Rückmeldungen."
-          render={shift => <>{replyStatus(shift)}{shift.cancelled_at &&
-            <ResponseShiftLink shift={shift} status="cancelled" timezone={timezone}/>}</>}/>
-      </details>}</Box>
+      {hasHistory && <p><a className="planning-link" href={personalHistoryPath}>Vergangene Rückmeldungen</a></p>}</Box>
     <ProofTasks requests={requests} qualifications={qualifications} formContext={profileOptions.formContext}
       reviewNote={user.review_note} tasks={tasks}/>
     <Profile user={user} qualifications={qualifications} today={today} {...options}

@@ -72,25 +72,6 @@ export interface PortalShift extends OverviewShift {
   declined: boolean;
 }
 
-export function portalShifts(db: Query, person: number, now: string) {
-  return rows<PortalShift>(db, `SELECT s.*,r.status AS reply_status,r.revision AS reply_revision,r.released_by_dispo,
-    phase.starts_in_future,phase.ends_in_future,membership.offered,membership.closed_invitation,
-    s.visibility='pool' OR (s.visibility='invite' AND i.shift IS NOT NULL AND i.declined_at IS NULL) AS assignment_detail_visible,
-    r.shift IS NULL AND i.declined_at IS NOT NULL AS declined
-    FROM (${shiftQuery}) s
-    LEFT JOIN responses r ON r.shift=s.id AND r.person=$1
-    LEFT JOIN invitations i ON i.shift=s.id AND i.person=$1
-    CROSS JOIN LATERAL (SELECT s.starts::timestamptz>$2::timestamptz AS starts_in_future,
-      s.ends::timestamptz>$2::timestamptz AS ends_in_future) phase
-    CROSS JOIN LATERAL (SELECT
-      phase.starts_in_future AND s.cancelled_at IS NULL AND (s.visibility='pool' OR
-        (s.visibility='invite' AND i.shift IS NOT NULL AND i.declined_at IS NULL)) AS offered,
-      r.shift IS NULL AND i.shift IS NOT NULL AND (s.cancelled_at IS NOT NULL OR i.declined_at IS NOT NULL) AS closed_invitation
-    ) membership
-    WHERE r.shift IS NOT NULL OR membership.offered OR membership.closed_invitation
-    ORDER BY s.starts,r.shift IS NULL`, [person,now]);
-}
-
 interface PortalShiftDetail extends Shift {
   invitation: string | null;
   declined: boolean;

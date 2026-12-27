@@ -19,6 +19,8 @@ import { qualificationRequestUnavailable, qualificationReviewLocation } from './
 import { QualificationLineError, requirePublishableQualifications } from './qualification-names';
 import { shiftQualificationRef } from './shift-qualification';
 import { getShiftReplacement, submitShiftReplacement } from './shift-replacement-route';
+import { servePersonalHistory } from './staff-history-route';
+import { personalHistoryPath } from '../views/staff-responses';
 import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
 
@@ -273,8 +275,12 @@ function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, tim
   respond: ReturnType<typeof createResponder>) {
   const { registrationOpen } = config;
   const redirect = (location: string) => respond(null, 303, { Location: location });
-  return async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams, staleSession?: string) {
+  return async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams, staleSession?: string, session?: string) {
     if (path === '/konto/passwort') return user ? respond(passwordView(user, context), 200) : redirect('/anmelden');
+    if (path === personalHistoryPath) {
+      return await servePersonalHistory(pool, user, timezone, context, secret, session, query, respond)
+        ?? respond(noticePage('Die Seite ist nicht verfügbar.', registrationOpen, user, context), 404);
+    }
     const evidence = await serveEvidence(pool, path, user, context, respond);
     if (evidence) return evidence;
     const shift = await serveShift(pool, path, user, timezone, context, respond, query);
@@ -333,7 +339,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);
       if (request.method === 'GET' || request.method === 'HEAD') {
-        const result = await get(path, user, formSessionContext(session), searchParams, user ? undefined : accounts.staleSessionProof(request));
+        const result = await get(path, user, formSessionContext(session), searchParams, user ? undefined : accounts.staleSessionProof(request), session);
         return request.method === 'HEAD' ? new Response(null, result) : result;
       }
       if (request.method !== 'POST') return respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 405, { Allow: 'GET, HEAD, POST' });

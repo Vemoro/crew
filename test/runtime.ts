@@ -30,6 +30,13 @@ export async function seedPerson(db: Query, email: string, name: string, passwor
   return person;
 }
 
+export async function seedTestSession(db: Query, authId: string) {
+  const session = crypto.randomUUID();
+  await db.query(`INSERT INTO auth_sessions(id,"userId",token,"expiresAt") VALUES($1,$2,$3,now()+interval '1 hour')`,
+    [session,authId,crypto.randomUUID()]);
+  return session;
+}
+
 export function waitForTestPoolClosure(pool: Pool) {
   const connections = new Set<Promise<void>>();
   pool.on('connect', client => {

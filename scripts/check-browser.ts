@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createTestDatabase, startDynamicTestServer, stopTestServer } from "../test/runtime";
 import { createPerson } from "../src/server/auth";
 import { writeTransaction } from "../src/server/db";
-import { checkHistoryWithoutScripts } from './browser-history';
+import { checkHistoryWithoutScripts, checkPersonalHistoryWithoutScripts } from './browser-history';
 import { checkEvidence } from "./browser-evidence";
 import { checkFreePlaces, checkMobilePlanning } from "./browser-mobile";
 import { checkDisconnection, checkInstallability } from "./browser-pwa";
@@ -462,6 +462,7 @@ try {
   await writer.goto(origin);
   await writer.getByLabel("Typische Verfügbarkeit oder Hinweis").fill("Darf offline nicht gespeichert werden");
   await checkHistoryWithoutScripts(browser, planning, origin, database.pool);
+  await checkPersonalHistoryWithoutScripts(browser, desktop, origin, database.pool);
   await stopTestServer(runningApp);
   // Keep the origin owned while the browser exercises a real connection failure.
   const offlinePort = Bun.listen({

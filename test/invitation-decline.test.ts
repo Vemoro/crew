@@ -140,5 +140,8 @@ test('Persönliche Ablehnung bindet Einladung und Sitzung und bleibt nach Neusta
   await pool.query("UPDATE shifts SET starts='2020-01-03T11:00:00.000Z',ends='2020-01-03T13:00:00.000Z' WHERE id=11");
   await pool.query("UPDATE shifts SET starts='2020-01-07T14:00:00.000Z',ends='2020-01-07T16:00:00.000Z' WHERE id=15");
   await visit(offer(15), 404, staff);
-  assert.match((await visit('/', 200, staff)).html, /Vergangene Rückmeldungen[^]*Aufbau[^]*Schicht zurückgenommen[^]*Einladung abgelehnt/);
+  const portal = (await visit('/',200,staff)).html;
+  assert.match(portal,/href="\/rueckmeldungen\/verlauf">Vergangene Rückmeldungen/);
+  assert.doesNotMatch(portal,/Stadtfest West · Aufbau/);
+  assert.match((await visit('/rueckmeldungen/verlauf',200,staff)).html,/Vergangene Rückmeldungen[^]*Aufbau[^]*Schicht zurückgenommen[^]*Einladung abgelehnt/);
 });

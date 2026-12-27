@@ -17,7 +17,7 @@ test('Ein konkurrierendes Interesse lässt die Schicht im Personalportal sichtba
   const committed = Promise.withResolvers<void>();
   let shiftRead = false;
   const query = async (sql: string, values: unknown[] = []) => {
-    if (!shiftRead && sql.includes('FROM shifts s JOIN events')) {
+    if (!shiftRead && sql.includes('FROM selected_shifts s JOIN events')) {
       shiftRead = true;
       const result = await reader.query(sql, values);
       try {
