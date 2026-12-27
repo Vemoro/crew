@@ -58,7 +58,7 @@ Setze eine eigene kleine VM oder einen separaten Container-Host mit eigener Fire
 
 Erzeuge für die öffentliche Vorschau ein **neues** Projekt mit eigenem Volume und neuen Schlüsseln. Verwende das geprüfte Crew-Quellarchiv und eine separate vertrauenswürdige Kopie des Crew-Repositorys mit der [Compose-Ergänzung](demo/compose.preview.yaml) und dem [synthetischen Startdatensatz](../scripts/seed-demo-preview.ts). Der Startdatensatz legt nur das Poolkonto `mira@example.test` an.
 
-Wiederhole in einer frischen Bash-Shell die Exporte aus der lokalen Probe mit einem neuen Projektnamen und einem freien Port. Setze `crew_repo` auf den absoluten Pfad der Kopie mit den Demo-Dateien. Führe für dieses Projekt keinen Befehl zur Dispo-Anlage aus.
+Wiederhole auf dem isolierten Linux-Demo-Host in einer frischen Bash-Shell die Exporte aus der lokalen Probe mit einem neuen Projektnamen und einem freien Loopback-Port. Setze vor dem ersten Start `CREW_ORIGIN` auf die vorgesehene HTTPS-Origin und `CREW_TRUSTED_PROXY` auf die tatsächlich zum Backend verbindende Proxy-IP. Setze `crew_repo` auf den absoluten Pfad der Kopie mit den Demo-Dateien. Führe für dieses Projekt keinen Befehl zur Dispo-Anlage aus.
 
 ~~~bash
 preview() {
@@ -83,7 +83,7 @@ Die Demo zeigt Miras bestätigten Aufbau, die offene Einladung zum Abbau und 80 
 
 ### Proxy für die Vorabnahme
 
-Binde [die Nginx-Richtlinie](demo/nginx-policy.conf) im `http`-Kontext ein. Übernimm folgenden Block im ausschließlich für die Demo vorgesehenen HTTPS-vHost. Das Ziel muss der isolierte Demo-Dienst sein. Der Proxy verwendet die eigene Client-Verbindung als Adressquelle und setzt die Werte von `X-Forwarded-Proto` und `X-Forwarded-For` selbst. Konfiguriere `CREW_ORIGIN` auf die Demo-Origin und `CREW_TRUSTED_PROXY` gemäß der [Crew-Proxy-Anleitung](installation.md#https-hinter-einem-reverse-proxy).
+Binde [die Nginx-Richtlinie](demo/nginx-policy.conf) im `http`-Kontext ein. Übernimm folgenden Block im ausschließlich für die Demo vorgesehenen HTTPS-vHost. Das Ziel muss der isolierte Demo-Dienst sein. Ersetze den Port in `proxy_pass` durch den für diese Generation gewählten `CREW_PORT`. Der Proxy verwendet die eigene Client-Verbindung als Adressquelle und setzt die Werte von `X-Forwarded-Proto` und `X-Forwarded-For` selbst. Konfiguriere `CREW_ORIGIN` auf die Demo-Origin und `CREW_TRUSTED_PROXY` gemäß der [Crew-Proxy-Anleitung](installation.md#https-hinter-einem-reverse-proxy).
 
 ~~~nginx
 location / {
@@ -126,7 +126,7 @@ Der vHost braucht zusätzlich TLS und ein enges Verbindungs- und Protokollierung
 | Zugriff | Aus einem externen Netz ausschließlich den HTTPS-Proxy erreichen. Direkten Zugriff auf Backend, Datenbank und Einrichtungsweg ausschließen. Per Netzwerkprüfung die Abschottung gegenüber Produktivnetzen und externen Diensten belegen. |
 | Schreibschutz | Für das angemeldete Poolkonto Bewerbungs-, Interessens-, Absage-, Profil-, Nachweis- und Passwortänderungsversuche prüfen. GET auf Dispo-, Registrierungs-, Passwort- und Nachweisrouten sowie POST auf unbekannte Routen abweisen. Variationen mit kodierten Pfaden, doppelten Schrägstrichen, zusätzlichen Query-Parametern und anderen Methoden müssen am Proxy bleiben. Prüfe, dass der Datenbestand und die Zugangsdaten erhalten bleiben und ungültige Anmeldedaten keine Sitzung erzeugen. |
 | Begrenzung | Last in der isolierten Vorabnahme erzeugen. Zulässige Navigation bei typischer Last, Ablehnung über den Limits und einen geordneten Wiederanlauf belegen. Die VM zunächst mit 2 vCPU, 4 GB RAM und 10 GB eigenem Datenplatz kalkulieren. Vor Freigabe Budget und Reserve aus Messwerten für App, Datenbank, Proxy, Fehlerprotokoll und parallele Validierung der nächsten Generation bestimmen. Begrenze Protokolle und erfasse keine Formularinhalte oder Sitzungscookies. |
-| Erneuerung | Erneuere die Demo bei der anfänglichen Betriebsplanung täglich in einem definierten Wartungsfenster. Erzeuge dafür einen frischen synthetischen Kandidaten mit eigener Demo-Projektkennung, eigenem Volume und neuen Sitzungsschlüsseln. Prüfe Datenbank, Rolle und Probezugang vor dem Wechsel. Teste den Wechsel, die Ungültigkeit alter Sitzungen und die Rückschaltung. |
+| Erneuerung | Erneuere die Demo bei der anfänglichen Betriebsplanung täglich in einem definierten Wartungsfenster. Erzeuge dafür einen frischen synthetischen Kandidaten mit eigener Demo-Projektkennung, eigenem Volume und neuen Sitzungsschlüsseln. Prüfe Datenbank, Rolle und Probezugang vor dem Wechsel. Teste Wechsel und Rückschaltung. Widerrufe vor der Rückschaltung die früheren Sitzungen der Zielgeneration und prüfe, dass sie nach der Rückschaltung ungültig bleiben. |
 
 Lege das Freigabeverfahren mit Host, Origin, Eigentümer, Budget, Erneuerungszeitpunkt und Rückfallverantwortung fest. Halte die eindeutige Demo-ID und Volume-ID je Generation in der Betriebsinventarliste fest. Bei fehlerhafter Erneuerung bleibt der geprüfte Stand im Proxy eingetragen. Ist auch dieser Stand fehlerhaft, deaktiviert der Betreiber den Demo-vHost. Entferne alte Daten ausschließlich nach Ablauf der Rückfallfrist und Abgleich von Host, Projektkennung, Volume-ID und Compose-Projektlabel mit der Demo-Inventarliste. Kein gemeinsam genutztes Volume und kein automatisches Löschen anhand eines Namenspräfixes.
 

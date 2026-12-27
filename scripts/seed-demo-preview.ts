@@ -17,7 +17,8 @@ try {
   await writeTransaction(pool, async db => {
     const target = await first<{ name: string; empty: boolean }>(db, `SELECT current_database() AS name,
       NOT EXISTS(SELECT 1 FROM people) AND NOT EXISTS(SELECT 1 FROM events)
-        AND NOT EXISTS(SELECT 1 FROM auth_sessions) AS empty`);
+        AND NOT EXISTS(SELECT 1 FROM auth_sessions) AND NOT EXISTS(SELECT 1 FROM auth_verifications)
+        AND NOT EXISTS(SELECT 1 FROM sqlite_import) AND NOT EXISTS(SELECT 1 FROM erased_ids WHERE greatest<>0) AS empty`);
     if (target?.name !== name || !target.empty) throw new Error('Die Crew-Vorschaudatenbank ist nicht neu und leer.');
 
     const person = await createPerson(db, 'mira@example.test', 'Mira Beispiel', passwordHash, 'staff');
