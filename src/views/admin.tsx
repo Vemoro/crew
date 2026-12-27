@@ -224,6 +224,7 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
     <Alert message={audienceError || (draftFieldError && editableDraft) ? undefined : alert}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/>{running && <> <Status state="running"/></>}</p>
     <ShiftFacts shift={shift} timezone={timezone}/>
+    {shift.cancelled_at && <p className="facts"><strong>Frühere Belegung</strong> · {shift.filled} von {shift.slots} Plätzen</p>}
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     <p><a href={`/dispo?einsatz=${shift.event}&schichtvorlage=${shift.id}#schicht-anlegen-${shift.event}`}
       aria-label={`${label} als Vorlage verwenden`}>Als Vorlage verwenden</a></p>
