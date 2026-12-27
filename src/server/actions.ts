@@ -1,3 +1,4 @@
+import { actualTimePath, saveActualShiftTime } from './actual-shift-time';
 import { planningShiftPath } from '../planning-links';
 import { readDeskDraft } from './desk-projects';
 import { updatePoolAccess, type Person } from './auth';
@@ -208,6 +209,7 @@ async function updateEventReference(db: Query, form: FormData) {
 export async function submitPlanning(db: Query, path: string, form: FormData, timezone: string,
   creator: string, shiftSecret: string, formContext: string) {
   switch (path) {
+    case actualTimePath: return saveActualShiftTime(db, form, timezone, formContext);
     case '/dispo/einsatz-referenz': return updateEventReference(db, form);
     case '/dispo/einsatz-korrigieren': {
       const event = id(form, 'event');

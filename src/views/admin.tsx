@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { newShiftAttempt } from '../server/shift-attempt';
 import { planningHistoryPath, planningShiftPath } from '../planning-links';
 import { CancelPlanningShift, cancelPlanningShiftPage } from './cancel-planning-shift';
@@ -15,12 +16,14 @@ import { templateState } from './shift-template';
 import { InvitationWithdrawals } from './invitation-withdrawals';
 import { FreePlaceFilter, hasFreePlaces, planningPath, StaffFilters } from './admin-filters';
 import { loadProofSnapshot, proofSnapshotColumns, type ProofSnapshot } from './staff';
+import { ActualShiftTimeForm, type ActualTimeFailure } from './actual-shift-time';
 import { PlacementDecisions } from './placement-decisions';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, ambiguousShiftIds, date, page, valueOf, visibleText } from './ui';
 
 export interface Failure extends ShiftFormFailure {
-  type?: 'event' | 'correction' | 'reference' | 'shift' | 'draft-edit' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
+  type?: 'event' | 'correction' | 'reference' | 'shift' | 'draft-edit' | 'request' | 'application' | 'request-withdrawal' | 'account-access' | 'actual-time';
+  actualTime?: ActualTimeFailure;
   event?: number; shift?: number; person?: number; audienceError?: boolean; shiftStarted?: boolean;
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
@@ -109,8 +112,8 @@ function Invitation({ shift, staff, formContext }: { shift: Shift; staff: Invita
       </Form></dialog></>;
 }
 
-function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQualification, missing, formContext, conflictBase }: {
-  shift: Shift; response: NamedReply; personLabel: string; shiftLabel: string;
+function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQualification, missing, formContext, conflictBase, actualTime }: {
+  shift: Shift; response: NamedReply; personLabel: string; shiftLabel: string; actualTime?: ReactNode;
   upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string; conflictBase?: string;
 }) {
   const answers = JSON.parse(response.answers) as string[];
@@ -124,6 +127,7 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
       <p>Zugang gesperrt. Eine Einteilung ist derzeit nicht möglich.{' '}
         <a href={`/dispo?profil=${response.person}#person-${response.person}`}>Personalprofil öffnen</a></p>}
     {response.status === 'assigned' && needsQualification && missing.length > 0 && <p>Besetzung prüfen. Fehlende geprüfte Nachweise: {missing.join(', ')}</p>}
+    {actualTime}
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
     {response.status === 'interested' && upcoming && response.conflicting_shift !== null &&
@@ -185,8 +189,12 @@ async function planningShift(db: Query, shift: PlanningShift, staff: InvitationS
     other.person !== response.person && visibleText(other.name) === visibleText(response.name))
     ? `${response.name} (${response.email})` : response.name;
   const personLabels = new Map(responses.map(response => [response.person, replyName(response)]));
+  const showActualTime = !shift.ends_in_future && !shift.cancelled_at && shift.visibility !== 'draft';
   const replies = await Promise.all(responses.map(async response => <ShiftReply key={response.person} shift={shift} response={response}
     personLabel={personLabels.get(response.person) ?? response.name} shiftLabel={label} upcoming={upcoming} needsQualification={needsQualification} formContext={formContext}
+    actualTime={showActualTime && response.status === 'assigned' && !response.released_by_dispo &&
+      <ActualShiftTimeForm shift={shift.id} person={response.person} personLabel={replyName(response)} actual={response}
+        timezone={timezone} formContext={formContext} failure={failure?.person === response.person ? failure.actualTime : undefined}/>}
     conflictBase={conflictBase} missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const editableDraft = shift.visibility === 'draft' && upcoming;
   const audienceError = editableDraft && failure?.audienceError ? failure.message : undefined;

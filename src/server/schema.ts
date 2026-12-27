@@ -125,6 +125,14 @@ const migrations = [schema,
   );
   CREATE INDEX placement_decisions_shift ON placement_decisions(shift,id);
   CREATE INDEX placement_decisions_person ON placement_decisions(person,id)`,
+  `CREATE TABLE actual_shift_times (
+    shift integer NOT NULL, person integer NOT NULL,
+    started timestamptz NOT NULL, ended timestamptz NOT NULL,
+    revision integer NOT NULL CHECK (revision >= 2),
+    PRIMARY KEY (shift,person),
+    FOREIGN KEY (shift,person) REFERENCES responses(shift,person) ON DELETE CASCADE,
+    CHECK (started < ended)
+  )`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {
@@ -147,7 +155,7 @@ export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | '
         'qualifications_pkey','qualifications_person_name_key','qualification_requests_pkey',
         'events_pkey','events_creation_request_key','event_desk_projects_pkey','shifts_pkey','shifts_draft_request_key','shifts_predecessor_key',
         'invitations_pkey','invitations_attempt_key','responses_pkey','erased_ids_pkey','sqlite_import_pkey',
-        'placement_decisions_id_seq','placement_decisions_pkey','placement_decisions_shift','placement_decisions_person',
+        'actual_shift_times','actual_shift_times_pkey','placement_decisions_id_seq','placement_decisions_pkey','placement_decisions_shift','placement_decisions_person',
         'auth_sessions_pkey','auth_sessions_token_key','auth_accounts_pkey',
         'auth_accounts_providerId_accountId_key','auth_verifications_pkey')
     ) AS empty`);

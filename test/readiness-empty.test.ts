@@ -76,7 +76,7 @@ test('Readiness unterscheidet leere, migrationsbedürftige und fehlerhafte Postg
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     ALTER TABLE shifts DROP COLUMN predecessor;
     DROP TABLE placement_decisions;
-    DELETE FROM crew_schema WHERE version>=5`);
+    DROP TABLE IF EXISTS actual_shift_times; DELETE FROM crew_schema WHERE version>=5`);
   await check(handle,503);
   await migrate(pool);
   await check(handle,200);

@@ -57,6 +57,8 @@ Enthält die alte Schicht ältere Qualifikationsbezeichnungen, markiert Crew sie
 
 Die Aufzeichnung beginnt mit der ersten Einteilung oder Platzfreigabe nach dem Update. Sobald ein Eintrag vorliegt, kannst du in der Dispo an der Schicht „Besetzungsentscheidungen“ öffnen. „Einteilung bestätigt“ und „Platz freigegeben“ zeigen jeweils die betroffene Person und den Zeitpunkt.
 
+Öffne nach dem geplanten Schichtende den Einsatzverlauf. Unter **Ist-Zeiten bearbeiten** kann die Dispo den tatsächlichen Beginn und das tatsächliche Ende pro bestätigter Person erfassen und korrigieren. Crew verwendet für die erwartete Vergütung weiterhin die Schichtpauschale.
+
 ## Funktionen
 
 | Bereich | Was du in Crew erledigst |
