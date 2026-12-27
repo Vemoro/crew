@@ -1,6 +1,7 @@
 import type { Person } from '../server/auth';
 import type { ReactNode } from 'react';
 import type { PortalShift, Shift } from '../server/planning';
+import type { HistoricalPortalShift } from '../server/staff-shifts';
 import { Alert, date, Empty, page, ShiftFacts, Status, type StatusName } from './ui';
 
 export const personalHistoryPath = '/rueckmeldungen/verlauf';
@@ -13,7 +14,7 @@ export function ReplyStatus({ shift }: { shift: PortalShift }) {
     {shift.cancelled_at && shift.declined && <> <Status state="declined"/></>}</p>;
 }
 
-export function personalHistoryView(user: Person, timezone: string, formContext: string, shifts: PortalShift[],
+export function personalHistoryView(user: Person, timezone: string, formContext: string, shifts: HistoricalPortalShift[],
   { next, continued, restarted }: { next?: string; continued?: boolean; restarted?: boolean } = {}) {
   const title = 'Vergangene Rückmeldungen';
   return page({ user, formContext, title, children: <>
@@ -22,7 +23,7 @@ export function personalHistoryView(user: Person, timezone: string, formContext:
     {restarted && <Alert message="Dieser Verlaufslink ist abgelaufen oder ungültig. Du siehst die neuesten Rückmeldungen."/>}
     <section aria-labelledby="personal-history-title"><ShiftList shifts={shifts} timezone={timezone} heading="h2"
       empty={continued ? 'Hier gibt es keine weiteren Rückmeldungen.' : 'Du hast keine vergangenen Rückmeldungen.'}
-      render={shift => <><ReplyStatus shift={shift}/>{shift.cancelled_at &&
+      render={shift => <><ReplyStatus shift={shift}/><HistoricalAnswers shift={shift} timezone={timezone}/>{shift.cancelled_at &&
         <ResponseShiftLink shift={shift} status="cancelled" timezone={timezone}/>}</>}/>
       {(next || continued) && <nav aria-label="Verlaufsseiten">
         {continued && <p><a className="planning-link" href={personalHistoryPath}>Neueste Rückmeldungen</a></p>}
@@ -30,6 +31,32 @@ export function personalHistoryView(user: Person, timezone: string, formContext:
       </nav>}
     </section>
   </> });
+}
+
+function storedEntries(value: string): unknown[] {
+  try {
+    const stored: unknown = JSON.parse(value);
+    return Array.isArray(stored) ? stored : [];
+  } catch {
+    return [];
+  }
+}
+
+function HistoricalAnswers({ shift, timezone }: { shift: HistoricalPortalShift; timezone: string }) {
+  if (shift.reply_answers === null) return null;
+  const answers = storedEntries(shift.reply_answers);
+  const pairs = storedEntries(shift.questions).flatMap((question, index) => {
+    const answer = answers[index];
+    return typeof question === 'string' && question.trim() && typeof answer === 'string' && answer.trim()
+      ? [{ question, answer, index }] : [];
+  });
+  if (!pairs.length) return null;
+  return <details>
+    <summary aria-label={`Meine Antworten: ${offerLabel(shift, timezone)}`}>Meine Antworten</summary>
+    <dl className="shift-answers">{pairs.map(({ question, answer, index }) => <div key={index}>
+      <dt>{question}</dt><dd className="preserve">{answer}</dd>
+    </div>)}</dl>
+  </details>;
 }
 
 export function ShiftList<Item extends Shift>({ shifts, render, timezone, empty, heading: Heading = 'h3' }: {

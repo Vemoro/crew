@@ -8,7 +8,7 @@ import { createTestDatabase, encodeForm, seedPerson, type FormFields } from './r
 
 const path = '/rueckmeldungen/verlauf';
 const boundary = '2030-01-03T10:00:00.123456Z';
-const ids = (html: string) => [...html.matchAll(/Archivschicht (\d+)/g)].map(match => Number(match[1]));
+const ids = (html: string) => [...html.matchAll(/<h2>Stadtfest · Archivschicht (\d+)<\/h2>/g)].map(match => Number(match[1]));
 
 test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async t => {
   const { pool, close } = await createTestDatabase();
@@ -45,6 +45,11 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   await pool.query(`INSERT INTO responses(shift,person,status,answers)
     SELECT id,CASE WHEN id>=200 THEN $2::integer ELSE $1::integer END,'interested','[]'
     FROM shifts WHERE id=85 OR id>=100`,[mira.id,kim.id]);
+  await pool.query(`UPDATE shifts SET questions='["Welche Erfahrung?"]' WHERE id IN (85,119);
+    UPDATE responses SET answers='["Antwort an der Zeitgrenze"]' WHERE shift=85;
+    UPDATE responses SET answers='["Eigene Antwort der Folgeseite"]' WHERE shift=119;`);
+  await pool.query(`INSERT INTO responses(shift,person,status,answers)
+    VALUES(119,$1,'interested','["Kims Antwort derselben Schicht"]')`,[kim.id]);
   await pool.query("INSERT INTO invitations(shift,person,declined_at) VALUES(90,$1,'2029-01-01T07:00:00Z'),(92,$1,NULL),(100,$1,NULL),(93,$1,NULL)",[mira.id]);
   await pool.query('DELETE FROM invitations WHERE shift=93');
 
@@ -89,10 +94,12 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   assert.match(home,/Endet beim Blättern/);
   assert.match(home,/href="\/rueckmeldungen\/verlauf">Vergangene Rückmeldungen/);
   assert.doesNotMatch(home,/Archivschicht|Fremde Rückmeldung|Unbeantwortete Einladung|Gelöschte Einladung/);
+  assert.doesNotMatch(home,/Antwort an der Zeitgrenze|Eigene Antwort der Folgeseite/);
   assert.ok(!historyRead);
   assert.equal(queries.filter(sql => sql.includes('anonymous_assigned+')).length,1);
-  assert.match(queries.find(sql => sql.includes('anonymous_assigned+')) ?? '',
-    /WITH active_shifts AS MATERIALIZED \(\s*SELECT \* FROM shifts WHERE ends::timestamptz>\$2/);
+  const activeQuery = queries.find(sql => sql.includes('anonymous_assigned+')) ?? '';
+  assert.match(activeQuery, /WITH active_shifts AS MATERIALIZED \(\s*SELECT \* FROM shifts WHERE ends::timestamptz>\$2/);
+  assert.doesNotMatch(activeQuery,/\banswers\b/);
 
   now = boundary;
   const first = (await visit(path,200,miraCookie)).html;
@@ -100,6 +107,7 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   assert.ok(next);
   assert.match(first,/Endet vor Seite eins[^]*Schicht zurückgenommen[^]*Einladung abgelehnt[^]*Rücknahme ansehen/);
   assert.doesNotMatch(first,/Endet beim Blättern|Fremde Rückmeldung|Unbeantwortete Einladung|Gelöschte Einladung/);
+  assert.doesNotMatch(first,/Antwort an der Zeitgrenze|Eigene Antwort der Folgeseite|Kims Antwort derselben Schicht/);
   const pageOne = historyRead as { args: unknown[]; ids: number[] } | undefined;
   assert.equal(pageOne?.args[1],boundary);
   assert.equal(pageOne?.args[4],21);
@@ -110,13 +118,15 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   const second = (await visit(next,200,miraCookie)).html;
   assert.deepEqual(ids(second),Array.from({ length:9 },(_,i) => i+119));
   assert.doesNotMatch(second,/Endet beim Blättern|Ältere Rückmeldungen/);
+  assert.match(second,/Archivschicht 119[^]*Eigene Antwort der Folgeseite/);
+  assert.doesNotMatch(second,/Antwort an der Zeitgrenze|Kims Antwort derselben Schicht/);
   assert.match(second,/Neueste Rückmeldungen/);
   const pageTwo = historyRead as { args: unknown[] } | undefined;
   assert.equal(pageTwo?.args[1],boundary);
   const restarted = (await visit(path,200,miraCookie)).html;
   const restartedNext = /href="([^"]+\?weiter=[^"]+)">Ältere Rückmeldungen/.exec(restarted)?.[1];
   assert.ok(restartedNext);
-  assert.match((await visit(restartedNext,200,miraCookie)).html,/Endet beim Blättern/);
+  assert.match((await visit(restartedNext,200,miraCookie)).html,/Endet beim Blättern[^]*Antwort an der Zeitgrenze/);
 
   const old = (await visit('/schichten/90',200,miraCookie)).html;
   assert.doesNotMatch(old,/Nachfolgeschicht ansehen/);
@@ -125,9 +135,15 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   assert.equal((await visit(next,303,kimCookie)).location,path+'?neu=1');
   assert.equal((await visit(path+'?weiter=ungueltig',303,miraCookie)).location,path+'?neu=1');
   assert.match((await visit(path+'?neu=1',200,kimCookie)).html,/Fremde Rückmeldung[^]*Ältere Rückmeldungen/);
+  const kimFirst = (await visit(path,200,kimCookie)).html;
+  const kimNext = /href="([^"]+\?weiter=[^"]+)">Ältere Rückmeldungen/.exec(kimFirst)?.[1];
+  assert.ok(kimNext);
+  const kimSecond = (await visit(kimNext,200,kimCookie)).html;
+  assert.match(kimSecond,/Archivschicht 119[^]*Kims Antwort derselben Schicht/);
+  assert.doesNotMatch(kimSecond,/Eigene Antwort der Folgeseite|Antwort an der Zeitgrenze/);
   assert.match((await visit(path,200,otherCookie)).html,/Du hast keine vergangenen Rückmeldungen/);
   for (const cookie of ['',dispo,applicant]) {
-    await visit(next,404,cookie);
+    assert.doesNotMatch((await visit(next,404,cookie)).html,/Eigene Antwort der Folgeseite/);
     assert.ok(!queries.some(sql => sql.includes('history_page')));
   }
   now = '2030-01-03T10:30:00.123455Z';
@@ -139,7 +155,7 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   revokeAtClock = true;
   const blocked = await visit(next,404,miraCookie);
   assert.equal(revokeAtClock,false);
-  assert.doesNotMatch(blocked.html,/Archivschicht/);
+  assert.doesNotMatch(blocked.html,/Archivschicht|Eigene Antwort der Folgeseite/);
   const blockedRead = historyRead as { ids: number[] } | undefined;
   assert.deepEqual(blockedRead?.ids,[]);
   await visit(next,404,miraCookie);

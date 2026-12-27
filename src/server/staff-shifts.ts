@@ -4,8 +4,8 @@ import { shiftsFrom, type PortalShift } from './planning';
 const replies = `r.status AS reply_status,r.revision AS reply_revision,r.released_by_dispo,
   r.shift IS NULL AND i.declined_at IS NOT NULL AS declined`;
 // Keep these lookups tied to the selected shift so PostgreSQL cannot hash the person's entire history.
-const ownReplies = `LEFT JOIN LATERAL (
-    SELECT shift,status,revision,released_by_dispo FROM responses WHERE shift=s.id AND person=$1 OFFSET 0
+const ownReplies = (includeAnswers = false) => `LEFT JOIN LATERAL (
+    SELECT shift,status,revision,released_by_dispo${includeAnswers ? ',answers' : ''} FROM responses WHERE shift=s.id AND person=$1 OFFSET 0
   ) r ON true LEFT JOIN LATERAL (
     SELECT shift,declined_at FROM invitations WHERE shift=s.id AND person=$1 OFFSET 0
   ) i ON true`;
@@ -18,7 +18,7 @@ export function portalShifts(db: Query, person: number, now: string) {
     SELECT s.*,${replies},phase.starts_in_future,true AS ends_in_future,membership.offered,
       membership.closed_invitation,
       s.visibility='pool' OR (s.visibility='invite' AND i.shift IS NOT NULL AND i.declined_at IS NULL) AS assignment_detail_visible
-    FROM active_shifts s ${ownReplies}
+    FROM active_shifts s ${ownReplies()}
     CROSS JOIN LATERAL (SELECT s.starts::timestamptz>$2::timestamptz AS starts_in_future) phase
     CROSS JOIN LATERAL (SELECT
       phase.starts_in_future AND s.cancelled_at IS NULL AND (s.visibility='pool' OR
@@ -38,7 +38,7 @@ export async function hasPortalHistory(db: Query, person: number, now: string) {
 }
 
 export type HistoryPosition = { starts: string; id: number };
-export type HistoricalPortalShift = PortalShift & { cursor_start: string };
+export type HistoricalPortalShift = PortalShift & { cursor_start: string; reply_answers: string | null };
 
 export const historyPageSize = 20;
 
@@ -53,10 +53,10 @@ export async function personalHistoryForSession(db: Query, person: number, sessi
       WHERE ($3::timestamptz IS NULL OR s.starts::timestamptz<$3 OR (s.starts::timestamptz=$3 AND s.id>$4))
       ORDER BY s.starts::timestamptz DESC,s.id LIMIT $5
   ), selected_shifts AS MATERIALIZED (
-    SELECT s.*,${replies},false AS starts_in_future,false AS ends_in_future,false AS offered,
+    SELECT s.*,${replies},r.answers AS reply_answers,false AS starts_in_future,false AS ends_in_future,false AS offered,
       ${closedInvitation} AS closed_invitation,false AS assignment_detail_visible,
       to_char(s.starts::timestamptz AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_start
-    FROM history_page s ${ownReplies}
+    FROM history_page s ${ownReplies(true)}
   ) SELECT EXISTS (SELECT 1 FROM viewer) AS allowed,
     coalesce(json_agg(history ORDER BY starts::timestamptz DESC,id),'[]'::json) AS entries
     FROM (${shiftsFrom('selected_shifts')}) history`, [person,asOf,after?.starts ?? null,after?.id ?? null,historyPageSize+1,session]);
