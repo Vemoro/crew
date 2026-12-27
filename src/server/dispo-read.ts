@@ -40,7 +40,7 @@ export function planningEvents(db: Query, now: string, { event, shift, history =
         JOIN people p ON p.id=d.person WHERE d.shift=slot.id) entry
     ),'[]'::json) AS decisions FROM (${shiftsFrom('selected_shifts')}) slot LEFT JOIN shifts next ON next.predecessor=slot.id
     ), shifts_by_event AS (
-      SELECT event,json_agg(planned ORDER BY starts,id) AS shifts FROM planned GROUP BY event
+      SELECT event,json_agg(planned ORDER BY starts::timestamptz,id) AS shifts FROM planned GROUP BY event
     ), shift_metadata AS (
       SELECT event,bool_or(cancelled_at IS NOT NULL OR ends::timestamptz<=$1::timestamptz) AS has_history
       FROM shifts WHERE ($2 IS NULL OR event=$2) AND ($3 IS NULL OR event IN (SELECT event FROM shifts_by_event)) GROUP BY event

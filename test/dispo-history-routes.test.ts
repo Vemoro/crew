@@ -105,3 +105,80 @@ test('Dispo-Verlauf wahrt Vorlagen, Terminlinks, Rückwege und Zugriffsgrenzen',
   assert.match((await visit('/dispo/verlauf/10?schicht=12',200,dispo)).html,/Vorgängerschicht #11/);
   assert.match((await visit(url(11),200,dispo)).html,/Nachfolgeschicht #12/);
 });
+
+test('Dispo sortiert Schichtkarten und Korrekturliste nach Zeitpunkt und ID', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const oldSecret = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = 'synthetic-dispo-order-session-signing';
+  t.after(() => {
+    if (oldSecret === undefined) delete process.env.CREW_AUTH_SECRET;
+    else process.env.CREW_AUTH_SECRET = oldSecret;
+  });
+  const password = 'synthetic-order-test-password';
+  const admin = await seedPerson(pool,'dispo@example.test','Dispo Beispiel',password,'admin');
+  const staff = await seedPerson(pool,'mira@example.test','Mira Nord',password);
+  const before = '2099-07-15T08:00:00Z';
+  const end = '2099-07-15T12:00:00.123456Z';
+  await pool.query(`INSERT INTO events(id,title,location) VALUES
+    (10,'Stadtfest','Musterhalle'),(20,'Markt','Musterplatz');
+    INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility,cancelled_at) VALUES
+      (20,10,'Z-Schreibweise','2099-07-15T10:00:00Z','${end}',2,8000,'[]','[]','pool',NULL),
+      (25,10,'Identischer Starttext','2099-07-15T10:00:00Z','${end}',2,8000,'[]','[]','pool',NULL),
+      (10,10,'Gleicher UTC-Start','2099-07-15T11:00:00+01:00','${end}',2,8000,'[]','[]','pool',NULL),
+      (30,10,'Früherer UTC-Start','2099-07-15T12:00:00+03:00','${end}',2,8000,'[]','[]','pool',NULL),
+      (40,10,'Zurückgenommen','2099-07-16T08:00:00Z','2099-07-16T12:00:00Z',2,8000,'[]','[]','pool','2099-07-14T10:00:00Z'),
+      (50,20,'Anderer Einsatz aktiv','2099-07-15T09:00:00Z','${end}',2,8000,'[]','[]','pool',NULL),
+      (60,20,'Anderer Einsatz im Verlauf','2099-07-14T09:00:00Z','2099-07-14T12:00:00Z',2,8000,'[]','[]','pool',NULL);`);
+  await pool.query("INSERT INTO responses(shift,person,status,answers) VALUES (10,$1,'interested','[]')",[staff.id]);
+
+  let now = before;
+  const observed: typeof pool = Object.create(pool);
+  observed.query = ((sql: string, values: unknown[] = []) => sql.includes('to_char(statement_timestamp()')
+    ? pool.query('SELECT $1::text AS time',[now]) : pool.query(sql,values)) as typeof pool.query;
+  const origin = 'http://localhost:8080';
+  const handle = createCrewHandler(observed,pool,webConfig({ CREW_ORIGIN:origin }),'Europe/Berlin');
+  const login = async (email: string) => {
+    const response = await handle(new Request(origin+'/anmelden',{
+      method:'POST', headers:{ Origin:origin }, body:encodeForm({ email,password }),
+    }));
+    assert.equal(response.status,303);
+    return response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+  };
+  const dispo = await login(admin.email);
+  const member = await login(staff.email);
+  const get = async (path: string, expected: number, cookie: string) => {
+    const response = await handle(new Request(origin+path,{ headers:{ Cookie:cookie } }));
+    assert.equal(response.status,expected,path);
+    return response.text();
+  };
+  const cards = (html: string) => [...html.matchAll(/<div class="shift" id="shift-(\d+)"[^>]*><h3>([^<]+)<\/h3>/g)]
+    .map(([,id,title]) => [Number(id),title]);
+  const article = (html: string, event: number) => html.split(`<article id="event-${event}"`)[1]?.split('</article>')[0] ?? '';
+  const order = [[30,'Früherer UTC-Start'],[10,'Gleicher UTC-Start'],[20,'Z-Schreibweise'],[25,'Identischer Starttext']];
+  const shifts = (await pool.query('SELECT * FROM shifts ORDER BY id')).rows;
+  const replies = (await pool.query('SELECT * FROM responses ORDER BY shift,person')).rows;
+
+  const home = await get('/dispo',200,dispo);
+  const selected = article(home,10);
+  assert.deepEqual(cards(selected),order);
+  assert.deepEqual(cards(article(home,20)),[[50,'Anderer Einsatz aktiv']]);
+  const correction = /Die Änderung betrifft diese Schichten<\/p><ul>(.*?)<\/ul>/s.exec(selected)?.[1] ?? '';
+  assert.deepEqual([...correction.matchAll(/<li>([^<]+) · [^<]+<\/li>/g)].map(([,title]) => title),order.map(([,title]) => title));
+  assert.deepEqual(cards(await get('/dispo/verlauf/10',200,dispo)),[[40,'Zurückgenommen']]);
+  await pool.query("UPDATE events SET reference='Unabhängige Änderung' WHERE id=20");
+  assert.deepEqual(cards(article(await get('/dispo',200,dispo),10)),order);
+
+  now = '2099-07-15T12:00:00.123455Z';
+  assert.deepEqual(cards(article(await get('/dispo',200,dispo),10)),order);
+  now = end;
+  assert.deepEqual(cards(article(await get('/dispo',200,dispo),10)),[]);
+  assert.deepEqual(cards(await get('/dispo/verlauf/10',200,dispo)),[...order,[40,'Zurückgenommen']]);
+  assert.deepEqual(cards(await get('/dispo/verlauf/20',200,dispo)),[[60,'Anderer Einsatz im Verlauf'],[50,'Anderer Einsatz aktiv']]);
+  for (const cookie of ['',member]) {
+    assert.deepEqual(cards(await get('/dispo',303,cookie)),[]);
+    assert.deepEqual(cards(await get('/dispo/verlauf/10',404,cookie)),[]);
+  }
+  assert.deepEqual((await pool.query('SELECT * FROM shifts ORDER BY id')).rows,shifts);
+  assert.deepEqual((await pool.query('SELECT * FROM responses ORDER BY shift,person')).rows,replies);
+});
