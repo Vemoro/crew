@@ -170,6 +170,7 @@ function Offer({ shift, missing, timezone, repeated, query }: {
   const identifier = `Schicht #${shift.id}`;
   const label = `${action}: ${staffShiftLabel(shift, timezone)}${repeated ? ` · ${identifier}` : ''}`;
   return <>{repeated && <p className="muted">{identifier}</p>}
+    {shift.visibility === 'invite' && <p>Persönliche Einladung</p>}
     {missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
     <a href={`/schichten/${shift.id}${query}`} aria-label={label}>{action}</a></>;
 }
@@ -363,6 +364,7 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   return page({ user, formContext, title: shift.title, children: <><a href={`/${query}#schichten`}>
     {query ? 'Zur gefilterten Schichtliste' : 'Alle offenen Schichten'}</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/>
+    {invitation && !hasActiveReply && <p>Persönliche Einladung</p>}
     <AssignmentConflicts shifts={shift.conflicts} timezone={timezone} href={`/${query}#einteilungen`}/>
     <Alert focus={Boolean(reopen || failure?.invalidCount)} message={answerIndex === undefined ? alert : undefined}/>
     {released && <p><Status state="released"/></p>}
