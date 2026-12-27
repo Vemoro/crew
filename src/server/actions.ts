@@ -1,3 +1,4 @@
+import { planningShiftPath } from '../planning-links';
 import { readDeskDraft } from './desk-projects';
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
@@ -217,8 +218,11 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     case '/dispo/platz-freigeben': {
       const shift = id(form, 'shift');
       const revision = id(form, 'revision');
-      if (path === '/dispo/schicht-zuruecknehmen') await cancelShift(db, shift, revision);
-      else await releasePlace(db, shift, id(form, 'person'), revision);
+      if (path === '/dispo/schicht-zuruecknehmen') {
+        await cancelShift(db, shift, revision);
+        return planningShiftPath(shift);
+      }
+      await releasePlace(db, shift, id(form, 'person'), revision);
       return `/dispo#shift-${shift}`;
     }
     case '/dispo/kontozugang': {

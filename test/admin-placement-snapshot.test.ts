@@ -22,7 +22,7 @@ test('Dispo zeigt Bestätigungen und Belegung einer Schicht am selben Lesestand'
   let shiftRead = false;
   const query = async (sql: string, values: unknown[] = []) => {
     const result = await pool.query(sql, values);
-    if (!shiftRead && sql.includes('FROM shifts s JOIN events')) {
+    if (!shiftRead && sql.includes('FROM selected_shifts s JOIN events')) {
       shiftRead = true;
       await writeTransaction(pool, db => assign(db, 11, mira.id, 1, timezone));
     }

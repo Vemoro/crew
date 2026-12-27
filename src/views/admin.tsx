@@ -1,4 +1,7 @@
 import { newShiftAttempt } from '../server/shift-attempt';
+import { planningHistoryPath, planningShiftPath } from '../planning-links';
+import { CancelPlanningShift, cancelPlanningShiftPage } from './cancel-planning-shift';
+import { planningEvents, planningTemplates, type NamedReply, type PlanningShift } from '../server/dispo-read';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { readStaffFilters, reviewStaffFilter, staffFilterQuery } from '../server/staff-filters';
@@ -6,14 +9,13 @@ import { readDatabaseTime, rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import type { DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
-import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
-  type CrewEvent, type OverviewShift, type Reply, type Requirement, type Shift } from '../server/planning';
+import { assignmentOverlapNotice, missingQualifications, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
 import { templateState } from './shift-template';
 import { InvitationWithdrawals } from './invitation-withdrawals';
 import { FreePlaceFilter, hasFreePlaces, planningPath, StaffFilters } from './admin-filters';
 import { loadProofSnapshot, proofSnapshotColumns, type ProofSnapshot } from './staff';
-import { PlacementDecisions, type PlacementDecision } from './placement-decisions';
+import { PlacementDecisions } from './placement-decisions';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, ambiguousShiftIds, date, page, valueOf, visibleText } from './ui';
 
@@ -23,7 +25,7 @@ export interface Failure extends ShiftFormFailure {
 }
 type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
   & { application_revision: number; proofs: ProofSnapshot | null };
-type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
+type InvitationStaff = Pick<Person,'id'|'name'|'email'|'status'|'access_suspended'>;
 
 async function staffReview(db: Query, person: Staff, formContext: string, today: string, options: {
   failure?: Failure; selected: boolean; reviewTarget?: string; staffFilter: string;
@@ -95,7 +97,7 @@ function Correction({ event, shifts, timezone, formContext, failure }: {
       <Submit>Angaben aktualisieren</Submit></Form></details>;
 }
 
-function Invitation({ shift, staff, formContext }: { shift: Shift; staff: Staff[]; formContext: string }) {
+function Invitation({ shift, staff, formContext }: { shift: Shift; staff: InvitationStaff[]; formContext: string }) {
   const id = `invite-${shift.id}`;
   return <><div className="secondary"><button type="button" data-open-dialog={id}>Poolmitglied einladen</button></div>
     <dialog id={id} aria-labelledby={`${id}-title`}><h3 id={`${id}-title`}>Poolmitglied einladen</h3>
@@ -109,7 +111,7 @@ function Invitation({ shift, staff, formContext }: { shift: Shift; staff: Staff[
 
 function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQualification, missing, formContext, conflictBase }: {
   shift: Shift; response: NamedReply; personLabel: string; shiftLabel: string;
-  upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string; conflictBase: string;
+  upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string; conflictBase?: string;
 }) {
   const answers = JSON.parse(response.answers) as string[];
   const questions = JSON.parse(shift.questions) as string[];
@@ -125,7 +127,7 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
     {response.status === 'interested' && missing.length > 0 && <p>Fehlende Nachweise: {missing.join(', ')}</p>}
     {response.status === 'interested' && upcoming && response.conflicting_shift !== null &&
-      <AssignmentConflict hint={`assignment-conflict-${shift.id}-${response.person}`} href={`${conflictBase}#shift-${response.conflicting_shift}`}
+      <AssignmentConflict hint={`assignment-conflict-${shift.id}-${response.person}`} href={conflictBase === undefined ? planningShiftPath(response.conflicting_shift) : `${conflictBase}#shift-${response.conflicting_shift}`}
         showAction={canConfirm} label={`Besetzung bestätigen: ${target}`}/>}
     {canConfirm && response.conflicting_shift === null &&
       <Form action="/dispo/einteilen"><ReplyFields shift={shift} response={response} formContext={formContext}/>
@@ -162,40 +164,7 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
-type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
-type PlanningShift = OverviewShift & {
-  replies: NamedReply[]; invited: InvitedPerson[]; decisions: PlacementDecision[]; predecessor: number | null; successor: number | null;
-};
-type PlanningEvent = CrewEvent & { desk_origin?: string; desk_project?: string; shifts: PlanningShift[] };
-
-function planningEvents(db: Query, now: string) {
-  return rows<PlanningEvent>(db, `WITH planned AS (
-    SELECT slot.*,next.id AS successor,slot.starts::timestamptz>$1::timestamptz AS starts_in_future,
-      slot.ends::timestamptz>$1::timestamptz AS ends_in_future,coalesce((
-    SELECT json_agg(reply ORDER BY CASE reply.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,reply.name)
-    FROM (SELECT r.*,p.name,p.email,p.access_suspended,
-      CASE WHEN r.status='interested' THEN
-        (SELECT planned.id ${assignmentOverlapQuery('slot.ends', 'slot.starts')} AND booked.person=r.person ORDER BY planned.starts,planned.id LIMIT 1)
-      END AS conflicting_shift
-      FROM responses r JOIN people p ON p.id=r.person WHERE r.shift=slot.id) reply
-    ),'[]'::json) AS replies,coalesce((
-    SELECT json_agg(invited ORDER BY invited.name,invited.id)
-    FROM (SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
-      FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=slot.id) invited
-    ),'[]'::json) AS invited,coalesce((
-      SELECT json_agg(entry ORDER BY entry.id)
-      FROM (SELECT d.id,d.person,d.decision,d.occurred_at,p.name FROM placement_decisions d
-        JOIN people p ON p.id=d.person WHERE d.shift=slot.id) entry
-    ),'[]'::json) AS decisions FROM (${shiftQuery}) slot LEFT JOIN shifts next ON next.predecessor=slot.id
-    ), shifts_by_event AS (
-      SELECT event,json_agg(planned ORDER BY starts) AS shifts FROM planned GROUP BY event
-    )
-    SELECT e.*,d.origin AS desk_origin,d.project AS desk_project,coalesce(s.shifts,'[]'::json) AS shifts
-    FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id
-    LEFT JOIN shifts_by_event s ON s.event=e.id ORDER BY e.id DESC`, [now]);
-}
-
-async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, conflictBase: string, failure?: Failure) {
+async function planningShift(db: Query, shift: PlanningShift, staff: InvitationStaff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure, conflictBase?: string) {
   const { replies: responses, invited } = shift;
   const upcoming = shift.starts_in_future && !shift.cancelled_at && !failure?.shiftStarted;
   const needsQualification = shift.ends_in_future && !shift.cancelled_at;
@@ -207,7 +176,7 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
   const label = shiftLabel(shift, timezone, title);
   const replied = new Set(responses.map(response => response.person));
-  const invitedLabel = (person: InvitedPerson) => invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
+  const invitedLabel = (person: PlanningShift['invited'][number]) => invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
     ? `${person.name} (${person.email})` : person.name;
   const unanswered = invited.filter(person => !person.declined && !replied.has(person.id)).map(person => ({
     ...person, label: invitedLabel(person),
@@ -226,15 +195,14 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
   }
   const draftFieldError = failure?.type === 'draft-edit' && (failure.field || failure.timeErrors);
   const alert = draftFieldError && !editableDraft ? 'Der Schichtentwurf kann nicht mehr bearbeitet werden. Prüfe den aktuellen Stand.' : failure?.message;
-  const cancelId = `cancel-dispo-${shift.id}`;
   const cancelLabel = repeated ? shiftLabel(shift, timezone) : label;
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={-1} key={shift.id}><h3>{title}</h3>
     <Alert message={audienceError || (draftFieldError && editableDraft) ? undefined : alert}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/>{running && <> <Status state="running"/></>}</p>
     <ShiftFacts shift={shift} timezone={timezone}/>
     {shift.cancelled_at && <p className="facts"><strong>Frühere Belegung</strong> · {shift.filled} von {shift.slots} Plätzen</p>}
-    {shift.predecessor && <p><a href={`${conflictBase}#shift-${shift.predecessor}`}>Vorgängerschicht #{shift.predecessor}</a></p>}
-    {shift.successor && <p><a href={`${conflictBase}#shift-${shift.successor}`}>Nachfolgeschicht #{shift.successor}</a></p>}
+    {shift.predecessor && <p><a className="planning-link" href={planningShiftPath(shift.predecessor)}>Vorgängerschicht #{shift.predecessor}</a></p>}
+    {shift.successor && <p><a className="planning-link" href={planningShiftPath(shift.successor)}>Nachfolgeschicht #{shift.successor}</a></p>}
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     <p><a href={`/dispo?einsatz=${shift.event}&schichtvorlage=${shift.id}#schicht-anlegen-${shift.event}`}
       aria-label={`${label} als Vorlage verwenden`}>Als Vorlage verwenden</a></p>
@@ -254,16 +222,7 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
     {upcoming && shift.visibility === 'invite' && <InvitationWithdrawals people={unanswered} shift={shift.id} shiftLabel={label} formContext={formContext}/>}
     {upcoming && shift.visibility !== 'draft' && <p><a href={`/dispo/nachfolgetermin?schicht=${shift.id}`}
       aria-label={`Nachfolgetermin vorbereiten: ${label}`}>Nachfolgetermin vorbereiten</a></p>}
-    {upcoming && <Confirmation id={cancelId} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
-      toggleLabel={`Schicht zurücknehmen: ${cancelLabel} · Schicht #${shift.id}`} descriptionId={`${cancelId}-folge`}
-      action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"
-      detail={<div id={`${cancelId}-folge`}>
-        <p><strong>{cancelLabel}</strong> bis {date(shift.ends, timezone)}{' · '}Schicht #{shift.id}</p>
-        <p>{shift.filled} von {shift.slots} Plätzen besetzt</p>
-        <p>Die Schicht ist anschließend für weitere Bewerbungen und Einteilungen geschlossen. Die erwartete Vergütung entfällt im Portal.</p>
-      </div>}>
-      <Hidden name="shift" value={shift.id}/><Hidden name="revision" value={shift.placement_revision}/>
-      <Hidden name="formContext" value={formContext}/></Confirmation>}
+    {upcoming && <CancelPlanningShift shift={shift} label={cancelLabel} timezone={timezone} context={formContext}/>}
     {upcoming && shift.visibility === 'invite' && (available.length > 0 ? <Invitation shift={shift} staff={available} formContext={formContext}/>
       : <Empty>{eligible.length ? 'Alle einladbaren Poolmitglieder sind bereits eingeladen.'
         : 'Zurzeit kann kein Poolmitglied eingeladen werden.'}</Empty>)}
@@ -315,13 +274,13 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const now = readingTime?.toISOString() ?? await readDatabaseTime(db);
   const staffFilters = readStaffFilters(filters);
   const { query, status, proofPending } = staffFilters;
-  const [staff,events] = await Promise.all([
+  const [staff,events,templates] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
       CASE WHEN $1 AND EXISTS (
         SELECT 1 FROM qualification_requests request WHERE request.person=people.id AND request.state='submitted'
       ) THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`, [proofPending]),
-    planningEvents(db, now),
+    planningEvents(db, now), planningTemplates(db, filters),
   ]);
   const shifts = events.flatMap(event => event.shifts);
   const needle = query.toLocaleLowerCase('de-DE');
@@ -343,14 +302,11 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const ambiguous = ambiguousShiftIds(shifts, shift => shiftLabel(shift, timezone));
   const eventViews = await Promise.all(events.map(async event => {
     const selected = event.shifts;
-    const active = onlyFree ? selected.filter(hasFreePlaces) : selected.filter(shift => !shift.cancelled_at && shift.ends_in_future);
-    const template = templateState(event, events, shifts, filters);
+    const active = onlyFree ? selected.filter(hasFreePlaces) : selected;
+    const template = templateState(event, events, templates, filters);
     if (onlyFree && !active.length && !template.prepared) return null;
-    const history = onlyFree ? [] : selected.filter(shift => shift.cancelled_at || !shift.ends_in_future);
-    const renderShift = (shift: PlanningShift) => planningShift(db,shift,staff,timezone,formContext,
-      ambiguous.has(shift.id), conflictBase,
-      failure?.shift === shift.id ? failure : undefined);
-    const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
+    const activeViews = await Promise.all(active.map(shift => planningShift(db,shift,staff,timezone,formContext,
+      ambiguous.has(shift.id), failure?.shift === shift.id ? failure : undefined, conflictBase)));
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       {event.desk_project && <p><a href={event.desk_origin + '/#projects/' + event.desk_project}>Desk-Projekt öffnen</a></p>}
@@ -358,17 +314,16 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id, template.template)}
-        formContext={formContext} state={template} hasOtherTemplates={selected.length < shifts.length}
+        formContext={formContext} state={template} hasOtherTemplates={events.some(other => other.id !== event.id && other.has_shifts)}
         failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
-      {historyViews.length > 0 && <details data-shift-history="true" open={history.some(shift => shift.id === failure?.shift)}>
-        <summary>Frühere und zurückgenommene Schichten</summary>{historyViews}</details>}</article>;
+      {!onlyFree && event.has_history && <p><a className="planning-link" href={planningHistoryPath(event.id)}>Frühere und zurückgenommene Schichten</a></p>}</article>;
   }));
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
   return page({ user, formContext, title: 'Disposition', adminSectionPath: onlyFree ? '' : undefined, children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
     {failure?.event && (failure.type === 'reference'
       ? <p><a href={`#${failure.field === 'reference' ? 'reference-input' : 'event-reference'}-${failure.event}`}>Zur externen Referenz mit der Fehlermeldung</a></p>
       : <p><a href={`#event-${failure.event}`}>{failure.type === 'correction' ? 'Zur Korrektur' : 'Zum Schichtformular'} mit der Fehlermeldung</a></p>)}
-    {failure?.shift && <p><a href={`#shift-${failure.shift}`}>Zur Schicht mit der Fehlermeldung</a></p>}
+    {failure?.shift && <p><a href={shifts.some(shift => shift.id === failure.shift) ? `#shift-${failure.shift}` : planningShiftPath(failure.shift)}>Zur Schicht mit der Fehlermeldung</a></p>}
     {failure?.person && <p><a href={`#person-${failure.person}`}>Zum Personalprofil mit der Fehlermeldung</a></p>}
     {newEventFailure && <p><a href="#neuer-einsatz">Zum Einsatzformular mit der Fehlermeldung</a></p>}
     <div className="overview"><div><span className="muted">Bewerbungen in Prüfung</span><strong>{staff.filter(p => p.status === 'pending').length}</strong></div>
@@ -383,4 +338,30 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       {(events.length > 0 || onlyFree) && <FreePlaceFilter staffQuery={listFilter} onlyFree={onlyFree}/>}
       {onlyFree && !shifts.some(hasFreePlaces) && <Empty>Keine künftige veröffentlichte Schicht mit freien Plätzen passt zur Auswahl.</Empty>}
       {eventViews}</Box></> });
+}
+
+export async function adminShiftPage(db: Query, user: Person, timezone: string, formContext: string,
+  scope: { event?: number; shift?: number; history?: boolean; cancellation?: boolean }, failure?: Failure, readingTime?: Date) {
+  const [event] = await planningEvents(db, readingTime?.toISOString() ?? await readDatabaseTime(db), scope);
+  if (!event) return;
+  const { shifts } = event;
+  if (scope.cancellation) {
+    const [target] = shifts;
+    if (!target?.starts_in_future || target.cancelled_at) return;
+    return cancelPlanningShiftPage(user, target, shiftLabel(target, timezone), timezone, formContext);
+  }
+  const inviting = shifts.some(shift => shift.visibility === 'invite' && shift.starts_in_future && !shift.cancelled_at);
+  const staff = inviting ? await rows<InvitationStaff>(db,
+    "SELECT id,name,email,status,access_suspended FROM people WHERE role='staff' AND status='active' ORDER BY name,id") : [];
+  const repeated = ambiguousShiftIds(shifts, shift => shiftLabel(shift, timezone));
+  const cards = await Promise.all(shifts.map(shift => planningShift(db, shift, staff, timezone, formContext, repeated.has(shift.id), failure)));
+  const title = scope.shift ? 'Schicht' : 'Frühere und zurückgenommene Schichten';
+  return page({ user, formContext, title, children: <>
+    <h1>{title}</h1>
+    <p><a className="planning-link" href={`/dispo#event-${event.id}`}>Zum Einsatz</a></p>
+    {scope.shift && event.has_history && <p><a className="planning-link" href={planningHistoryPath(event.id)}>Frühere und zurückgenommene Schichten</a></p>}
+    {failure && <p><a href={`#shift-${scope.shift}`}>Zur Schicht mit der Fehlermeldung</a></p>}
+    <Box title={event.title}><p className="muted">{event.location}</p>
+      {cards.length ? cards : <Empty>Für diesen Einsatz gibt es noch keinen Schichtverlauf.</Empty>}</Box>
+  </> });
 }

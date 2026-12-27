@@ -52,7 +52,10 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   assert.match(panel(after, 12), /mira\.1@example\.test/);
   assert.match(panel(after, 12), /mira\.2@example\.test/);
   for (const id of [11,12]) assert.doesNotMatch(panel(after, id), /gesperrt@example|offen@example|dispo@example/);
-  for (const id of [13,14,15]) assert.doesNotMatch(panel(after, id), /Poolmitglied einladen/);
+  for (const id of [13,14]) assert.doesNotMatch(panel(after, id), /Poolmitglied einladen/);
+  assert.doesNotMatch(after,/id="shift-15"/);
+  const history = await (await visit('/dispo/verlauf/10', admin)).text();
+  assert.doesNotMatch(panel(history, 15), /Poolmitglied einladen/);
   assert.deepEqual((await pool.query(`SELECT placement_revision, (SELECT count(*)::integer FROM invitations WHERE shift=11) AS invites,
     (SELECT count(*)::integer FROM responses WHERE shift=11 AND status='assigned') AS places FROM shifts WHERE id=11`)).rows,
   [{ placement_revision: 2, invites: 1, places: 1 }]);

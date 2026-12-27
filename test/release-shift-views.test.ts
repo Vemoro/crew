@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adminHome } from '../src/views/admin';
+import { adminHome, adminShiftPage } from '../src/views/admin';
 import { staffHome } from '../src/views/staff';
 import { createTestDatabase, seedPerson } from './runtime';
 
@@ -28,11 +28,13 @@ test('Disposition kennzeichnet veröffentlichte Schichten an den Zeitgrenzen', a
   assert.match(card(during, 11), /Im Pool sichtbar[^]*Läuft/);
   assert.match(card(during, 12), /Nur auf Einladung[^]*Läuft/);
   assert.match(card(during, 13), /Entwurf/);
-  assert.match(card(during, 14), /Schicht zurückgenommen/);
-  assert.doesNotMatch(card(during, 13) + card(during, 14), /Läuft/);
+  const archive = await adminShiftPage(pool, admin, timezone, context, { event:10, history:true }, undefined, new Date('2099-08-01T10:00:00Z'));
+  assert.match(card(archive ?? '', 14), /Schicht zurückgenommen/);
+  assert.doesNotMatch(card(during, 13) + card(archive ?? '', 14), /Läuft/);
   const ended = await render('2099-08-01T11:00:00.000Z');
   assert.doesNotMatch(ended, />Läuft</);
-  assert.match(ended, /Frühere und zurückgenommene Schichten[^]*id="shift-11"/);
+  assert.match(ended, /Frühere und zurückgenommene Schichten/);
+  assert.doesNotMatch(ended, /id="shift-11"/);
 });
 
 test('Personal kann die Detail-Links gleich benannter sichtbarer Angebote zuordnen', async t => {

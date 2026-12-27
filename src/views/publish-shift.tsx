@@ -1,3 +1,4 @@
+import { planningShiftPath } from '../planning-links';
 import type { Person } from '../server/auth';
 import type { Shift } from '../server/planning';
 import { date, Form, Hidden, page, Submit } from './ui';
@@ -13,7 +14,7 @@ export function publishShiftPreview(user: Person, shift: number, revision: numbe
     <p>{audience === 'pool' ? 'Die Schicht ist anschließend für den aktiven Pool sichtbar.'
       : 'Die Schicht wird erst für einzeln eingeladene Personen sichtbar.'}</p>
     <div className="dialog-actions">
-      <form method="get" action={`/dispo#shift-${shift}`}><button className="quiet" type="submit" data-confirmation-cancel autoFocus>Abbrechen</button></form>
+      <form method="get" action={planningShiftPath(shift)}><button className="quiet" type="submit" data-confirmation-cancel autoFocus>Abbrechen</button></form>
       <Form action="/dispo/sichtbarkeit"><Hidden name="shift" value={shift}/><Hidden name="publishAudience" value={audience}/>
         <Hidden name="revision" value={revision}/>
         <Hidden name="formContext" value={formContext}/>

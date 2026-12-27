@@ -1,4 +1,5 @@
 import type { CrewEvent, Requirement, Shift } from '../server/planning';
+import type { TemplateShift } from '../server/dispo-read';
 import { storedLocalTime, type ShiftTimeErrors } from '../server/shift-time';
 import { ShiftTimeField } from './shift-time';
 import { emptyDraftLink, templateEventLabel, TemplateSelector, type templateState } from './shift-template';
@@ -63,7 +64,7 @@ function ShiftFields({ timezone, form, failure }: { timezone: string; form?: For
     </>;
 }
 
-function copyDraftFields(shift: Shift) {
+function copyDraftFields(shift: TemplateShift) {
   const form = new FormData();
   form.set('title', shift.title);
   form.set('slots', String(shift.slots));

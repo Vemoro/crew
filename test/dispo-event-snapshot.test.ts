@@ -84,7 +84,7 @@ test('Dispo liest Einsatzkopf, Korrekturformular und Schichten aus demselben Sta
     assert.match(form(html),new RegExp(`name="revision" value="${revision}"`));
     assert.match(shift(html,11),new RegExp(`class="muted">${location} ·`));
     assert.match(shift(html,12),/class="muted">Alte Musterhalle ·/);
-    assert.match(shift(html,13),/class="muted">Alte Musterhalle ·/);
+    assert.doesNotMatch(html,/id="shift-13"/);
     assert.ok(html.includes(`href="${deskOrigin}/#projects/${projectId}"`));
     assert.match(html,/id="event-20"[^>]*><h3>Ohne Schicht<\/h3>/);
   }
@@ -102,6 +102,7 @@ test('Dispo liest Einsatzkopf, Korrekturformular und Schichten aus demselben Sta
   await visit(correctionPath,422,undefined,stale);
   const saved = await pool.query('SELECT location,instructions,revision FROM events WHERE id=10');
   assert.deepEqual(saved.rows,[{ location:'Neue Musterhalle',instructions:'Tor Neu',revision:2 }]);
+  assert.match(shift((await visit('/dispo/verlauf/10',200,admin)).html,13),/class="muted">Alte Musterhalle ·/);
   const historical = await pool.query(`SELECT id,location,instructions FROM (${shiftQuery}) s WHERE id IN (12,13) ORDER BY id`);
   assert.deepEqual(historical.rows,[12,13].map(id => ({ id,location:'Alte Musterhalle',instructions:'Tor Alt' })));
   const own = (await visit('/',200,staff)).html;

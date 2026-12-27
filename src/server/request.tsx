@@ -1,9 +1,9 @@
 import { isCalendarDate } from './calendar';
 import type { Pool } from 'pg';
 import { passwordView } from '../views/account';
-import { adminHome, type Failure } from '../views/admin';
+import { adminHome, adminShiftPage, type Failure } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
-import { cancelledShiftView } from '../views/cancelled-shift';
+import { serveShift } from './shift-pages';
 import { page } from '../views/ui';
 import { publishShiftPreview, type PublishDraft } from '../views/publish-shift';
 import { replacementPath } from '../views/shift-replacement';
@@ -11,7 +11,7 @@ import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
-import { eventCreationRequest, field, formSessionContext, id, readForm, requireFormSession } from './forms';
+import { eventCreationRequest, field, formSessionContext, id, readForm, recordId, requireFormSession } from './forms';
 import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
 import { createReadinessHandler } from './readiness';
@@ -98,11 +98,6 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Prüfe den Nachweis erneut im aktuellen Personalprofil.');
   }
-}
-
-function recordId(value: unknown) {
-  const id = Number(value);
-  return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
 }
 
 function returnShift(value: unknown) {
@@ -238,17 +233,6 @@ async function serveEvidence(db: Pool, path: string, user: Person | undefined, f
   }
 }
 
-async function serveShift(db: Pool, path: string, user: Person | undefined, timezone: string, context: string, respond: ReturnType<typeof createResponder>) {
-  const shift = recordId(/^\/schichten\/(\d+)$/.exec(path)?.[1]);
-  if (!shift) return undefined;
-  if (!user) return respond(null, 303, { Location: `/anmelden?schicht=${shift}` });
-  if (user.role === 'staff' && user.status === 'active') {
-    const body = await shiftView(db, user, shift, timezone, context)
-      ?? await cancelledShiftView(db, user, shift, timezone, context);
-    if (body) return respond(body, 200);
-  }
-}
-
 async function deskPreview(pool: Pool, session: string, user: Person | undefined, form: FormData,
   timezone: string, desk: DeskConfig | undefined, secret: string) {
   requireInput(user?.role === 'admin', 'Der Desk-Abruf ist nur für die Dispo verfügbar.');
@@ -275,6 +259,10 @@ async function renderPlanningFailure(pool: Pool, user: Person | undefined, path:
   if (user?.role !== 'admin' || !form) return;
   const details = await adminFailure(pool, path === '/dispo/desk-projekt' ? '/dispo/einsatz' : path, form, error);
   if (!details) return;
+  if (details.shift) {
+    const target = await adminShiftPage(pool, user, timezone, context, { shift: details.shift }, details);
+    if (target) return target;
+  }
   if (path === '/dispo/desk-projekt') details.form?.delete('creationRequest');
   const attempt = eventCreationRequest(form);
   const draft = path === '/dispo/einsatz' && attempt ? readDeskDraft(form, attempt, context, secret) : undefined;
@@ -289,7 +277,7 @@ function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, tim
     if (path === '/konto/passwort') return user ? respond(passwordView(user, context), 200) : redirect('/anmelden');
     const evidence = await serveEvidence(pool, path, user, context, respond);
     if (evidence) return evidence;
-    const shift = await serveShift(pool, path, user, timezone, context, respond);
+    const shift = await serveShift(pool, path, user, timezone, context, respond, query);
     if (shift) return shift;
     if (path === replacementPath && user?.role === 'admin') {
       const body = await getShiftReplacement(pool, user, context, timezone, recordId(query.get('schicht')));
