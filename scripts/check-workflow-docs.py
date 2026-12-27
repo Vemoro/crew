@@ -40,9 +40,12 @@ def check():
             "CHANGELOG.md",
             "CLAUDE.md",
             "CONTRIBUTING.md",
+            "CONTRIBUTING.en.md",
             "DESIGN.md",
             "README.md",
+            "README.en.md",
             "SECURITY.md",
+            "SECURITY.en.md",
             ".github/pull_request_template.md",
         )
     ]

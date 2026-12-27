@@ -5,7 +5,11 @@
 
 # Schichten aus dem Personalpool besetzen
 
+Deutsch · [English](README.en.md)
+
 **Crew ist die selbst gehostete Personalplanung für Teams mit wechselnden Einsätzen.** Die Dispo nimmt Personal auf, prüft Qualifikationen und besetzt Schichten. Poolmitglieder melden Interesse und sehen Zusagen, Aufgaben und erwartete Vergütung im eigenen Portal. Crew lässt sich auf dem Smartphone und Desktop als Web-App installieren.
+
+[Produktseite](https://vemoro.de/crew/) · [Schnellstart](#schnellstart) · [Releases](https://github.com/Vemoro/crew/releases) · [Mitwirken](CONTRIBUTING.md)
 
 [![Lizenz AGPL-3.0-only](docs/marke/badge-lizenz.svg)](LICENSE)
 [![Betrieb mit Docker](docs/marke/badge-betrieb.svg)](docs/installation.md#docker-compose)
@@ -19,6 +23,8 @@
 
 > [!NOTE]
 > Die aktuelle veröffentlichte Version enthält das Quellarchiv und `SHA256SUMS`. Aus dem geprüften Archiv kannst du Crew selbst installieren. [Aktueller Release](https://github.com/Vemoro/crew/releases/latest) · [Quellpaket prüfen](docs/quellpaket.md) · [Schnellstart](#schnellstart)
+
+Der 34-Sekunden-Clip zeigt Aufnahme, Schichtangebot und bestätigte Einteilung in Crew 0.1.3.0 mit fiktiven Daten. [Ablauf herunterladen (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4?raw=true)
 
 ## Warum Crew?
 
@@ -79,7 +85,7 @@ Die Aufzeichnung beginnt mit der ersten Einteilung oder Platzfreigabe nach dem U
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/ansichten/personalportal-dunkel.png">
-  <img src="docs/ansichten/personalportal-hell.png" alt="Crew-Personalportal mit gruppierter Seitenleiste, Miras bestätigter Aufbauschicht, 80 Euro erwarteter Vergütung und der Einladung zum Abbau." width="960">
+  <img src="docs/ansichten/personalportal-hell.png" alt="Crew-Personalportal mit gruppierter Seitenleiste, Miras bestätigter Aufbauschicht, 80 Euro erwarteter Vergütung und einer offenen Abbauschicht." width="960">
 </picture>
 
 [Personalportal hell](docs/ansichten/personalportal-hell.png) · [Personalportal dunkel](docs/ansichten/personalportal-dunkel.png)
@@ -103,7 +109,7 @@ export CREW_DB_PASSWORD="$(openssl rand -hex 32)"
 export CREW_AUTH_SECRET="$(openssl rand -hex 32)"
 docker compose up --build -d
 docker compose exec crew bun run migrate
-read -r -s -p 'Passwort für die Dispo eingeben: ' CREW_ADMIN_PASSWORD
+IFS= read -r -s -p 'Passwort für die Dispo eingeben: ' CREW_ADMIN_PASSWORD
 printf '\n'
 export CREW_ADMIN_PASSWORD
 docker compose run --rm -e CREW_ADMIN_PASSWORD crew bun run admin dispo@example.test "Crew Dispo"

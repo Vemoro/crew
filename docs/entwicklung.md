@@ -95,7 +95,7 @@ Der Lauf protokolliert Engine-Version und Betriebssystem. Er deckt unter anderem
 
 Auf einem Stand mit Entwicklungsdoku allein prüfe die geänderten Regeln, Verweise, Skills und Beispiele. Halte dort offen fest, welche Anwendungstests mangels Anwendung auf dieser Zielbasis nicht laufen. Für Screenshots und Beispiele nutze fiktive oder anonymisierte Angaben. Zugangsdaten und personenbezogene Daten bleiben aus Repository, Issues, Prompts und Logs heraus.
 
-Doku, Oberfläche und Beiträge werden auf Deutsch geschrieben, Code-Bezeichner auf Englisch. Eine Regel steht an einer maßgeblichen Stelle. Der Skill verweist dorthin und beschreibt den Ablauf. Vorher-Nachher-Bilder nutzen vollständige Git-Stände, gleiche Daten und Viewports sowie Hell, Dunkel und bei betroffener Bedienung Smartphone. Der [Screenshot-Skill](../.agents/skills/crew-pr-screenshots/SKILL.md) beschreibt Aufnahme und Veröffentlichung.
+Doku und Oberfläche werden auf Deutsch geschrieben. Die öffentlichen Einstiegsdokumente und GitHub-Vorlagen bieten zusätzlich Englisch an. Beiträge auf Deutsch und Englisch sind willkommen. Code-Bezeichner sind auf Englisch. Eine Regel steht an einer maßgeblichen Stelle. Der Skill verweist dorthin und beschreibt den Ablauf. Vorher-Nachher-Bilder nutzen vollständige Git-Stände, gleiche Daten und Viewports sowie Hell, Dunkel und bei betroffener Bedienung Smartphone. Der [Screenshot-Skill](../.agents/skills/crew-pr-screenshots/SKILL.md) beschreibt Aufnahme und Veröffentlichung.
 
 ## Entwicklungsrunden für Agenten
 
