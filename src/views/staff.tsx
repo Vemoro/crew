@@ -6,7 +6,7 @@ import { replyFormRevision } from '../server/forms';
 import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, portalShifts, type PortalShift, type Shift } from '../server/planning';
 import { qualificationRequestKey, type Qualification, type QualificationRequest } from '../server/qualifications';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, ambiguousShiftIds, date, money, page, valueOf, type StatusName } from './ui';
+  Submit, ambiguousShiftIds, date, money, page, shiftPeriod, valueOf, type StatusName } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -267,7 +267,7 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   if (!shift) return null;
   if (shift.declined) return page({ user, formContext, title: shift.title, children: <>
     <p className="eyebrow">{shift.event_title}</p><h1>{shift.title}</h1>
-    <p className="muted">{date(shift.starts, timezone)} bis {date(shift.ends, timezone)}</p>
+    <p className="muted">{shiftPeriod(shift, timezone)}</p>
     <p><Status state="declined"/></p>
     <Alert focus={Boolean(failure)} message={failure?.message}/><p><a href="/#bewerbungen">Zu meinen Rückmeldungen</a></p></> });
   const requirements = await missingRequirements(db, shift, user.id, timezone);
