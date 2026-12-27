@@ -9,8 +9,9 @@ export const personalHistoryPath = '/rueckmeldungen/verlauf';
 export const portalShiftStatus = (shift: PortalShift): StatusName => shift.cancelled_at ? 'cancelled'
   : shift.declined ? 'declined' : shift.released_by_dispo ? 'released' : shift.reply_status ?? 'interested';
 
-export function ReplyStatus({ shift }: { shift: PortalShift }) {
-  return <p><Status state={portalShiftStatus(shift)}/>
+export function ReplyStatus({ shift, historical = false }: { shift: PortalShift; historical?: boolean }) {
+  const state = portalShiftStatus(shift);
+  return <p><Status state={historical && shift.reply_status === 'interested' && state === 'interested' ? 'unassigned' : state}/>
     {shift.cancelled_at && shift.declined && <> <Status state="declined"/></>}</p>;
 }
 
@@ -23,7 +24,7 @@ export function personalHistoryView(user: Person, timezone: string, formContext:
     {restarted && <Alert message="Dieser Verlaufslink ist abgelaufen oder ungültig. Du siehst die neuesten Rückmeldungen."/>}
     <section aria-labelledby="personal-history-title"><ShiftList shifts={shifts} timezone={timezone} heading="h2"
       empty={continued ? 'Hier gibt es keine weiteren Rückmeldungen.' : 'Du hast keine vergangenen Rückmeldungen.'}
-      render={shift => <><ReplyStatus shift={shift}/><HistoricalAnswers shift={shift} timezone={timezone}/>{shift.cancelled_at &&
+      render={shift => <><ReplyStatus shift={shift} historical/><HistoricalAnswers shift={shift} timezone={timezone}/>{shift.cancelled_at &&
         <ResponseShiftLink shift={shift} status="cancelled" timezone={timezone}/>}</>}/>
       {(next || continued) && <nav aria-label="Verlaufsseiten">
         {continued && <p><a className="planning-link" href={personalHistoryPath}>Neueste Rückmeldungen</a></p>}
