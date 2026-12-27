@@ -216,6 +216,8 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
   }
   const draftFieldError = failure?.type === 'draft-edit' && (failure.field || failure.timeErrors);
   const alert = draftFieldError && !editableDraft ? 'Der Schichtentwurf kann nicht mehr bearbeitet werden. Prüfe den aktuellen Stand.' : failure?.message;
+  const cancelId = `cancel-dispo-${shift.id}`;
+  const cancelLabel = repeated ? shiftLabel(shift, timezone) : label;
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={-1} key={shift.id}><h3>{title}</h3>
     <Alert message={audienceError || (draftFieldError && editableDraft) ? undefined : alert}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/>{running && <> <Status state="running"/></>}</p>
@@ -237,9 +239,14 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
     {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person =>
       person.declined ? `${invitedLabel(person)} (Einladung abgelehnt)` : invitedLabel(person)).join(', ')}</p>}
     {upcoming && shift.visibility === 'invite' && <InvitationWithdrawals people={unanswered} shift={shift.id} shiftLabel={label} formContext={formContext}/>}
-    {upcoming && <Confirmation id={`cancel-dispo-${shift.id}`} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
+    {upcoming && <Confirmation id={cancelId} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
+      toggleLabel={`Schicht zurücknehmen: ${cancelLabel} · Schicht #${shift.id}`} descriptionId={`${cancelId}-folge`}
       action="/dispo/schicht-zuruecknehmen" submit="Rücknahme bestätigen"
-      detail={<p>„{shift.title}“ ist anschließend für weitere Bewerbungen und Einteilungen geschlossen. Die erwartete Vergütung für diese Schicht entfällt im Portal.</p>}>
+      detail={<div id={`${cancelId}-folge`}>
+        <p><strong>{cancelLabel}</strong> bis {date(shift.ends, timezone)}{' · '}Schicht #{shift.id}</p>
+        <p>{shift.filled} von {shift.slots} Plätzen besetzt</p>
+        <p>Die Schicht ist anschließend für weitere Bewerbungen und Einteilungen geschlossen. Die erwartete Vergütung entfällt im Portal.</p>
+      </div>}>
       <Hidden name="shift" value={shift.id}/><Hidden name="revision" value={shift.placement_revision}/>
       <Hidden name="formContext" value={formContext}/></Confirmation>}
     {upcoming && shift.visibility === 'invite' && (available.length > 0 ? <Invitation shift={shift} staff={available} formContext={formContext}/>

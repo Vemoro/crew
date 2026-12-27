@@ -154,7 +154,7 @@ try {
     assert.equal(await capacity.inputValue(), previous);
     await capacity.fill(slots);
     await draftEditor.getByRole('button', { name: 'Änderungen speichern', exact: true }).click();
-    await admin.locator('#shift-1').getByText(`0 von ${slots} Plätzen besetzt`, { exact: false }).waitFor();
+    await admin.locator('#shift-1 .facts').filter({ hasText: `0 von ${slots} Plätzen besetzt` }).waitFor();
   }
   await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
   await admin.getByText("Wähle aus, wer die Schicht sehen soll.").waitFor();
@@ -289,8 +289,11 @@ try {
   await staff.reload();
   assert.match(await staff.locator(".overview").innerText(), /80,00\s€/);
   await staff.getByText("Durch die Dispo freigegeben", { exact: true }).waitFor();
-  await secondShift.getByRole("button", { name: "Schicht zurücknehmen", exact: true }).click();
-  await admin.getByRole("dialog", { name: "Schicht zurücknehmen?" }).getByRole("button", { name: "Rücknahme bestätigen" }).click();
+  await secondShift.getByRole("button", { name: /^Schicht zurücknehmen:/ }).click();
+  const adminCancellation = admin.getByRole("dialog", { name: "Schicht zurücknehmen?" });
+  await adminCancellation.getByText(/Stadtfest West · Abbau/).waitFor();
+  await adminCancellation.getByText("0 von 1 Plätzen besetzt",{ exact: true }).waitFor();
+  await adminCancellation.getByRole("button", { name: "Rücknahme bestätigen" }).click();
   await secondShift.getByText("Schicht zurückgenommen", { exact: true }).waitFor();
   await staff.reload();
   await staff.getByText("Schicht zurückgenommen", { exact: true }).waitFor();
