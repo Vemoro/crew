@@ -10,6 +10,8 @@ Spätere Ausbaustufen sind Benachrichtigungen, Vorlagen, Zeitfreigaben, Abrechnu
 
 Die [Entscheidungsvorlage zur Haben-Anbindung](haben-abrechnung.md) beschreibt den möglichen Eingangsbelegabgleich und die Voraussetzungen für persönliche Abrechnungsdokumente.
 
+Die [Entscheidungsvorlage für Zeitänderungen](zeitkorrektur.md) beschreibt den möglichen Ablauf, wenn eine veröffentlichte Schicht verschoben werden soll.
+
 ## Board-Zustände
 
 Die [Crew Roadmap](https://github.com/orgs/Vemoro/projects/3/views/1) zeigt die Issues von Crew als Board. Anforderungen, Prüfnachweise und fachliche Entscheidungen stehen am verknüpften Issue.
