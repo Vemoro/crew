@@ -274,7 +274,7 @@ export async function staffHome(db: Query, user: Person, timezone: string,
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
           <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
           {shift.visibility !== 'draft' && <p><a href={`/schichten/${shift.id}/kalender.ics`}
-            aria-label={`Kalenderdatei für ${shift.event_title} · ${shift.title} · ${date(shift.starts, timezone)} herunterladen`}>Kalenderdatei herunterladen</a></p>}
+            aria-label={`Kalenderdatei herunterladen: ${shift.event_title} · ${shift.title} · ${date(shift.starts, timezone)}`}>Kalenderdatei herunterladen</a></p>}
           {shift.starts_in_future && <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/>}</>;
       }}/></Box>
     <OpenOffers open={open} timezone={timezone} filters={offerFilters} verified={verified} assignments={currentAssignments}/>
