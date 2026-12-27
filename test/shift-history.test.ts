@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { writeTransaction } from '../src/server/db';
+import { cancelShift } from '../src/server/planning';
 import { adminHome } from '../src/views/admin';
+import { cancelledShiftView } from '../src/views/cancelled-shift';
 import { staffHome } from '../src/views/staff';
 import { createTestDatabase, seedPerson } from './runtime';
 
@@ -41,15 +44,21 @@ test('Zurückgenommene Schichten zeigen frühere Plätze nur in der Dispo und er
   const noa = await seedPerson(pool, 'noa@example.test', 'Noa Ost', 'synthetic-shift-history');
   await pool.query(`INSERT INTO events (id,title,location) VALUES (10,'Stadtfest','Musterhalle');
     INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility,cancelled_at) VALUES
-    (11,10,'Aufbau','2099-01-03T08:00:00.000Z','2099-01-03T12:00:00.000Z',4,8000,'[]','["Tor?"]','pool','2029-01-01T10:00:00.000Z'),
-    (12,10,'Einlass','2099-01-03T10:00:00.000Z','2099-01-03T12:00:00.000Z',4,6000,'[]','[]','pool','2029-01-01T10:00:00.000Z'),
+    (11,10,'Aufbau','2099-01-03T08:00:00.000Z','2099-01-03T12:00:00.000Z',4,8000,'[]','["Tor?"]','pool',NULL),
+    (12,10,'Einlass','2099-01-03T10:00:00.000Z','2099-01-03T12:00:00.000Z',4,6000,'[]','[]','pool',NULL),
     (13,10,'Abbau','2099-01-03T12:00:00.000Z','2099-01-03T13:00:00.000Z',4,4000,'[]','[]','pool',NULL)`);
   await pool.query(`INSERT INTO responses (shift,person,status,answers) VALUES
     (11,$1,'assigned','["Miras Tor"]'),(11,$2,'assigned','["Lenis Tor"]'),(11,$3,'interested','["Noas Tor"]')`,
   [mira.id, leni.id, noa.id]);
   const home = () => adminHome(pool, admin, 'Europe/Berlin', 'synthetic-context', 'synthetic-secret');
   const card = (view: string, id: number) => view.split(`id="shift-${id}"`)[1]?.split('id="shift-')[0] ?? '';
+  assert.match(card(await home(), 11), /pro Schicht · 2 von 4 Plätzen besetzt/);
+  await writeTransaction(pool, async db => {
+    await cancelShift(db, 11, 1);
+    await cancelShift(db, 12, 1);
+  });
   const before = await home();
+  assert.match(before, /<summary>Frühere und zurückgenommene Schichten<\/summary>[\s\S]+id="shift-11"/);
   assert.match(card(before, 11), /Frühere Belegung<\/strong> · 2 von 4 Plätzen/);
   assert.match(card(before, 11), /Mira Nord.*Miras Tor/s);
   assert.doesNotMatch(card(before, 11), /pro Schicht|\/dispo\/(?:einteilen|platz-freigeben|schicht-zuruecknehmen)/);
@@ -57,11 +66,21 @@ test('Zurückgenommene Schichten zeigen frühere Plätze nur in der Dispo und er
   assert.match(card(before, 13), /pro Schicht · 0 von 4 Plätzen besetzt/);
 
   await pool.query('UPDATE people SET access_suspended=1 WHERE id=$1', [mira.id]);
-  const erased = Bun.spawnSync([process.execPath, 'src/cli/people.ts', 'erase', mira.email, String(mira.id)],
+  const people = (...args: string[]) => Bun.spawnSync([process.execPath, 'src/cli/people.ts', ...args],
     { env: { ...process.env, DATABASE_URL: url } });
+  const inspected = people('inspect', mira.email);
+  assert.equal(inspected.exitCode, 0, inspected.stderr.toString());
+  const inspectedId = /^Profil-ID: (\d+)/m.exec(inspected.stdout.toString())?.[1];
+  assert.ok(inspectedId, 'Profil-ID der CLI');
+  assert.equal(inspectedId, String(mira.id));
+  const erased = people('erase', mira.email, inspectedId);
   assert.equal(erased.exitCode, 0, erased.stderr.toString());
-  const state = () => pool.query('SELECT id,placement_revision,anonymous_assigned FROM shifts ORDER BY id').then(result => result.rows);
+  const state = async () => ({
+    shifts: (await pool.query('SELECT id,placement_revision,anonymous_assigned,cancelled_at FROM shifts ORDER BY id')).rows,
+    replies: (await pool.query('SELECT shift,person,status,revision FROM responses ORDER BY shift,person')).rows,
+  });
   const afterErase = await state();
+  assert.equal(afterErase.shifts.find(row => row.id === 11)?.anonymous_assigned, 1);
   const after = await home();
   assert.match(card(after, 11), /Frühere Belegung<\/strong> · 2 von 4 Plätzen/);
   assert.doesNotMatch(after, /Mira Nord|Miras Tor/);
@@ -70,5 +89,8 @@ test('Zurückgenommene Schichten zeigen frühere Plätze nur in der Dispo und er
   assert.match(portal, /Erwartete Vergütung<\/span><strong>0,00\s€/);
   assert.match(portal, /Schicht zurückgenommen/);
   assert.doesNotMatch(portal, /Frühere Belegung|Noas Tor|Noa Ost/);
+  const detail = await cancelledShiftView(pool, { ...leni, status: 'active' }, 11, 'Europe/Berlin', 'synthetic-context');
+  assert.match(detail ?? '', /Aufbau[\s\S]+Schicht zurückgenommen/);
+  assert.doesNotMatch(detail ?? '', /Frühere Belegung|Noas Tor|Noa Ost/);
   assert.deepEqual(await state(), afterErase);
 });
