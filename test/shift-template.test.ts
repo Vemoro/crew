@@ -12,11 +12,11 @@ test('Schichtvorlagen bereiten eigene Entwürfe im selben oder einem anderen Ein
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility,cancelled_at) VALUES
       (11,10,'Aufbau','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',3,8500,'[]','[]','draft',NULL),
       (12,10,'Einlass','2099-01-04T11:00:00.000Z','2099-01-04T13:00:00.000Z',2,8000,
-        '[{"name":"Erste Hilfe","timing":"apply"},{"name":"Funk","timing":"assign"}]','["Welches Tor?"]','invite',NULL),
+        '[{"name":"erste hilfe","timing":"apply"},{"name":"funk","timing":"assign"}]','["Welches Tor?"]','invite',NULL),
       (13,10,'Abbau','2099-01-05T11:00:00.000Z','2099-01-05T13:00:00.000Z',2,9000,'[]','[]','draft','2099-01-02T10:00:00.000Z'),
       (14,10,'Einweisung','2020-01-05T11:00:00.000Z','2020-01-05T13:00:00.000Z',2,9000,'[]','[]','pool',NULL),
       (15,10,'Einweisung','2020-01-05T11:00:00.000Z','2020-01-05T13:00:00.000Z',4,9200,
-        '[{"name":"Funk","timing":"assign"}]','["Welcher Treffpunkt?"]','pool',NULL)`);
+        '[{"name":"funk","timing":"assign"}]','["Welcher Treffpunkt?"]','pool',NULL)`);
   await pool.query('INSERT INTO invitations (shift,person) VALUES (12,$1)', [staff.id]);
   await pool.query(`INSERT INTO responses (shift,person,status,answers) VALUES (12,$1,'assigned','["Tor 4"]')`, [staff.id]);
   async function snapshot() {
@@ -59,8 +59,8 @@ test('Schichtvorlagen bereiten eigene Entwürfe im selben oder einem anderen Ein
   for (const [id,title] of [[11,'Aufbau'],[13,'Abbau'],[14,'Einweisung']] as const) await prepare(id,title);
   const { form, shiftAttempt, formContext } = await prepare(12,'Einlass');
   assert.match(form,/<input\b(?=[^>]*\bname="pay")(?=[^>]*\bvalue="80,00")[^>]*>/);
-  assert.match(form,/<textarea[^>]*name="apply"[^>]*>Erste Hilfe<\/textarea>/);
-  assert.match(form,/<textarea[^>]*name="assign"[^>]*>Funk<\/textarea>/);
+  assert.match(form,/<textarea[^>]*name="apply"[^>]*>erste hilfe<\/textarea>/);
+  assert.match(form,/<textarea[^>]*name="assign"[^>]*>funk<\/textarea>/);
   assert.match(form,/<textarea[^>]*name="questions"[^>]*>Welches Tor\?<\/textarea>/);
   const wrong = await visit('/dispo?einsatz=20&schichtvorlage=12',200,admin);
   assert.match(wrong.html,/Schichtvorlage ist in diesem Einsatz nicht verfügbar/);
@@ -104,7 +104,7 @@ test('Schichtvorlagen bereiten eigene Entwürfe im selben oder einem anderen Ein
   assert.match(copied,/<input\b(?=[^>]*\bname="event")(?=[^>]*\bvalue="20")[^>]*>/);
   assert.match(copied,/<input\b(?=[^>]*\bname="slots")(?=[^>]*\bvalue="4")[^>]*>/);
   assert.match(copied,/<input\b(?=[^>]*\bname="pay")(?=[^>]*\bvalue="92,00")[^>]*>/);
-  assert.match(copied,/<textarea[^>]*name="assign"[^>]*>Funk<\/textarea>/);
+  assert.match(copied,/<textarea[^>]*name="assign"[^>]*>funk<\/textarea>/);
   assert.match(copied,/<textarea[^>]*name="questions"[^>]*>Welcher Treffpunkt\?<\/textarea>/);
   for (const name of ['starts','ends']) assert.match(copied,new RegExp(`<input\\b(?=[^>]*\\bname="${name}")(?=[^>]*\\bvalue="")[^>]*>`));
   for (const pair of ['10:999','20:15','999:15','10:15:15']) {
@@ -138,4 +138,25 @@ test('Schichtvorlagen bereiten eigene Entwürfe im selben oder einem anderen Ein
   const copiedRows = (await pool.query('SELECT title,slots,cents,visibility,anonymous_assigned AS filled FROM shifts WHERE event=20')).rows;
   assert.deepEqual(copiedRows,[{title:crossDraft.title,slots:4,cents:9200,visibility:'draft',filled:0}]);
   assert.deepEqual(await snapshot(),before);
+
+  const staleCopy = eventForm((await visit(selected,200,admin)).html,20);
+  const oldAttempt = /name="shiftAttempt" value="([^"]+)"/.exec(staleCopy)?.[1];
+  assert.ok(oldAttempt);
+  const legacy = 'j\u030c';
+  const legacyRequirements = JSON.stringify([{ name: legacy, timing: 'assign' }]);
+  await pool.query('UPDATE shifts SET requirements=$1,placement_revision=placement_revision+1 WHERE id=15',[legacyRequirements]);
+  const staleSource = await visit('/dispo/schicht',422,admin,{ ...crossDraft,shiftAttempt:oldAttempt });
+  assert.match(staleSource.html,/Schichtvorlage hat sich geändert/);
+
+  const legacyCopy = eventForm((await visit(selected,200,admin)).html,20);
+  const legacyAttempt = /name="shiftAttempt" value="([^"]+)"/.exec(legacyCopy)?.[1];
+  assert.ok(legacyAttempt);
+  assert.match(legacyCopy,new RegExp(legacy));
+  const retry = { ...crossDraft, shiftAttempt:legacyAttempt, formContext:profileFormContext(legacyCopy), assign:legacy };
+  const altered = await visit('/dispo/schicht',422,admin,retry);
+  assert.match(altered.html,/Korrigiere diese ältere Qualifikationsbezeichnung für den neuen Entwurf/);
+  assert.equal((await pool.query('SELECT count(*) FROM shifts WHERE event=20')).rows[0].count,'1');
+  const corrected = await visit('/dispo/schicht',303,admin,{ ...retry,assign:'ǰ' });
+  assert.notEqual(corrected.location,saved[0].location);
+  assert.equal((await pool.query('SELECT requirements FROM shifts WHERE id=15')).rows[0].requirements,legacyRequirements);
 });

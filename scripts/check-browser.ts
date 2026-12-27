@@ -138,6 +138,19 @@ try {
   assert.equal(await admin.getByLabel("Schichtname").inputValue(), "Aufbau");
   assert.equal(await admin.getByLabel("Vergütung pro Person in Euro").inputValue(), "80");
   await admin.getByLabel("Ende", { exact: true }).fill(future + "T18:00");
+  const qualification = admin.locator('textarea[name="apply"]');
+  await qualification.fill("Funk\n" + "ﬃ".repeat(34));
+  await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
+  const invalidQualification = admin.locator('textarea[data-error-line="2"]');
+  await invalidQualification.waitFor();
+  assert.equal(await invalidQualification.getAttribute("aria-invalid"), "true");
+  await admin.waitForFunction(() => {
+    const field = document.querySelector<HTMLElement>('.field:has(textarea[data-error-line="2"])');
+    const bounds = field?.getBoundingClientRect();
+    return bounds && document.activeElement === field?.querySelector("textarea")
+      && bounds.top >= 0 && bounds.bottom <= innerHeight;
+  });
+  await qualification.fill("");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
   await admin.waitForURL(new URL('/dispo#shift-1', origin).href, { waitUntil: 'load' });
   const draftQuestions = admin.locator("#shift-1 summary").filter({ hasText: /^Pflichtfragen$/ });

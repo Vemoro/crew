@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHmac, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { submitPlanning } from '../src/server/actions';
 import { writeTransaction } from '../src/server/db';
@@ -17,6 +18,26 @@ function draft(starts: string, ends: string) {
   })) form.set(field, value);
   return form;
 }
+
+test('Entwurfsanlage verlangt nach dem Update ein neues Formular und erhält alte Quittungen', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  await pool.query("INSERT INTO events(id,title,location) VALUES (10,'Aufbau','Halle')");
+  const request = randomUUID();
+  const proof = createHmac('sha256', secret).update(`crew:shift:${request}:10:${creator}`).digest('hex');
+  const fields = draft('2099-01-03T11:00', '2099-01-03T13:00');
+  fields.set('shiftAttempt', `${request}.${proof}`);
+  fields.set('apply', 'j\u030c');
+  const submit = () => writeTransaction(pool, db =>
+    submitPlanning(db, '/dispo/schicht', fields, 'UTC', creator, secret, context));
+  await assert.rejects(submit(), /Wähle die Vorlage erneut/);
+  assert.equal((await pool.query('SELECT id FROM shifts')).rowCount, 0);
+  const { rows: [saved] } = await pool.query(`INSERT INTO shifts(event,title,starts,ends,slots,cents,requirements,questions,visibility,draft_request)
+    VALUES (10,'Aufbau','2099-01-03T11:00:00Z','2099-01-03T13:00:00Z',2,1400,'[]','[]','draft',$1)
+    RETURNING id`, [request]);
+  assert.equal(await submit(), `/dispo#shift-${saved.id}`);
+  assert.equal((await pool.query('SELECT id FROM shifts')).rowCount, 1);
+});
 
 test('Entwurfsanlage verwendet PostgreSQL-Zeit und erhält gespeicherte Wiederholungen', async t => {
   const { pool, close } = await createTestDatabase();
