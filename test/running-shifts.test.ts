@@ -38,3 +38,54 @@ test('Personal unterscheidet laufende und zukünftige Einteilungen an beiden Zei
     await close();
   }
 });
+test('Personal sieht entzogene und zu kurze Nachweise an eigenen laufenden Einteilungen', async () => {
+  const { pool, close } = await createTestDatabase();
+  try {
+    const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', 'synthetic-running-proof');
+    const leni = await seedPerson(pool, 'leni@example.test', 'Leni Süd', 'synthetic-running-proof');
+    await pool.query(`INSERT INTO events(id,title,location) VALUES (10,'Stadtfest','Musterhalle');
+      INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
+        (11,10,'Funkdienst','2030-01-03T17:00:00Z','2030-01-04T23:15:00Z',1,8000,
+          '[{"name":"funknachweis","timing":"assign"},{"name":"funknachweis","timing":"apply"}]','[]','pool'),
+        (12,10,'Noch geplant','2030-01-05T05:00:00Z','2030-01-05T09:00:00Z',1,2500,
+          '[{"name":"helferkarte","timing":"assign"}]','[]','pool'),
+        (13,10,'Nur Leni','2030-01-03T17:00:00Z','2030-01-04T23:15:00Z',1,4000,'[]','[]','pool');`);
+    await pool.query("INSERT INTO responses(shift,person,status,answers) VALUES (11,$1,'assigned','[]'),(12,$1,'assigned','[]'),(13,$2,'assigned','[]')",
+      [mira.id, leni.id]);
+    await pool.query("INSERT INTO qualifications(id,person,name,valid_until,verified) VALUES (1,$1,'funknachweis','2030-01-05',1)", [mira.id]);
+    const options = { formContext: 'synthetic-mira-session' };
+    const timezone = 'Europe/Berlin';
+    const page = (date: string, person = mira) =>
+      staffHome(pool, { ...person, status: 'active' }, timezone, options, new Date(date));
+    const start = '2030-01-03T17:00:00.000Z';
+    const during = '2030-01-04T22:59:59.999Z';
+    const end = '2030-01-04T23:15:00.000Z';
+    const summary = (html: string) => html.match(/<h2>Als Nächstes<\/h2>(.*?)<\/section>/s)?.[1] ?? '';
+    const warning = /Fehlende geprüfte Nachweise: funknachweis<\/p>/;
+    const assignments = () => pool.query('SELECT * FROM responses ORDER BY shift,person').then(result => result.rows);
+    const original = await assignments();
+    expect(summary(await page(start))).not.toMatch(warning);
+    await pool.query('UPDATE qualifications SET verified=0 WHERE id=1');
+    const before = summary(await page('2030-01-03T16:59:59.999Z'));
+    expect(before).toMatch(warning);
+    expect(before).not.toContain('Läuft');
+    for (const date of [start, during, '2030-01-04T23:14:59.999Z']) {
+      const current = await page(date);
+      expect(summary(current)).toMatch(/Funkdienst[\s\S]*?Läuft[\s\S]*?Fehlende geprüfte Nachweise: funknachweis<\/p>[\s\S]*?href="\/#profil">Qualifikationen ansehen/);
+      expect(summary(current)).toMatch(/Noch geplant[\s\S]*?Fehlende geprüfte Nachweise: helferkarte/);
+      expect(current).toMatch(/Erwartete Vergütung<\/span><strong>105,00\s€/);
+    }
+    expect(await page(during, leni)).not.toMatch(warning);
+    expect(summary(await page(end))).not.toMatch(warning);
+    await pool.query("UPDATE qualifications SET verified=1,valid_until='2030-01-04' WHERE id=1");
+    expect(summary(await page(during))).toMatch(warning);
+    await pool.query("UPDATE qualifications SET valid_until='2030-01-05' WHERE id=1");
+    expect(summary(await page(during))).not.toMatch(warning);
+    await pool.query("UPDATE qualifications SET verified=0 WHERE id=1");
+    await pool.query("UPDATE shifts SET cancelled_at='2030-01-04T22:00:00Z' WHERE id=11");
+    expect(summary(await page(during))).not.toMatch(warning);
+    expect(await assignments()).toEqual(original);
+  } finally {
+    await close();
+  }
+});
