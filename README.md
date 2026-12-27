@@ -24,7 +24,7 @@ Deutsch · [English](README.en.md)
 > [!NOTE]
 > Die aktuelle veröffentlichte Version enthält das Quellarchiv und `SHA256SUMS`. Aus dem geprüften Archiv kannst du Crew selbst installieren. [Aktueller Release](https://github.com/Vemoro/crew/releases/latest) · [Quellpaket prüfen](docs/quellpaket.md) · [Schnellstart](#schnellstart)
 
-Der 34-Sekunden-Clip zeigt Aufnahme, Schichtangebot und bestätigte Einteilung in Crew 0.1.3.0 mit fiktiven Daten. [Ablauf ansehen (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4)
+Der 34-Sekunden-Clip zeigt Aufnahme, Schichtangebot und bestätigte Einteilung in Crew 0.1.3.0 mit fiktiven Daten. [Ablauf herunterladen (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4?raw=true)
 
 ## Warum Crew?
 
@@ -109,7 +109,7 @@ export CREW_DB_PASSWORD="$(openssl rand -hex 32)"
 export CREW_AUTH_SECRET="$(openssl rand -hex 32)"
 docker compose up --build -d
 docker compose exec crew bun run migrate
-read -r -s -p 'Passwort für die Dispo eingeben: ' CREW_ADMIN_PASSWORD
+IFS= read -r -s -p 'Passwort für die Dispo eingeben: ' CREW_ADMIN_PASSWORD
 printf '\n'
 export CREW_ADMIN_PASSWORD
 docker compose run --rm -e CREW_ADMIN_PASSWORD crew bun run admin dispo@example.test "Crew Dispo"

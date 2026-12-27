@@ -17,13 +17,13 @@ Vemoro Crew is self-hosted staff pool and shift scheduling for event teams, club
 2. **Offer a shift.** The scheduler sets the time, location, number of places, and flat rate. They can require qualifications or ask questions, then publish to the active pool or send individual invitations.
 3. **Confirm the assignment.** A pool member expresses interest. The scheduler confirms the assignment, and Crew checks capacity, overlapping assignments, and required qualifications. The member sees the confirmed shift and expected pay in the portal.
 
-Watch the scheduler and the pool member go from application to a confirmed shift in 34 seconds. Recorded in Crew 0.1.3.0 with synthetic data. [Watch the walkthrough (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4)
+Watch the scheduler and the pool member go from application to a confirmed shift in 34 seconds. Recorded in Crew 0.1.3.0 with synthetic data. [Download the walkthrough (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4?raw=true)
 
 The staff portal below shows a fictional event and a confirmed setup shift. The application interface is currently in German.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/ansichten/personalportal-dunkel.png">
-  <img src="docs/ansichten/personalportal-hell.png" alt="Staff portal showing a confirmed setup shift, €80 in expected pay, and an invitation to the teardown shift." width="960">
+  <img src="docs/ansichten/personalportal-hell.png" alt="Staff portal showing a confirmed setup shift, €80 in expected pay, and an open teardown shift." width="960">
 </picture>
 
 [Light screenshot](docs/ansichten/personalportal-hell.png) · [Dark screenshot](docs/ansichten/personalportal-dunkel.png)
@@ -41,7 +41,7 @@ export CREW_DB_PASSWORD="$(openssl rand -hex 32)"
 export CREW_AUTH_SECRET="$(openssl rand -hex 32)"
 docker compose up --build -d
 curl --fail --retry 5 --retry-all-errors http://localhost:8080/ready
-read -r -s -p 'Crew admin password: ' CREW_ADMIN_PASSWORD
+IFS= read -r -s -p 'Crew admin password: ' CREW_ADMIN_PASSWORD
 printf '\n'
 export CREW_ADMIN_PASSWORD
 docker compose run --rm -e CREW_ADMIN_PASSWORD crew bun run admin dispo@example.test "Crew Scheduler"
