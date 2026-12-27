@@ -335,7 +335,6 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen,
       { shift: path === '/anmelden' ? returnShift(query.get('schicht')) : undefined, staleSession }), 200);
   }
-
   return async (request: Request, peer?: string) => {
     const { pathname: path, searchParams } = new URL(request.url);
     let user: Person | undefined;
