@@ -1,0 +1,37 @@
+services:
+  crew:
+    image: ${CREW_IMAGE_REPOSITORY:-ghcr.io/vemoro/crew}@sha256:${CREW_IMAGE_DIGEST:?Set the Crew image digest from the release}
+    ports:
+      - "127.0.0.1:${CREW_PORT:-8080}:8080"
+    environment:
+      CREW_AUTH_SECRET: ${CREW_AUTH_SECRET:?Set CREW_AUTH_SECRET}
+      CREW_ORIGIN: ${CREW_ORIGIN:-http://localhost:8080}
+      CREW_REGISTRATION: ${CREW_REGISTRATION:-open}
+      CREW_TRUSTED_PROXY: ${CREW_TRUSTED_PROXY:-}
+      CREW_DESK_ORIGIN: ${CREW_DESK_ORIGIN:-}
+      CREW_DESK_READ_TOKEN: ${CREW_DESK_READ_TOKEN:-}
+      TZ: ${TZ:-Europe/Berlin}
+      PGHOST: postgres
+      PGDATABASE: crew
+      PGUSER: crew
+      PGPASSWORD: ${CREW_DB_PASSWORD:?Set CREW_DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+  postgres:
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_DB: crew
+      POSTGRES_USER: crew
+      POSTGRES_PASSWORD: ${CREW_DB_PASSWORD:?Set CREW_DB_PASSWORD}
+    volumes:
+      - crew-postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crew -d crew"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+volumes:
+  crew-postgres:

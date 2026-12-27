@@ -4,6 +4,8 @@ Crew läuft mit Bun, TanStack Start und React. PostgreSQL speichert die Fachdate
 
 ## Docker Compose
 
+Wenn der Release ein geprüftes OCI-Image ausweist, kannst du Crew mit dessen Digest [ohne Quellbuild installieren](oci.md#start-aus-den-release-dateien).
+
 Setze `CREW_AUTH_SECRET` für die Sitzungssignatur und `CREW_DB_PASSWORD` für PostgreSQL in einer geschützten lokalen `.env` oder deiner Shell. Erzeuge dafür zwei verschiedene Zufallswerte mit jeweils `openssl rand -hex 32`. Bewahre die Werte über Neustarts hinweg auf.
 
 Setze `CREW_ADMIN_PASSWORD` in der Umgebung deiner Shell auf ein eigenes Passwort mit 12 bis 128 Zeichen ohne Zeilenumbrüche. Entferne die Variable nach der Kontoanlage wieder aus der Shell.
