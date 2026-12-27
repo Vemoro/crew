@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { shiftQuery } from '../src/server/planning';
+import { createCrewHandler } from '../src/server/request';
+import { webConfig } from '../src/server/web-config';
+import { createTestDatabase, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
+
+test('Terminwechsel per Rücknahme und neuer Schicht hält alte Zuordnungen getrennt', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const secret = 'synthetic-replacement-workflow-signing-secret';
+  const previous = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = secret;
+  t.after(() => {
+    if (previous === undefined) delete process.env.CREW_AUTH_SECRET;
+    else process.env.CREW_AUTH_SECRET = previous;
+  });
+  const origin = 'http://127.0.0.1:41778';
+  const handler = createCrewHandler(pool, pool, webConfig({ CREW_ORIGIN: origin }), 'Europe/Berlin');
+  const password = 'synthetic-replacement-workflow-password';
+  await seedPerson(pool, 'dispo@example.test', 'Dispo Beispiel', password, 'admin');
+  const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
+  const kim = await seedPerson(pool, 'kim@example.test', 'Kim West', password);
+  const noa = await seedPerson(pool, 'noa@example.test', 'Noa Ost', password);
+  await pool.query(`
+    INSERT INTO events (id,title,location,instructions) VALUES (10,'Stadtfest West','Musterhalle','Treffpunkt West');
+    INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility,anonymous_assigned) VALUES
+      (11,10,'Aufbau vorher','2099-01-03T11:00:00Z','2099-01-03T13:00:00Z',3,8000,
+        '[{"name":"staplerschein","timing":"assign"}]','[]','pool',1),
+      (12,10,'Einlass','2099-01-04T11:00:00Z','2099-01-04T13:00:00Z',1,6000,'[]','[]','pool',0),
+      (13,10,'Technik vorher','2099-01-05T07:00:00Z','2099-01-05T09:00:00Z',2,8000,'[]','[]','invite',0),
+      (14,10,'Bereits begonnen',(clock_timestamp()-interval '10 minutes')::text,
+        (clock_timestamp()+interval '10 minutes')::text,1,0,'[]','[]','pool',0);`);
+  await pool.query(`INSERT INTO responses (shift,person,status,answers) VALUES
+    (11,$1,'assigned','[]'),(11,$2,'interested','[]'),(12,$1,'assigned','[]')`, [mira.id, kim.id]);
+  await pool.query("INSERT INTO invitations (shift,person) VALUES (13,$1)", [kim.id]);
+  await pool.query(`INSERT INTO qualifications (id,person,name,valid_until,verified)
+    VALUES (1,$1,'staplerschein','2099-01-03',1)`, [mira.id]);
+
+  async function visit(path: string, expected: number, cookie = '', data?: FormFields) {
+    const response = await handler(new Request(origin + path, { method: data ? 'POST' : 'GET',
+      headers: { Origin: origin, Cookie: cookie }, body: data && encodeForm(data) }));
+    const text = await response.text();
+    assert.equal(response.status, expected, path);
+    return { text, location: response.headers.get('Location'),
+      cookie: response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ') };
+  }
+  const login = async (email: string) => (await visit('/anmelden', 303, '', { email, password })).cookie;
+  const admin = await login('dispo@example.test');
+  const miraCookie = await login(mira.email);
+  const employee = await login(kim.email);
+  const outsider = await login(noa.email);
+  const adminHome = await visit('/dispo', 200, admin);
+  const formContext = profileFormContext(adminHome.text);
+  const planning = (action: string, expected: number, data: FormFields) =>
+    visit('/dispo/' + action, expected, admin, { ...data, formContext });
+  const staffPage = (cookie: string) => visit('/', 200, cookie);
+  const shiftDetails = (shift: number, cookie: string, expected = 200) =>
+    visit('/schichten/' + shift, expected, cookie);
+  const byId = async (id: number) => (await pool.query(shiftQuery + ' WHERE s.id=$1', [id])).rows[0];
+  const assign = (shift: number, person: number, revision: number, expected: number) =>
+    planning('einteilen', expected, { shift, person, revision });
+  async function addFromTemplate(source: number, title: string, starts: string, ends: string, audience: 'pool' | 'invite', assignmentRequirement = '') {
+    const { text } = await visit('/dispo?einsatz=10&schichtvorlage=' + source, 200, admin);
+    const shiftAttempt = /name="shiftAttempt" value="([^"]+)"/.exec(text)?.[1];
+    assert.ok(shiftAttempt);
+    const draft = await planning('schicht', 303, { event: 10, title, starts, ends, slots: 3, pay: '80', assign: assignmentRequirement, shiftAttempt });
+    const id = Number(draft.location?.split('#shift-')[1]);
+    assert.ok(id && id !== source);
+    const revision = (await byId(id)).placement_revision;
+    const preview = await planning('sichtbarkeit', 200, { shift: id, revision, audience });
+    assert.match(preview.text, /Schicht veröffentlichen\?/);
+    await planning('sichtbarkeit', 303, { shift: id, revision, publishAudience: audience });
+    return id;
+  }
+
+  assert.match(adminHome.text, /2 von 3 Plätzen besetzt/);
+  assert.match((await staffPage(miraCookie)).text, /Erwartete Vergütung<\/span><strong>140,00/);
+  assert.match((await shiftDetails(13, employee)).text, /Technik vorher/);
+  assert.match((await staffPage(employee)).text, /Technik vorher/);
+  await shiftDetails(13, outsider, 404);
+  const preopened = await shiftDetails(11, outsider);
+  const oldInterest = { shift: 11, replyRevision: 0, formContext: profileFormContext(preopened.text) };
+  const running = await planning('schicht-zuruecknehmen', 422, { shift: 14, revision: 1 });
+  assert.match(running.text, /bereits begonnen/);
+  await planning('schicht-zuruecknehmen', 303, { shift: 11, revision: 1 });
+  assert.match((await assign(11, kim.id, 1, 422)).text, /nicht mehr zur Besetzung/);
+  await visit('/interesse', 422, outsider, oldInterest);
+  assert.match((await shiftDetails(11, miraCookie)).text, /Schicht zurückgenommen[\s\S]+03\.01\.2099/);
+  assert.match((await shiftDetails(11, employee)).text, /Schicht zurückgenommen/);
+  await shiftDetails(11, outsider, 404);
+  assert.match((await staffPage(miraCookie)).text, /Erwartete Vergütung<\/span><strong>60,00/);
+
+  const replacement = await addFromTemplate(11, 'Aufbau danach', '2099-01-04T12:00', '2099-01-04T14:00', 'pool', 'staplerschein');
+  assert.equal((await byId(replacement)).filled, 0);
+  assert.equal((await byId(11)).anonymous_assigned, 1);
+  const history = (await visit('/dispo', 200, admin)).text;
+  assert.match(history, /Frühere und zurückgenommene Schichten[\s\S]+Aufbau vorher[\s\S]+Kim West/);
+  const mine = await shiftDetails(replacement, miraCookie);
+  await visit('/interesse', 303, miraCookie, { shift: replacement, replyRevision: 0, formContext: profileFormContext(mine.text) });
+  assert.match((await assign(replacement, mira.id, 1, 422)).text, /Fehlende geprüfte Qualifikationen: staplerschein/);
+  const revision = (await pool.query('SELECT revision FROM qualifications WHERE id=1')).rows[0].revision;
+  await visit('/qualifikation', 303, miraCookie, { qualification: 1, revision, validUntil: '2099-01-04',
+    confirmReplacement: 'yes', formContext: profileFormContext(mine.text) });
+  await planning('nachweis', 303, { qualification: 1, revision: revision + 1 });
+  assert.match((await assign(replacement, mira.id, 1, 422)).text, /zeitgleich bereits eingeteilt/);
+  await planning('platz-freigeben', 303, { shift: 12, person: mira.id, revision: 1 });
+  await assign(replacement, mira.id, 1, 303);
+  assert.match((await staffPage(miraCookie)).text, /Erwartete Vergütung<\/span><strong>80,00/);
+  assert.deepEqual((await pool.query('SELECT person,status FROM responses WHERE shift=11 ORDER BY person')).rows,
+    [{ person: mira.id, status: 'assigned' }, { person: kim.id, status: 'interested' }]);
+
+  await planning('schicht-zuruecknehmen', 303, { shift: 13, revision: 1 });
+  assert.match((await shiftDetails(13, employee)).text, /Schicht zurückgenommen/);
+  assert.match((await staffPage(employee)).text, /Technik vorher[\s\S]+Schicht zurückgenommen/);
+  await shiftDetails(13, outsider, 404);
+  const nextInvite = await addFromTemplate(13, 'Technik danach', '2099-01-05T14:00', '2099-01-05T16:00', 'invite');
+  await shiftDetails(nextInvite, employee, 404);
+  await planning('einladen', 303, { shift: nextInvite, person: kim.id, revision: (await byId(nextInvite)).placement_revision });
+  assert.match((await shiftDetails(nextInvite, employee)).text, /Technik danach/);
+  await shiftDetails(nextInvite, outsider, 404);
+  assert.doesNotMatch((await staffPage(outsider)).text, /Technik danach/);
+  assert.deepEqual((await pool.query('SELECT shift,person FROM invitations ORDER BY shift')).rows,
+    [{ shift: nextInvite, person: kim.id }, { shift: 13, person: kim.id }].sort((a,b) => a.shift-b.shift));
+});
