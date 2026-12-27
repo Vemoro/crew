@@ -101,7 +101,7 @@ async function verify(base: string, taskStatus = "Ersatz erforderlich") {
   assert.match(planning, /Stadtfest West/);
   assert.match(planning, /1 von 2 Plätzen besetzt/);
   assert.match(planning, /0 von 1 Plätzen besetzt/);
-  assert.match(planning, /Eingeladen: Mira Nord/);
+  assert.match(planning, /<ul[^>]+aria-labelledby="invitation-statuses-1"[^>]*><li>Mira Nord · Eingeteilt<\/li>/);
   assert.match(planning, /Welcher Treffpunkt\?[\s\S]+Tor 4/);
   const personal = await view(base, "/", staff);
   for (const html of [planning, personal]) {

@@ -13,7 +13,7 @@ import { templateState } from './shift-template';
 import { InvitationWithdrawals } from './invitation-withdrawals';
 import { loadProofSnapshot, proofSnapshotColumns, type ProofSnapshot } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, ambiguousShiftIds, date, page, valueOf, visibleText } from './ui';
+  Submit, ambiguousShiftIds, date, page, statusLabel, valueOf, visibleText } from './ui';
 
 export interface Failure extends ShiftFormFailure {
   type?: 'event' | 'correction' | 'reference' | 'shift' | 'draft-edit' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
@@ -105,6 +105,10 @@ function Invitation({ shift, staff, formContext }: { shift: Shift; staff: Staff[
       </Form></dialog></>;
 }
 
+function replyState(response: Reply) {
+  return response.released_by_dispo ? 'released' : response.status;
+}
+
 function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQualification, missing, formContext }: {
   shift: Shift; response: NamedReply; personLabel: string; shiftLabel: string;
   upcoming: boolean; needsQualification: boolean; missing: string[]; formContext: string;
@@ -114,7 +118,7 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
   const releaseId = `release-${shift.id}-${response.person}`;
   const target = `${personLabel} · ${shiftLabel}`;
   const canConfirm = response.status === 'interested' && upcoming && !response.access_suspended && !missing.length && shift.filled < shift.slots;
-  return <li><strong>{personLabel}</strong>{' '}<Status state={response.released_by_dispo ? 'released' : response.status}/>
+  return <li><strong>{personLabel}</strong>{' '}<Status state={replyState(response)}/>
     {response.status === 'assigned' && upcoming && Boolean(response.access_suspended) && <p>Zugang gesperrt. Besetzung prüfen.</p>}
     {response.status === 'interested' && upcoming && Boolean(response.access_suspended) &&
       <p>Zugang gesperrt. Eine Einteilung ist derzeit nicht möglich.{' '}
@@ -161,6 +165,18 @@ function DraftQuestions({ stored }: { stored: string }) {
 }
 
 type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
+function InvitationStatuses({ shiftId, people, replies, label }: {
+  shiftId: number; people: InvitedPerson[]; replies: ReadonlyMap<number, Reply>; label: (person: InvitedPerson) => string;
+}) {
+  const heading = `invitation-statuses-${shiftId}`;
+  return <><p id={heading}>Eingeladen:</p><ul className="invitation-statuses" aria-labelledby={heading}>
+    {people.map(person => {
+      const reply = replies.get(person.id);
+      const state = person.declined ? 'declined' : reply && replyState(reply);
+      return <li key={person.id}>{label(person)} · {state ? statusLabel(state) : 'Keine Rückmeldung'}</li>;
+    })}
+  </ul></>;
+}
 type PlanningShift = Shift & { replies: NamedReply[]; invited: InvitedPerson[]; starts_in_future: boolean };
 type PlanningEvent = CrewEvent & { desk_origin?: string; desk_project?: string; shifts: PlanningShift[] };
 
@@ -197,11 +213,11 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
   const label = shiftLabel(shift, timezone, title);
-  const replied = new Set(responses.map(response => response.person));
+  const repliesByPerson = new Map(responses.map(response => [response.person, response]));
   const invitationNames = [...invited, ...available];
   const invitedLabel = (person: InvitedPerson) => invitationNames.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
     ? `${person.name} (${person.email})` : person.name;
-  const unanswered = invited.filter(person => !person.declined && !replied.has(person.id)).map(person => ({
+  const unanswered = invited.filter(person => !person.declined && !repliesByPerson.has(person.id)).map(person => ({
     ...person, label: invitedLabel(person),
   }));
   const replyName = (response: NamedReply) => responses.some(other =>
@@ -237,8 +253,8 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
           <option value="invite">Nur eingeladene Personen</option>
         </select>}</Field>
       <Submit>Veröffentlichung prüfen</Submit></Form>}
-    {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person =>
-      person.declined ? `${invitedLabel(person)} (Einladung abgelehnt)` : invitedLabel(person)).join(', ')}</p>}
+    {shift.visibility === 'invite' && invited.length > 0 &&
+      <InvitationStatuses shiftId={shift.id} people={invited} replies={repliesByPerson} label={invitedLabel}/>}
     {upcoming && shift.visibility === 'invite' && <InvitationWithdrawals people={unanswered} shift={shift.id} shiftLabel={label} formContext={formContext}/>}
     {upcoming && <Confirmation id={cancelId} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       toggleLabel={`Schicht zurücknehmen: ${cancelLabel} · Schicht #${shift.id}`} descriptionId={`${cancelId}-folge`}

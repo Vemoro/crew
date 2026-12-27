@@ -99,6 +99,7 @@ section, .narrow, .overview > div {
 .overview strong { display: block; font-size: 24px; }
 .overview strong, .facts { font-variant-numeric: tabular-nums; }
 .items { list-style: none; margin: 0; padding: 0; }
+.invitation-statuses { display: grid; gap: 4px; margin: 0 0 16px; padding-inline-start: 20px; }
 .items > li, article, .shift { padding-block: 16px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .items > li:last-child, article:last-child { padding-bottom: 0; }
 article { margin-top: 16px; }

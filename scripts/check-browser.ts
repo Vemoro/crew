@@ -212,7 +212,7 @@ try {
   await inviteButton.and(admin.locator(":focus")).waitFor();
   await inviteButton.click();
   await inviteDialog.getByRole("button", { name: "Einladung im Portal bereitstellen" }).click();
-  await admin.getByText("Eingeladen: Mira Nord", { exact: true }).waitFor();
+  await admin.getByRole("list", { name: "Eingeladen:" }).getByText("Mira Nord · Keine Rückmeldung", { exact: true }).waitFor();
   await admin.getByText("Alle einladbaren Poolmitglieder sind bereits eingeladen.", { exact: true }).waitFor();
   assert.equal(await inviteButton.count(), 0);
   await staff.reload();

@@ -44,7 +44,7 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   const formContext = profileFormContext(await (await visit('/dispo', admin)).text());
   const invite = (person: number, cookie = admin, revision = 1) => visit('/dispo/einladen', cookie, { shift: 11, person, formContext, revision });
   const panel = (body: string, shift: number) => body.split(`id="shift-${shift}"`)[1].split('class="shift"')[0];
-  const invitationRow = (html: string) => /<p>Eingeladen:[^<]*<\/p>/.exec(html)?.[0] ?? '';
+  const invitationRow = (html: string) => /<ul[^>]+aria-labelledby="invitation-statuses-\d+"[^>]*>[^]*?<\/ul>/.exec(html)?.[0] ?? '';
   const options = (html: string) => /<select[^>]+name="person"[^>]*>[^]*?<\/select>/.exec(html)?.[0] ?? '';
   assert.equal((await invite(first.id, staff)).status, 404);
   assert.deepEqual((await Promise.all([invite(first.id), invite(first.id)])).map(reply => reply.status), [303, 303]);
@@ -69,10 +69,10 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   const unique = await seedPerson(pool, 'leni@example.test', 'Leni Süd', password);
   await pool.query('INSERT INTO invitations (shift,person) VALUES (12,$1)', [unique.id]);
   const updated = await (await visit('/dispo', admin)).text();
-  assert.equal(invitationRow(panel(updated, 12)), '<p>Eingeladen: Leni Süd</p>');
+  assert.match(invitationRow(panel(updated, 12)), /<li>Leni Süd · Keine Rückmeldung<\/li>/);
   assert.match(invitationRow(panel(updated, 14)), /mira\.1@example\.test/);
   assert.match(invitationRow(panel(updated, 14)), /mira\.2@example\.test/);
-  assert.equal(invitationRow(panel(updated, 15)), '<p>Eingeladen: Mira Nörd</p>');
+  assert.match(invitationRow(panel(updated, 15)), /<li>Mira Nörd · Keine Rückmeldung<\/li>/);
   for (const cookie of ['', staff]) {
     assert.equal((await visit('/dispo', cookie)).status, 303);
     assert.doesNotMatch(await (await visit('/', cookie)).text(), /Eingeladen:|mira\.2@example\.test/);
