@@ -41,7 +41,7 @@ unset password
 
 ## Update und Rückweg
 
-Halte den Webzugriff geschlossen. Stoppe den Crew-Dienst, erstelle eine [Vorupdate-Sicherung](sicherung.md#sicherung-unter-docker-compose) und sichere den bisherigen Release-Digest sowie die Compose-Konfiguration. Verwende im Sicherungs- und Wiederanlaufbefehl jeweils `-f compose.release.yaml` und die vorgesehene Projektkennung. Beim Wechsel vom Quellstand übernimm dieselbe Projektkennung und Betriebsumgebung, wenn Crew dieselbe Datenbank weiterverwenden soll.
+Halte den Webzugriff geschlossen. Stoppe den alten Crew-Dienst und erstelle eine [Vorupdate-Sicherung](sicherung.md#sicherung-unter-docker-compose) mit den bisher eingesetzten Compose-Dateien, Overrides, Einstellungen und derselben Projektkennung. Sichere den bisherigen Quellstand oder Image-Digest und die Compose-Konfiguration. Verwende erst nach der Sicherung die neue `compose.release.yaml`. Übernimm für dieselbe Datenbank die bisherige Projektkennung, Betriebsumgebung und das vorhandene Volume.
 
 Trage den neuen geprüften Digest ein, rufe die Images mit `pull` ab und führe `run --rm -T --no-deps crew bun run migrate` aus. Starte erst nach erfolgreicher Migration mit `up --no-build -d`. Prüfe `/ready`, die Anmeldung und einen bekannten Einsatz hinter der Zugriffssperre. Gleiche die Einschränkungen für die konkrete Schemaänderung mit den [Updatehinweisen](installation.md#bestehende-postgresql-installation-aktualisieren) ab.
 
@@ -53,15 +53,14 @@ Für einen Rückweg über eine Schemaänderung verwende den passenden älteren A
 
 Wähle für eine Veröffentlichung eine neue vierteilige Crew-Version. Ein bereits veröffentlichter Git- oder Registry-Tag wird nicht wiederverwendet. Der PR-Lauf dient allein der Prüfung seines zusammengeführten Stands.
 
-Vor einer Veröffentlichung gelten die vollständige [Release-Abnahme](release-abnahme.md) und die ausdrückliche Maintainer-Freigabe. Prüfe SBOM, Lizenz- und Herkunftsnachweise aller enthaltenen Bestandteile, Quellverfügbarkeit und veröffentlichbare Inhalte. Der CI-Lauf besitzt ausschließlich Leserechte. Er veröffentlicht keinen Container und legt kein Image-Archiv als Actions-Artefakt ab.
+Vor einer Veröffentlichung gelten die vollständige [Release-Abnahme](release-abnahme.md) und die ausdrückliche Maintainer-Freigabe. Prüfe SBOM, Lizenz- und Herkunftsnachweise aller enthaltenen Bestandteile, Quellverfügbarkeit und veröffentlichbare Inhalte. Der CI-Lauf besitzt ausschließlich Leserechte für die Release-Daten. Er schiebt kein Image in eine öffentliche Registry. Pull Requests und reguläre Prüfläufe geben nur den Prüfnachweis als Artefakt aus.
 
-Auf einem isolierten Linux-AMD64-Freigaberechner mit Bash, Python ab 3.11, Bun 1.4.5, OpenSSL, `curl`, Docker mit Compose und Skopeo kann ein Maintainer den für die Veröffentlichung bestimmten Digest prüfen und exportieren. Verwende einen sauberen Checkout des Kandidaten. Das Prüfskript erhält den vollständigen Commit, den Release-Tag und den Pfad eines noch nicht angelegten geschützten Ergebnisordners.
+Nach ausdrücklicher Inhalts- und Lizenzfreigabe und Veröffentlichung des zugehörigen Quellarchivs kann ein Maintainer den exakt geprüften Digest aus demselben CI-Lauf exportieren. Wähle dafür den veröffentlichten Git-Tag als Workflow-Referenz und aktiviere die Freigabeoption. Das Actions-Archiv ist für angemeldete Personen mit Leserechten auf das Repository abrufbar.
 
 ```sh
-umask 077
-CREW_EXPORT_OCI_ARCHIVE=1 bash scripts/check-release-oci.sh "$revision" "$tag" "$output"
+gh workflow run oci-candidate.yml --ref "$tag" -f tag="$tag" -F export_approved_image=true
 ```
 
-Gib genau den in diesem Lauf getesteten Digest aus `candidate.json` frei. Prüfe vor dem Transfer, dass der geschützte Git-Tag auf den angegebenen Commit zeigt, dass der freigegebene GitHub-Release das passende Quellarchiv trägt und dass der Registry-Tag noch frei ist. Übertrage das Archiv mit `skopeo copy --preserve-digests --digestfile publish.digest "oci-archive:$output/crew.oci.tar" "docker://ghcr.io/vemoro/crew:$tag"`. Verwende dafür ein autorisiertes Registry-Konto. Vergleiche `publish.digest` mit `candidate.json`.
+Der Workflow prüft, dass Referenz, Commit und Prüfsumme zum veröffentlichten Quellarchiv gehören. Er prüft und exportiert das Image einmal per Digest und stellt `crew-oci-freigabearchiv` samt Prüfsumme bereit. Lade das Archiv und `crew-oci-nachweis` aus demselben erfolgreichen Lauf herunter. Prüfe `crew.oci.tar.sha256` und verwende den Digest aus `candidate.json`. Prüfe vor dem Transfer, dass der Registry-Tag noch frei ist. Übertrage das Archiv mit `skopeo copy --preserve-digests --digestfile publish.digest "oci-archive:$output/crew.oci.tar" "docker://ghcr.io/vemoro/crew:$tag"`. Verwende dafür ein autorisiertes Registry-Konto. Vergleiche `publish.digest` mit `candidate.json`.
 
 GHCR legt neue Pakete zunächst privat an. Ein Paket-Admin verknüpft das Paket mit Crew, falls nötig, und schaltet es nach der Inhaltsfreigabe öffentlich. Prüfe danach auf einem frischen, abgemeldeten Docker-Client den anonymen Pull per Digest und wiederhole den obigen Start und die Anmeldung. Veröffentliche im Release den Digest, die Prüfsummen, die passende Compose-Datei, die SBOM und den Link zum zugehörigen Quellarchiv mit `SHA256SUMS`. [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)

@@ -49,7 +49,7 @@ docker run -d --name "$registry" -p 127.0.0.1::5000 "$registry_image" >/dev/null
 registry_address=$(docker port "$registry" 5000/tcp)
 curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 5 "http://$registry_address/v2/" >/dev/null
 candidate="$registry_address/crew"
-docker buildx build --platform linux/amd64 --provenance=false --sbom=false --push \
+docker buildx build --platform linux/amd64 --provenance=false --sbom=false --output type=registry,oci-mediatypes=true \
   --metadata-file "$workspace/build-metadata.json" --tag "$candidate:$tag" \
   --label "org.opencontainers.image.source=https://github.com/Vemoro/crew" \
   --label "org.opencontainers.image.revision=$revision" --label "org.opencontainers.image.version=$version" \
@@ -88,6 +88,7 @@ check_crew_login "${compose[@]}"
 "${compose[@]}" exec -T postgres pg_dump --no-owner --no-acl --username crew --dbname crew > "$workspace/crew.sql"
 "${restore[@]}" up --no-build --pull never --wait postgres
 "${restore[@]}" exec -T postgres psql -X --single-transaction -v ON_ERROR_STOP=1 --username crew --dbname crew < "$workspace/crew.sql"
+"${restore[@]}" run --rm -T --no-deps crew bun run migrate
 "${restore[@]}" run --rm -T --no-deps crew bun run admin invalidate-sessions
 "${restore[@]}" up --no-build --pull never -d
 wait_for_crew "${restore[@]}"
@@ -97,6 +98,7 @@ if [[ "${CREW_EXPORT_OCI_ARCHIVE:-}" == 1 ]]; then
   skopeo copy --src-tls-verify=false --preserve-digests --digestfile "$workspace/exported-digest" \
     "docker://$crew_image" "oci-archive:$output/crew.oci.tar"
   test "$(cat "$workspace/exported-digest")" = "$digest"
+  (cd "$output" && sha256sum crew.oci.tar > crew.oci.tar.sha256)
 fi
 cp "$workspace/scan/crew-sbom.cdx.json" "$output/"
 cp "$install" "$output/compose.release.yaml"
