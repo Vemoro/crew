@@ -72,9 +72,15 @@ export async function checkFreePlaces(page: Page, touch = false) {
   await page.locator("#shift-2").waitFor();
   assert.equal(await page.locator("#shift-1").count(), 0);
   if (touch) {
-    await page.locator(".mobile-nav summary").tap();
-    await page.locator(".mobile-nav").getByRole("link", { name: "Personal", exact: true }).tap();
-    await page.waitForURL(target => target.hash === "#personal" && target.searchParams.get("plaetze") === "frei");
+    await page.getByRole("searchbox", { name: "Name oder E-Mail-Adresse" }).fill("Mira");
+    await page.getByRole("button", { name: "Personal filtern", exact: true }).tap();
+    await page.waitForURL(target => target.hash === "#personal" && target.searchParams.get("suche") === "Mira");
+    const menu = page.locator(".mobile-nav");
+    await menu.locator("summary").tap();
+    await menu.getByRole("link", { name: "Einsätze", exact: true }).tap();
+    await page.waitForURL(target => target.hash === "#einsaetze" && target.searchParams.get("plaetze") === "frei");
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "einsaetze");
+    assert.equal(await menu.getAttribute("open"), null);
     await page.reload();
     assert.equal(await page.locator("#shift-1").count(), 0);
   }

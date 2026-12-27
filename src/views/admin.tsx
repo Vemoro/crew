@@ -350,7 +350,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
         <summary>Frühere und zurückgenommene Schichten</summary>{historyViews}</details>}</article>;
   }));
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
-  return page({ user, formContext, title: 'Disposition', adminSectionPath: onlyFree ? planningPath(listFilter, true) : undefined, children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
+  return page({ user, formContext, title: 'Disposition', adminSectionPath: onlyFree ? '' : undefined, children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
     {failure?.event && (failure.type === 'reference'
       ? <p><a href={`#${failure.field === 'reference' ? 'reference-input' : 'event-reference'}-${failure.event}`}>Zur externen Referenz mit der Fehlermeldung</a></p>
       : <p><a href={`#event-${failure.event}`}>{failure.type === 'correction' ? 'Zur Korrektur' : 'Zum Schichtformular'} mit der Fehlermeldung</a></p>)}

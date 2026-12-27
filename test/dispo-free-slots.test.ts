@@ -41,7 +41,7 @@ test("Die Dispo findet künftige freie Plätze beider Empfängerkreise und errei
   assert.match(filtered, /href="\/dispo\?suche=Mira&amp;status=active#shift-12">Zur überschneidenden Schicht/);
   const direct = (await visit("/dispo?suche=Mira&status=active", { cookie: admin })).body;
   assert.match(direct, /id="shift-12"/);
-  assert.match(filtered, /href="\/dispo\?suche=Mira&amp;status=active&amp;plaetze=frei#personal">Personal/);
+  assert.match(filtered, /href="#personal">Personal/);
   assert.match(filtered, /name="plaetze" value="frei"/);
   assert.match(filtered, /href="\/dispo\?plaetze=frei#personal">Filter zurücksetzen/);
   const chooser = (await visit("/dispo?plaetze=frei&einsatz=20&vorlageWaehlen=1", { cookie: admin })).body;
