@@ -5,6 +5,18 @@ import { createCrewHandler } from '../src/server/request';
 import { webConfig } from '../src/server/web-config';
 import { createTestDatabase, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
 
+function renderedForm(html: string, action: string) {
+  const form = [...html.matchAll(/<form\b[^>]*action="([^"]+)"[^>]*>[\s\S]*?<\/form>/g)]
+    .find(([, target]) => target === action)?.[0];
+  assert.ok(form, 'Gerendertes Formular ' + action);
+  return form;
+}
+
+function inputValues(form: string) {
+  return Object.fromEntries([...form.matchAll(/<input\b[^>]*name="([^"]+)"[^>]*value="([^"]*)"/g)]
+    .map(([, name, value]) => [name, value]));
+}
+
 test('Terminwechsel per Rücknahme und neuer Schicht hält alte Zuordnungen getrennt', async t => {
   const { pool, close } = await createTestDatabase();
   t.after(close);
@@ -35,7 +47,7 @@ test('Terminwechsel per Rücknahme und neuer Schicht hält alte Zuordnungen getr
     (11,$1,'assigned','[]'),(11,$2,'interested','[]'),(12,$1,'assigned','[]')`, [mira.id, kim.id]);
   await pool.query("INSERT INTO invitations (shift,person) VALUES (13,$1)", [kim.id]);
   await pool.query(`INSERT INTO qualifications (id,person,name,valid_until,verified)
-    VALUES (1,$1,'staplerschein','2099-01-03',1)`, [mira.id]);
+    VALUES (1,$1,'staplerschein','2099-01-03',1),(2,$2,'staplerschein','2099-01-03',1)`, [mira.id, kim.id]);
 
   async function visit(path: string, expected: number, cookie = '', data?: FormFields) {
     const response = await handler(new Request(origin + path, { method: data ? 'POST' : 'GET',
@@ -60,44 +72,57 @@ test('Terminwechsel per Rücknahme und neuer Schicht hält alte Zuordnungen getr
   const byId = async (id: number) => (await pool.query(shiftQuery + ' WHERE s.id=$1', [id])).rows[0];
   const assign = (shift: number, person: number, revision: number, expected: number) =>
     planning('einteilen', expected, { shift, person, revision });
-  async function addFromTemplate(source: number, title: string, starts: string, ends: string, audience: 'pool' | 'invite', assignmentRequirement = '') {
+  async function addFromTemplate(source: number, title: string, starts: string, ends: string, audience: 'pool' | 'invite') {
+    const sourceShift = await byId(source);
     const { text } = await visit('/dispo?einsatz=10&schichtvorlage=' + source, 200, admin);
-    const shiftAttempt = /name="shiftAttempt" value="([^"]+)"/.exec(text)?.[1];
-    assert.ok(shiftAttempt);
-    const draft = await planning('schicht', 303, { event: 10, title, starts, ends, slots: 3, pay: '80', assign: assignmentRequirement, shiftAttempt });
+    const form = renderedForm(text, '/dispo/schicht');
+    const { event, title: sourceTitle, shiftAttempt, slots, pay } = inputValues(form);
+    const requirement = /<textarea[^>]*name="assign"[^>]*>([^<]*)<\/textarea>/.exec(form)?.[1];
+    assert.ok(shiftAttempt && requirement !== undefined);
+    assert.equal(sourceTitle, sourceShift.title);
+    assert.equal(Number(slots), sourceShift.slots);
+    const draft = await planning('schicht', 303, { event, title, starts, ends, slots, pay, assign: requirement, shiftAttempt });
     const id = Number(draft.location?.split('#shift-')[1]);
     assert.ok(id && id !== source);
-    const revision = (await byId(id)).placement_revision;
+    const newShift = await byId(id);
+    assert.equal(newShift.requirements, sourceShift.requirements);
+    assert.equal(newShift.cents, sourceShift.cents);
+    assert.equal(newShift.visibility, 'draft');
+    const revision = newShift.placement_revision;
     const preview = await planning('sichtbarkeit', 200, { shift: id, revision, audience });
     assert.match(preview.text, /Schicht veröffentlichen\?/);
     await planning('sichtbarkeit', 303, { shift: id, revision, publishAudience: audience });
     return id;
   }
 
-  assert.match(adminHome.text, /2 von 3 Plätzen besetzt/);
+  assert.match(adminHome.text, /<dialog id="cancel-dispo-11"[\s\S]+?2 von 3 Plätzen besetzt[\s\S]+?<\/dialog>/);
   assert.match((await staffPage(miraCookie)).text, /Erwartete Vergütung<\/span><strong>140,00/);
-  assert.match((await shiftDetails(13, employee)).text, /Technik vorher/);
+  assert.match((await shiftDetails(13, employee)).text, /Technik vorher[\s\S]+05\.01\.2099, 08:00 bis 05\.01\.2099, 10:00/);
   assert.match((await staffPage(employee)).text, /Technik vorher/);
   await shiftDetails(13, outsider, 404);
   const preopened = await shiftDetails(11, outsider);
-  const oldInterest = { shift: 11, replyRevision: 0, formContext: profileFormContext(preopened.text) };
+  const oldInterest = inputValues(renderedForm(preopened.text, '/interesse'));
+  const oldPlacement = inputValues(renderedForm(adminHome.text, '/dispo/einteilen'));
+  assert.equal(oldInterest.shift, '11');
+  assert.equal(oldPlacement.shift, '11');
+  assert.equal(oldPlacement.person, String(kim.id));
   const running = await planning('schicht-zuruecknehmen', 422, { shift: 14, revision: 1 });
   assert.match(running.text, /bereits begonnen/);
   await planning('schicht-zuruecknehmen', 303, { shift: 11, revision: 1 });
-  assert.match((await assign(11, kim.id, 1, 422)).text, /nicht mehr zur Besetzung/);
-  await visit('/interesse', 422, outsider, oldInterest);
+  assert.match((await visit('/dispo/einteilen', 422, admin, oldPlacement)).text, /nicht mehr zur Besetzung/);
+  assert.match((await visit('/interesse', 422, outsider, oldInterest)).text, /Einsatz ist nicht verfügbar/);
   assert.match((await shiftDetails(11, miraCookie)).text, /Schicht zurückgenommen[\s\S]+03\.01\.2099/);
   assert.match((await shiftDetails(11, employee)).text, /Schicht zurückgenommen/);
   await shiftDetails(11, outsider, 404);
   assert.match((await staffPage(miraCookie)).text, /Erwartete Vergütung<\/span><strong>60,00/);
 
-  const replacement = await addFromTemplate(11, 'Aufbau danach', '2099-01-04T12:00', '2099-01-04T14:00', 'pool', 'staplerschein');
+  const replacement = await addFromTemplate(11, 'Aufbau danach', '2099-01-04T12:00', '2099-01-04T14:00', 'pool');
   assert.equal((await byId(replacement)).filled, 0);
   assert.equal((await byId(11)).anonymous_assigned, 1);
   const history = (await visit('/dispo', 200, admin)).text;
   assert.match(history, /Frühere und zurückgenommene Schichten[\s\S]+Aufbau vorher[\s\S]+Kim West/);
   const mine = await shiftDetails(replacement, miraCookie);
-  await visit('/interesse', 303, miraCookie, { shift: replacement, replyRevision: 0, formContext: profileFormContext(mine.text) });
+  await visit('/interesse', 303, miraCookie, inputValues(renderedForm(mine.text, '/interesse')));
   assert.match((await assign(replacement, mira.id, 1, 422)).text, /Fehlende geprüfte Qualifikationen: staplerschein/);
   const revision = (await pool.query('SELECT revision FROM qualifications WHERE id=1')).rows[0].revision;
   await visit('/qualifikation', 303, miraCookie, { qualification: 1, revision, validUntil: '2099-01-04',
@@ -111,15 +136,15 @@ test('Terminwechsel per Rücknahme und neuer Schicht hält alte Zuordnungen getr
     [{ person: mira.id, status: 'assigned' }, { person: kim.id, status: 'interested' }]);
 
   await planning('schicht-zuruecknehmen', 303, { shift: 13, revision: 1 });
-  assert.match((await shiftDetails(13, employee)).text, /Schicht zurückgenommen/);
+  assert.match((await shiftDetails(13, employee)).text, /Schicht zurückgenommen[\s\S]+05\.01\.2099, 08:00 bis 05\.01\.2099, 10:00/);
   assert.match((await staffPage(employee)).text, /Technik vorher[\s\S]+Schicht zurückgenommen/);
   await shiftDetails(13, outsider, 404);
   const nextInvite = await addFromTemplate(13, 'Technik danach', '2099-01-05T14:00', '2099-01-05T16:00', 'invite');
   await shiftDetails(nextInvite, employee, 404);
   await planning('einladen', 303, { shift: nextInvite, person: kim.id, revision: (await byId(nextInvite)).placement_revision });
-  assert.match((await shiftDetails(nextInvite, employee)).text, /Technik danach/);
+  assert.match((await shiftDetails(nextInvite, employee)).text, /Technik danach[\s\S]+05\.01\.2099, 14:00 bis 05\.01\.2099, 16:00/);
   await shiftDetails(nextInvite, outsider, 404);
   assert.doesNotMatch((await staffPage(outsider)).text, /Technik danach/);
   assert.deepEqual((await pool.query('SELECT shift,person FROM invitations ORDER BY shift')).rows,
-    [{ shift: nextInvite, person: kim.id }, { shift: 13, person: kim.id }].sort((a,b) => a.shift-b.shift));
+    [nextInvite, 13].sort((a, b) => a - b).map(shift => ({ shift, person: kim.id })));
 });
