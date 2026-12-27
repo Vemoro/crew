@@ -88,6 +88,9 @@ test('Eigene aktive Einteilung lädt eine einzelne Kalenderdatei mit stabiler Ke
   await pool.query("UPDATE responses SET status='assigned',released_by_dispo=0 WHERE shift=11 AND person=$1", [mira.id]);
   await pool.query('UPDATE shifts SET cancelled_at=NOW() WHERE id=11');
   await denied(cookie);
+  const cancelledHtml = await fetch(origin+'/schichten/11', { headers:{ Cookie:cookie }, proxy:false, redirect:'manual' });
+  assert.equal(cancelledHtml.status,200);
+  assert.match(await cancelledHtml.text(),/Schicht zurückgenommen/);
   await pool.query('UPDATE shifts SET cancelled_at=NULL WHERE id=11');
   await pool.query("UPDATE shifts SET visibility='draft' WHERE id=11");
   assert.ok(!(await portal()).includes(`href="${calendarPath}"`));

@@ -100,6 +100,10 @@ export function Confirmation({ id, title, toggle, toggleLabel, descriptionId, ac
     </dialog></>;
 }
 
+export function shiftPeriod(shift: Pick<Shift, 'starts' | 'ends'>, timezone: string) {
+  return `${date(shift.starts, timezone)} bis ${date(shift.ends, timezone)} · Zeitzone: ${timezone}`;
+}
+
 export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string }) {
   return <><p className="muted">{shift.location} · {date(shift.starts, timezone)} bis {date(shift.ends, timezone)}</p>
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;

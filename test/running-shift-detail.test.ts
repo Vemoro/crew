@@ -82,6 +82,9 @@ test('Eigene laufende Schichten behalten einen lesenden Detailzugriff bis zum En
       assert.doesNotMatch(await hidden.text(),/Treffpunkt Tor 4|Musterhalle/);
     }
   }
-  for (const id of [13,14,15]) assert.equal((await visit(`/schichten/${id}`,personal)).status,404);
+  const returned = await visit('/schichten/13',personal);
+  assert.equal(returned.status,200);
+  assert.match(await returned.text(),/Schicht zurückgenommen/);
+  for (const id of [14,15]) assert.equal((await visit(`/schichten/${id}`,personal)).status,404);
   assert.deepEqual((await db.query('SELECT * FROM responses ORDER BY shift,person')).rows,snapshot);
 });
