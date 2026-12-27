@@ -14,9 +14,11 @@ export async function rows<Row>(db: Query, sql: string, params: Binding[] = []) 
   return result.rows as Row[];
 }
 
-export async function databaseTime(db: Query) {
-  const { rows } = await db.query<{ time: Date }>('SELECT clock_timestamp() AS time');
-  return rows[0].time;
+export async function readDatabaseTime(db: Query) {
+  const clock = await first<{ time: string }>(db, `SELECT to_char(statement_timestamp() AT TIME ZONE 'UTC',
+    'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS time`);
+  if (!clock) throw new Error('Datenbankzeit konnte nicht gelesen werden.');
+  return clock.time;
 }
 
 export function createPool(connectionString = process.env.DATABASE_URL) {

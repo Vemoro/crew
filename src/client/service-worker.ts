@@ -2,7 +2,8 @@ const offlinePage = `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Verbindung fehlt · Crew</title></head><body><main>
 <h1>Verbindung fehlt</h1><p>Verbinde dich mit dem Internet oder deinem Firmennetz, um Crew zu öffnen.</p>
-<p><a href="/">Crew erneut öffnen</a></p></main></body></html>`;
+<p><a href="">Diese Seite erneut öffnen</a></p>
+<p><a href="/">Zur Crew-Startseite</a></p></main></body></html>`;
 
 const worker = globalThis as unknown as ServiceWorkerGlobalScope;
 worker.addEventListener("install", event => event.waitUntil(worker.skipWaiting()));
