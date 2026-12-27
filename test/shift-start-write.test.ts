@@ -30,6 +30,7 @@ test('Startgrenze gilt noch im INSERT, bei erneuter Bewerbung und im UPDATE zur 
     (14,$1,'interested','["Weitere Antwort"]',2,0)`, [mira.id]);
   const snapshot = async (id: number) => ({
     replies: (await pool.query('SELECT * FROM responses WHERE shift=$1 ORDER BY person', [id])).rows,
+    decisions: (await pool.query('SELECT id FROM placement_decisions WHERE shift=$1', [id])).rows,
     shift: await first(pool, 'SELECT placement_revision,anonymous_assigned,slots FROM shifts WHERE id=$1', [id]),
   });
   const cases: { shift: number; write: string; submit: (db: Query) => Promise<void> }[] = [
@@ -45,7 +46,7 @@ test('Startgrenze gilt noch im INSERT, bei erneuter Bewerbung und im UPDATE zur 
     let reachedWrite = false;
     await assert.rejects(writeTransaction(pool, db => {
       const query = async (statement: string, values?: unknown[]) => {
-        if (statement.startsWith(write)) {
+        if (statement.includes(write)) {
           const time = await first<{ remaining: number }>(db,
             'SELECT extract(epoch from ($1::timestamptz-clock_timestamp()))::float AS remaining', [start]);
           assert.ok(time && time.remaining > 0);
