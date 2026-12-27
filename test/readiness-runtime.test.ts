@@ -90,6 +90,7 @@ test('Readiness prüft Sitzungen über beide Laufzeitverbindungen und Rückmeldu
     ALTER TABLE invitations DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     ALTER TABLE shifts DROP COLUMN predecessor;
+    DROP TABLE placement_decisions;
     DELETE FROM crew_schema WHERE version>=7`);
   await check(limitedBusiness,503);
 });

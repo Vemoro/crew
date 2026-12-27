@@ -23,7 +23,9 @@ async function readProfile(db: Query, email: string) {
   const responses = await rows<{ questions: string; answers: string }>(db, `SELECT ${context},s.questions,r.status,r.answers,r.released_by_dispo,s.cents AS shift_cents
     FROM responses r JOIN shifts s ON s.id=r.shift JOIN events e ON e.id=s.event WHERE r.person=$1 ORDER BY s.starts,s.id`, [person.id]);
   const requests = await rows(db, 'SELECT name,note,state FROM qualification_requests WHERE person=$1 ORDER BY name', [person.id]);
-  return { person, qualifications, invitations, responses, requests };
+  const decisions = await rows(db, `SELECT ${context},d.decision,d.occurred_at FROM placement_decisions d
+    JOIN shifts s ON s.id=d.shift JOIN events e ON e.id=s.event WHERE d.person=$1 ORDER BY d.id`, [person.id]);
+  return { person, qualifications, invitations, responses, requests, decisions };
 }
 
 async function readExport(pool: Pool, email: string) {
@@ -36,7 +38,7 @@ async function readExport(pool: Pool, email: string) {
   }
 }
 
-function saveExport({ person, qualifications, invitations, responses, requests }: Awaited<ReturnType<typeof readProfile>>, destination: string) {
+function saveExport({ person, qualifications, invitations, responses, requests, decisions }: Awaited<ReturnType<typeof readProfile>>, destination: string) {
   mkdirSync(destination, { mode: 0o700 });
   const files: string[] = [];
   const write = (name: string, content: string | Buffer) => {
@@ -53,7 +55,7 @@ function saveExport({ person, qualifications, invitations, responses, requests }
     });
     const payload = { format: 1, person, invitations,
       responses: responses.map(row => ({ ...row, questions: JSON.parse(row.questions), answers: JSON.parse(row.answers) })),
-      qualifications: exported, qualification_requests: requests };
+      qualifications: exported, qualification_requests: requests, placement_decisions: decisions };
     write('profil.json', JSON.stringify(payload, null, 2) + '\n');
   } catch (error) {
     for (const path of files) unlinkSync(path);

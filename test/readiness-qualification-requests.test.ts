@@ -98,6 +98,6 @@ test('Bereitschaft verlangt den wirksamen Nachforderungsstatus in der tatsächli
 
   await drop();
   await add(old);
-  await pool.query('ALTER TABLE shifts DROP COLUMN predecessor; DELETE FROM crew_schema WHERE version>=10');
+  await pool.query('ALTER TABLE shifts DROP COLUMN predecessor; DROP TABLE placement_decisions; DELETE FROM crew_schema WHERE version>=10');
   await ready(503);
 });

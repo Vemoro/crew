@@ -49,6 +49,8 @@ Mit „Nachfolgetermin vorbereiten“ kann die Dispo einen neuen Beginn oder ein
 
 Enthält die alte Schicht ältere Qualifikationsbezeichnungen, markiert Crew sie beim Vorbereiten zur Korrektur. Die korrigierten Bezeichnungen gelten für den neuen Entwurf. Die Anforderungen am ursprünglichen Termin bleiben erhalten.
 
+Die Aufzeichnung beginnt mit der ersten Einteilung oder Platzfreigabe nach dem Update. Sobald ein Eintrag vorliegt, kannst du in der Dispo an der Schicht „Besetzungsentscheidungen“ öffnen. „Einteilung bestätigt“ und „Platz freigegeben“ zeigen jeweils die betroffene Person und den Zeitpunkt.
+
 ## Funktionen
 
 | Bereich | Was du in Crew erledigst |
