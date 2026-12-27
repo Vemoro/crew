@@ -164,16 +164,20 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
-type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
-function InvitationStatuses({ shiftId, people, replies, label }: {
-  shiftId: number; people: InvitedPerson[]; replies: ReadonlyMap<number, Reply>; label: (person: InvitedPerson) => string;
+type InvitedPerson = { id: number; name: string; email: string; access_suspended: number; invitation: string; declined: boolean };
+function InvitationStatuses({ shiftId, people, replies, label, upcoming }: {
+  shiftId: number; people: InvitedPerson[]; replies: ReadonlyMap<number, Reply>; label: (person: InvitedPerson) => string; upcoming: boolean;
 }) {
   const heading = `invitation-statuses-${shiftId}`;
   return <><p id={heading}>Eingeladen:</p><ul className="invitation-statuses" aria-labelledby={heading}>
     {people.map(person => {
       const reply = replies.get(person.id);
       const state = person.declined ? 'declined' : reply && replyState(reply);
-      return <li key={person.id}>{label(person)} · {state ? statusLabel(state) : 'Keine Rückmeldung'}</li>;
+      const name = label(person);
+      return <li key={person.id}>{name} · {state ? statusLabel(state) : 'Keine Rückmeldung'}
+        {upcoming && Boolean(person.access_suspended) && <> · <span className="status danger">Zugang gesperrt</span>{' '}
+          <a href={`/dispo?profil=${person.id}#person-${person.id}`} aria-label={`Personalprofil öffnen: ${name}`}>Personalprofil öffnen</a></>}
+      </li>;
     })}
   </ul></>;
 }
@@ -191,7 +195,7 @@ function planningEvents(db: Query) {
       FROM responses r JOIN people p ON p.id=r.person WHERE r.shift=slot.id) reply
     ),'[]'::json) AS replies,coalesce((
     SELECT json_agg(invited ORDER BY invited.name,invited.id)
-    FROM (SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
+    FROM (SELECT p.id,p.name,p.email,p.access_suspended,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
       FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=slot.id) invited
     ),'[]'::json) AS invited FROM (${shiftQuery}) slot
     ), shifts_by_event AS (
@@ -254,7 +258,7 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
         </select>}</Field>
       <Submit>Veröffentlichung prüfen</Submit></Form>}
     {shift.visibility === 'invite' && invited.length > 0 &&
-      <InvitationStatuses shiftId={shift.id} people={invited} replies={repliesByPerson} label={invitedLabel}/>}
+      <InvitationStatuses shiftId={shift.id} people={invited} replies={repliesByPerson} label={invitedLabel} upcoming={upcoming}/>}
     {upcoming && shift.visibility === 'invite' && <InvitationWithdrawals people={unanswered} shift={shift.id} shiftLabel={label} formContext={formContext}/>}
     {upcoming && <Confirmation id={cancelId} toggle="Schicht zurücknehmen" title="Schicht zurücknehmen?"
       toggleLabel={`Schicht zurücknehmen: ${cancelLabel} · Schicht #${shift.id}`} descriptionId={`${cancelId}-folge`}
