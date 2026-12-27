@@ -342,7 +342,9 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   if (shift.running) return failure ? null : page({ user, formContext, title: shift.title,
     children: <RunningShift shift={shift} timezone={timezone} query={query}/> });
   if (shift.declined) return page({ user, formContext, title: shift.title, children: <>
-    <h1>{shift.title}</h1><p><Status state="declined"/></p>
+    <p className="eyebrow">{shift.event_title}</p><h1>{shift.title}</h1>
+    <p className="muted">{date(shift.starts, timezone)} bis {date(shift.ends, timezone)}</p>
+    <p><Status state="declined"/></p>
     <Alert focus={Boolean(failure)} message={failure?.message}/><p><a href="/#bewerbungen">Zu meinen Rückmeldungen</a></p></> });
   const requirements = await missingRequirements(db, shift, user.id, timezone);
   const { invitation, reply: response } = shift;
