@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createHttpTest, encodeForm, profileFormContext, seedPerson, type FormRequest } from "./runtime";
+import { type Query } from "../src/server/db";
+import { adminHome } from "../src/views/admin";
+import { createTestDatabase, createHttpTest, encodeForm, profileFormContext, seedPerson, type FormRequest } from "./runtime";
 
 test("Die Dispo findet künftige freie Plätze beider Empfängerkreise und erreicht direkte Schichtziele", async t => {
   const database = await createHttpTest(t);
@@ -36,8 +38,14 @@ test("Die Dispo findet künftige freie Plätze beider Empfängerkreise und errei
   const filtered = (await visit("/dispo?plaetze=frei&suche=Mira&status=active", { cookie: admin })).body;
   assert.deepEqual(cardIds(filtered), [11,13]);
   assert.match(filtered, /href="\/dispo\?suche=Mira&amp;status=active#einsaetze">Alle Schichten anzeigen/);
-  assert.match(filtered, /href="\/dispo#shift-12">Zur überschneidenden Schicht/);
-  assert.match(full, /id="shift-12"/);
+  assert.match(filtered, /href="\/dispo\?suche=Mira&amp;status=active#shift-12">Zur überschneidenden Schicht/);
+  const direct = (await visit("/dispo?suche=Mira&status=active", { cookie: admin })).body;
+  assert.match(direct, /id="shift-12"/);
+  assert.match(filtered, /href="\/dispo\?suche=Mira&amp;status=active&amp;plaetze=frei#personal">Personal/);
+  assert.match(filtered, /name="plaetze" value="frei"/);
+  assert.match(filtered, /href="\/dispo\?plaetze=frei#personal">Filter zurücksetzen/);
+  const chooser = (await visit("/dispo?plaetze=frei&einsatz=20&vorlageWaehlen=1", { cookie: admin })).body;
+  assert.match(chooser, /value="10:12"/);
   for (const cookie of [personal, undefined]) {
     const redirected = await visit("/dispo?plaetze=frei", { cookie, expected: 303 });
     assert.doesNotMatch(redirected.body, /Stadtfest West|Lesung Nord/);
@@ -45,10 +53,35 @@ test("Die Dispo findet künftige freie Plätze beider Empfängerkreise und errei
   await db.query("UPDATE shifts SET anonymous_assigned=slots WHERE id IN (11,13)");
   const empty = (await visit("/dispo?plaetze=frei", { cookie: admin })).body;
   assert.deepEqual(cardIds(empty), []);
-  assert.match(empty, /Keine künftige veröffentlichte Schicht hat freie Plätze/);
+  assert.match(empty, /Keine künftige veröffentlichte Schicht mit freien Plätzen passt zur Auswahl/);
   assert.match(empty, /href="\/dispo#einsaetze">Alle Schichten anzeigen/);
+  const continued = (await visit("/dispo?plaetze=frei&einsatz=20&herkunftsschicht=10%3A11", { cookie: admin })).body;
+  assert.deepEqual(cardIds(continued), []);
+  assert.match(continued, /id="schicht-anlegen-20"[^]*Vorlage „Aufbau“ übernommen/);
+  assert.match(continued, /Keine künftige veröffentlichte Schicht mit freien Plätzen passt zur Auswahl/);
   const oldForm = await visit("/dispo/schicht-zuruecknehmen?plaetze=frei", { cookie: admin, expected: 422,
     data: { shift: 13, revision: 99, formContext: profileFormContext(filtered) } });
   assert.match(oldForm.body, /href="#shift-13">Zur Schicht mit der Fehlermeldung/);
   assert.match(oldForm.body, /id="shift-13" tabindex="-1"/);
+  await db.query("UPDATE shifts SET anonymous_assigned=0 WHERE id=13");
+  assert.deepEqual(cardIds((await visit("/dispo?plaetze=frei", { cookie: admin })).body), [13]);
+});
+
+test("Der Platzfilter verwendet den Datenbankzeitpunkt an der Startgrenze", async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const admin = await seedPerson(pool, "dispo@example.test", "Dispo Beispiel", "synthetic-roster-free-slots", "admin");
+  await pool.query("INSERT INTO events(id,title,location) VALUES (10,'Stadtfest','Musterhalle')");
+  await pool.query(`INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
+    VALUES (11,10,'Aufbau','2099-01-03T00:00:00+01:00','2099-01-03T00:01:00+01:00',2,8000,'[]','[]','pool')`);
+  const view = (time: string) => {
+    const query = ((sql: string, values?: unknown[]) => sql.includes("to_char(statement_timestamp()")
+      ? pool.query("SELECT $1::text AS time", [time]) : pool.query(sql, values)) as Query["query"];
+    return adminHome({ query }, admin, "Europe/Berlin", "synthetic-context", "synthetic-secret",
+      undefined, undefined, new URLSearchParams({ plaetze: "frei" }));
+  };
+  assert.match(await view("2099-01-02T22:59:59.999999Z"), /id="shift-11"/);
+  const started = await view("2099-01-02T23:00:00.000000Z");
+  assert.doesNotMatch(started, /id="shift-11"/);
+  assert.match(started, /Keine künftige veröffentlichte Schicht mit freien Plätzen/);
 });
