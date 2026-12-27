@@ -80,6 +80,14 @@ Schema 10 ergänzt den Aufgabenstatus „Ersatz erforderlich“. Vorhandene Nach
 
 Für den Rückweg verwende den passenden Anwendungsstand und einen getrennten Restore der Vorupdate-Sicherung aus Schema 9. Schema 9 bildet den Status „Ersatz erforderlich“ nicht ab. Sichere vor der Umschaltung den Überblick über offene Ersatzfälle aus dem aktuellen Stand und gleiche seit der Sicherung erfasste oder bearbeitete Nachweise und Aufgaben mit der Dispo ab. [Sicherung und Wiederherstellung](sicherung.md)
 
+### Wechsel zwischen 0.1.2.0 und 0.1.3.0
+
+Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennung. Verwende dieselbe Kennung beim neuen Quellstand mit `-p`. Übernimm die bisherige Betriebsumgebung einschließlich `.env` oder `--env-file`, gegebenenfalls vorhandene Compose-Ergänzungen und dasselbe PostgreSQL-Volume. Der Standard-Projektname kann sich beim Entpacken in ein neues Verzeichnis ändern.
+
+Stoppe und sichere den bisherigen Dienst wie oben beschrieben. Führe Build, Migration und Start aus dem entpackten Quellstand mit der bisherigen Projektkennung aus. Hinter der Zugriffssperre prüfst du `/ready`, die Anmeldung und einen bekannten Einsatz im vorhandenen Bestand.
+
+Beide Versionen verwenden PostgreSQL-Schema 10. Für die Rückkehr auf 0.1.2.0 stoppe den Webdienst und sichere den aktuellen Stand. Baue das Image erneut aus dem geprüften Quellstand von 0.1.2.0 und starte es mit derselben Betriebsumgebung und Datenbank. Bei Compose erzwingt `up --build -d crew` den Build vor dem Start. So bleiben Einträge seit dem Update erhalten. Wenn die Datenbank selbst beschädigt ist, verwende den [getrennten Wiederanlauf aus einer Sicherung](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel). Prüfe vor der Freigabe erneut Bereitschaft, Anmeldung, Bestand und die angezeigte Version 0.1.2.0.
+
 ## Zugang sperren oder wiederherstellen
 
 Personal und Dispo wählen unten in der Navigation bei ihrem Kontonamen **Passwort ändern**. Öffne auf dem Smartphone zuerst **Menü**. Gib das bisherige Passwort ein und bestätige das neue Passwort. Es muss sich vom bisherigen unterscheiden und 12 bis 128 Zeichen ohne Zeilenumbruch enthalten. Anschließend meldet Crew alle bisherigen Sitzungen dieses Kontos ab. Melde dich mit dem neuen Passwort wieder an.
