@@ -1,5 +1,13 @@
 name: OCI-Kandidaten prüfen
 on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/oci-candidate.yml'
+      - 'Dockerfile'
+      - 'compose.release.yaml'
+      - 'scripts/check-release-oci.sh'
+      - 'scripts/container-login.sh'
   workflow_dispatch:
     inputs:
       tag:
@@ -25,7 +33,12 @@ jobs:
       - name: Exakten OCI-Kandidaten bauen, scannen und installieren
         env:
           RELEASE_TAG: ${{ inputs.tag }}
-        run: bash scripts/check-release-oci.sh "$GITHUB_SHA" "$RELEASE_TAG" "$RUNNER_TEMP/crew-oci"
+        run: |
+          tag="$RELEASE_TAG"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            tag=$(python3 -c 'import json; print("v" + json.load(open("package.json"))["crewVersion"])')
+          fi
+          bash scripts/check-release-oci.sh "$GITHUB_SHA" "$tag" "$RUNNER_TEMP/crew-oci"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: crew-oci-nachweis
