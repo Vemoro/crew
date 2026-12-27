@@ -210,7 +210,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const upcomingProofs = new Map(upcoming
     .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
   const tasks = responses.filter(shift => portalShiftStatus(shift) === 'interested' && shift.starts_in_future)
-    .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
+    .map(shift => ({ id: shift.id, label: offerLabel(shift, timezone), offered: shift.offered,
+      missing: [...new Set(missingNames(shift))] })).filter(task => task.missing.length > 0);
   const current = shifts.filter(shift => shift.reply_status !== null || shift.closed_invitation);
   return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
     {openQualificationTasks > 0 && <p><a href="#aufgaben">{openQualificationTasks === 1
@@ -250,7 +251,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
 
 function ProofTasks({ requests, qualifications, formContext, reviewNote, tasks }: {
   requests: QualificationRequest[]; qualifications: Qualification[]; formContext: string; reviewNote: string;
-  tasks: { id: string; text: string }[];
+  tasks: { id: number; label: string; offered: boolean; missing: string[] }[];
 }) {
   const completedRequests = requests.filter(request => request.state === 'done');
   return <Box title="Aufgaben" id="aufgaben" tabIndex={-1}><Requests entries={requests.filter(request => request.state !== 'done')} actions={request => {
@@ -260,7 +261,10 @@ function ProofTasks({ requests, qualifications, formContext, reviewNote, tasks }
         aria-label={`${hasProof ? 'Nachweis bearbeiten für Aufgabe' : 'Bezeichnung übernehmen'}: ${request.name}`}
         tabIndex={0}>{hasProof ? 'Nachweis bearbeiten' : 'Bezeichnung übernehmen'}</a>;
     }}/>{reviewNote && <p>{reviewNote}</p>}
-      {tasks.length ? <><ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul>
+      {tasks.length ? <><ul className="items">{tasks.map(task => <li key={task.id}>
+        <h3>{task.offered ? <a className="planning-link" href={`/schichten/${task.id}`} tabIndex={0}>{task.label}</a> : task.label}</h3>
+        <ul>{task.missing.map(name => <li key={name}>{name} prüfen lassen</li>)}</ul>
+      </li>)}</ul>
         <p><a href="/#profil">Qualifikationen ansehen</a></p></> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}
       {completedRequests.length > 0 && <details><summary>Erledigte Nachweisaufgaben</summary><Requests entries={completedRequests}/></details>}</Box>;
 }
