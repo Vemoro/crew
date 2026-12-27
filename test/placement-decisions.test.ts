@@ -38,7 +38,7 @@ test('Dispo-Schreibvorgänge und Besetzungsentscheidungen bleiben gemeinsam nach
   const post = (action: string, person: number, revision: number) => visit('/dispo/' + action, admin.cookie,
     { formContext: admin.formContext, shift: 11, person, revision });
   const decisions = async () => (await pool.query('SELECT person,decision FROM placement_decisions WHERE shift=11 ORDER BY id')).rows;
-  assert.match(await (await visit('/dispo', admin.cookie)).text(), /Altbestand.*Keine Besetzungsentscheidungen aufgezeichnet/s);
+  assert.match(await (await visit('/dispo/verlauf/10', admin.cookie)).text(), /Altbestand.*Keine Besetzungsentscheidungen aufgezeichnet/s);
   await pool.query(`CREATE FUNCTION refuse_decision() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
     RAISE EXCEPTION 'Synthetischer Fehler beim Verlauf';
   END; $$;
@@ -87,7 +87,7 @@ test('Dispo-Schreibvorgänge und Besetzungsentscheidungen bleiben gemeinsam nach
   const result = (await pool.query(shiftQuery + ' WHERE s.id=11')).rows[0];
   assert.equal(result.filled, 2);
   assert.equal(result.anonymous_assigned, 1);
-  assert.doesNotMatch(await (await visit('/dispo', admin.cookie)).text(), /Mira Nord|Platz freigegeben<\/strong>/);
+  assert.doesNotMatch(await (await visit('/dispo/verlauf/10', admin.cookie)).text(), /Mira Nord|Platz freigegeben<\/strong>/);
 });
 
 test('Schema 12 erhält Einteilungen und Nachfolgetermine ohne rückgerechneten Verlauf', async t => {

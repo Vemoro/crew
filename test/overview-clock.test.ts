@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import type { Pool } from 'pg';
 import type { Query } from '../src/server/db';
-import { adminHome } from '../src/views/admin';
+import { adminHome, adminShiftPage } from '../src/views/admin';
 import { staffHome } from '../src/views/staff';
 import { createTestDatabase, seedPerson } from './runtime';
 
@@ -22,7 +22,7 @@ function controlledClock(pool: Pool, initial: string) {
       reads++;
       return pool.query('SELECT $1::text AS time', [time]);
     }
-    if (onPlanning && sql.includes('WITH planned AS')) {
+    if (onPlanning && sql.includes('WITH selected_shifts AS')) {
       return onPlanning().then(() => pool.query(sql, values));
     }
     return pool.query(sql, values);
@@ -124,7 +124,8 @@ test('Eine begonnene Dispo-Ansicht bleibt bis zu ihrer Antwort beim gelesenen Da
   assert.match(card(consistent, 11), /Schicht zurücknehmen/);
   assert.doesNotMatch(card(consistent, 11), />Läuft</);
   assert.match(card(consistent, 15), editDraft);
-  assert.match(consistent, /Frühere und zurückgenommene Schichten[^]*id="shift-12"/);
+  assert.match(consistent, /Frühere und zurückgenommene Schichten/);
+  assert.doesNotMatch(consistent, /id="shift-12"/);
   clock.duringPlanning();
   const running = await render();
   assert.equal(clock.reads(), 2);
@@ -139,6 +140,9 @@ test('Eine begonnene Dispo-Ansicht bleibt bis zu ihrer Antwort beim gelesenen Da
   clock.time(end);
   const finished = await render();
   assert.equal(clock.reads(), 4);
-  assert.match(finished, /Frühere und zurückgenommene Schichten[^]*id="shift-11"/);
+  assert.match(finished, /Frühere und zurückgenommene Schichten/);
+  assert.doesNotMatch(finished, /id="shift-11"/);
+  const history = await adminShiftPage(clock.db, admin, timezone, context, { shift:11, history:true });
+  assert.match(history ?? '', /id="shift-11"/);
   assert.doesNotMatch(finished, />Läuft</);
 });

@@ -119,8 +119,8 @@ test('Nachfolgeschichten verbinden sichere Rücknahme, Bestätigung und getrennt
   assert.equal((await pool.query('SELECT id FROM shifts WHERE id=11 AND cancelled_at IS NOT NULL')).rowCount,1);
   assert.equal((await pool.query('SELECT shift FROM responses WHERE shift=$1',[next.id])).rowCount,0);
   const adminHome = await visit('/dispo',200,admin);
-  assert.match(adminHome.html,new RegExp(`href="#shift-11">Vorgängerschicht #11`));
-  assert.match(adminHome.html,new RegExp(`href="#shift-${next.id}">Nachfolgeschicht #${next.id}`));
+  assert.match(adminHome.html,new RegExp(`href="/dispo/schichten/11#shift-11">Vorgängerschicht #11`));
+  assert.match((await visit('/dispo/schichten/11',200,admin)).html,new RegExp(`href="/dispo/schichten/${next.id}#shift-${next.id}">Nachfolgeschicht #${next.id}`));
   assert.doesNotMatch((await visit('/schichten/11',200,oldMember)).html,/Nachfolgeschicht ansehen|04\.01\.2099/);
   await visit('/schichten/'+next.id,404,oldMember);
   assert.match((await visit('/interesse',422,other,{shift:11,replyRevision:0,formContext:otherContext})).html,/nicht verfügbar/);

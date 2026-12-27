@@ -1,6 +1,6 @@
 import { date, Empty } from './ui';
 
-export type PlacementDecision = { id: number; person: number; decision: 'assigned' | 'released'; name: string; occurred_at: string };
+import type { PlacementDecision } from '../server/dispo-read';
 
 export function PlacementDecisions({ entries, labels, timezone }: {
   entries: PlacementDecision[]; labels: Map<number, string>; timezone: string;

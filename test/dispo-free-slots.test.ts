@@ -33,7 +33,8 @@ test("Die Dispo findet künftige freie Plätze beider Empfängerkreise und errei
   const personal = await login("mira@example.test");
   const cardIds = (html: string) => Array.from(html.matchAll(/class="shift" id="shift-(\d+)"/g), match => Number(match[1])).sort();
   const full = (await visit("/dispo", { cookie: admin })).body;
-  assert.deepEqual(cardIds(full), [11,12,13,14,15,16]);
+  assert.deepEqual(cardIds(full), [11,12,13,14,16]);
+  assert.deepEqual(cardIds((await visit("/dispo/verlauf/20", { cookie: admin })).body), [15]);
   assert.match(full, /href="\/dispo\?plaetze=frei#einsaetze">Nur Schichten mit freien Plätzen/);
   const filtered = (await visit("/dispo?plaetze=frei&suche=Mira&status=active", { cookie: admin })).body;
   assert.deepEqual(cardIds(filtered), [11,13]);

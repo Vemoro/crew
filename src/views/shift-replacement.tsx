@@ -1,3 +1,4 @@
+import { planningShiftPath } from '../planning-links';
 import type { Person } from '../server/auth';
 import type { Requirement, Timing } from '../server/planning';
 import type { QualificationLineError } from '../server/qualification-names';
@@ -58,7 +59,7 @@ function CurrentPlacement({ source }: { source: ReplacementSource }) {
 
 export function shiftReplacementView(user: Person, source: ReplacementSource, context: string, timezone: string,
   values?: FormData, preview?: Preview, failure?: Failure) {
-  const oldLink = `/dispo#shift-${source.id}`;
+  const oldLink = planningShiftPath(source.id);
   const title = preview ? 'Nachfolgetermin anlegen?' : 'Nachfolgetermin vorbereiten';
   const legacy = legacyReplacementRequirements(source);
   const corrected = legacy && preview ? JSON.parse(preview.requirements) as Requirement[] : undefined;
@@ -70,7 +71,7 @@ export function shiftReplacementView(user: Person, source: ReplacementSource, co
     {preview && <p>Neuer Termin: {date(preview.window.starts, timezone)} bis {date(preview.window.ends, timezone)}
       <br/><span className="muted">Zeitzone: {timezone}</span></p>}
     <CurrentPlacement source={source}/>
-    {source.successor && <p><a href={`/dispo#shift-${source.successor.id}`}>Gespeicherte Nachfolgeschicht</a>
+    {source.successor && <p><a href={planningShiftPath(source.successor.id)}>Gespeicherte Nachfolgeschicht</a>
       {' · '}{shiftPeriod(source.successor, timezone)}{' · '}
       <Status state={source.successor.cancelled_at ? 'cancelled' : source.successor.visibility}/></p>}
     {!canReplaceShift(source) && <p>Für diesen Termin ist die Anlage einer Nachfolgeschicht geschlossen.</p>}

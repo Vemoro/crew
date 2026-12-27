@@ -1,7 +1,8 @@
-import type { CrewEvent, Shift } from '../server/planning';
+import type { CrewEvent } from '../server/planning';
+import type { TemplateShift } from '../server/dispo-read';
 import { date, Field, Hidden, statusLabel, Submit } from './ui';
 
-export function templateState(event: CrewEvent, events: CrewEvent[], shifts: Shift[], filters?: URLSearchParams) {
+export function templateState(event: CrewEvent, events: CrewEvent[], shifts: TemplateShift[], filters?: URLSearchParams) {
   const active = filters?.get('einsatz') === String(event.id);
   const same = active ? filters?.get('schichtvorlage') : null;
   const cross = active ? filters?.get('herkunftsschicht') : null;
@@ -21,7 +22,7 @@ export function templateState(event: CrewEvent, events: CrewEvent[], shifts: Shi
   };
 }
 
-const sourceValue = (shift: Shift) => `${shift.event}:${shift.id}`;
+const sourceValue = (shift: TemplateShift) => `${shift.event}:${shift.id}`;
 export const templateEventLabel = (event: CrewEvent) => `${event.title} · ${event.location} · Einsatz ${event.id}`;
 export const emptyDraftLink = (event: CrewEvent) => `/dispo?einsatz=${event.id}#schicht-anlegen-${event.id}`;
 

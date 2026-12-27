@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { createTestDatabase, startDynamicTestServer, stopTestServer } from "../test/runtime";
 import { createPerson } from "../src/server/auth";
 import { writeTransaction } from "../src/server/db";
+import { checkHistoryWithoutScripts } from './browser-history';
 import { checkEvidence } from "./browser-evidence";
 import { checkFreePlaces, checkMobilePlanning } from "./browser-mobile";
 import { checkDisconnection, checkInstallability } from "./browser-pwa";
@@ -211,6 +212,7 @@ try {
   await show(admin, "nachfolgetermin-pruefen");
   await admin.keyboard.press("Escape");
   await admin.locator("#shift-1").getByText("Eingeteilt", { exact: true }).waitFor();
+  await admin.getByRole('link', { name:'Zum Einsatz', exact:true }).click();
   await staff.goto(origin);
   await staff.getByText("Treffpunkt Tor 4", { exact: true }).waitFor();
   assert.match(await staff.locator(".overview").innerText(), /80,00\s€/);
@@ -366,7 +368,7 @@ try {
   await confirmCancellation.click();
   await staffMobile.getByText("Zurückgezogen", { exact: true }).waitFor();
   assert.match(await staffMobile.locator(".overview").innerText(), /0,00\s€/);
-  await admin.reload();
+  await admin.getByRole('link',{ name:'Zum Einsatz',exact:true }).click();
   await admin.locator("#person-2 > details > summary").click();
   const suspend = admin.getByRole("button", { name: "Zugang sperren", exact: true });
   await suspend.click();
@@ -459,6 +461,7 @@ try {
   const writer = await desktop.newPage();
   await writer.goto(origin);
   await writer.getByLabel("Typische Verfügbarkeit oder Hinweis").fill("Darf offline nicht gespeichert werden");
+  await checkHistoryWithoutScripts(browser, planning, origin, database.pool);
   await stopTestServer(runningApp);
   // Keep the origin owned while the browser exercises a real connection failure.
   const offlinePort = Bun.listen({

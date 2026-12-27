@@ -162,6 +162,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 @media (pointer: coarse) {
   .brand { min-height: 44px; }
   input, textarea, select, button, summary { min-height: 44px; }
+  a.planning-link { display: inline-flex; align-items: center; min-height: 44px; }
   .sidebar-panel a, .sidebar .sign-out button, .mobile-nav summary { min-height: 44px; }
   summary { padding-block: 8px; }
 }

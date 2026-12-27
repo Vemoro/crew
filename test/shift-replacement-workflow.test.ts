@@ -119,7 +119,7 @@ test('Terminwechsel per Rücknahme und neuer Schicht hält alte Zuordnungen getr
   const replacement = await addFromTemplate(11, 'Aufbau danach', '2099-01-04T12:00', '2099-01-04T14:00', 'pool');
   assert.equal((await byId(replacement)).filled, 0);
   assert.equal((await byId(11)).anonymous_assigned, 1);
-  const history = (await visit('/dispo', 200, admin)).text;
+  const history = (await visit('/dispo/verlauf/10', 200, admin)).text;
   assert.match(history, /Frühere und zurückgenommene Schichten[\s\S]+Aufbau vorher[\s\S]+Kim West/);
   const mine = await shiftDetails(replacement, miraCookie);
   await visit('/interesse', 303, miraCookie, inputValues(renderedForm(mine.text, '/interesse')));

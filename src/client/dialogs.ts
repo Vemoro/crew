@@ -1,4 +1,5 @@
 import './file-picker';
+import { planningShiftPath } from '../planning-links';
 
 const deskPreview = document.querySelector<HTMLButtonElement>('#neuer-einsatz button[formaction="/dispo/desk-projekt"]');
 deskPreview?.form?.addEventListener('keydown', event => {
@@ -12,7 +13,7 @@ deskPreview?.form?.addEventListener('keydown', event => {
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-open-dialog]")) {
   const dialog = document.getElementById(button.dataset.openDialog ?? '');
   if (!(dialog instanceof HTMLDialogElement)) continue;
-  button.addEventListener("click", () => dialog.showModal());
+  button.addEventListener('click', event => { dialog.showModal(); event.preventDefault(); });
   dialog.addEventListener("close", () => button.focus());
 }
 
@@ -95,12 +96,10 @@ function markCurrentSection() {
 }
 
 function revealLinkedShift() {
-  const target = document.getElementById(location.hash.slice(1));
-  const archive = target?.closest<HTMLDetailsElement>('details[data-shift-history]');
-  if (!target || !archive || archive.open) return;
-  archive.open = true;
-  target.focus({ preventScroll: true });
-  target.scrollIntoView();
+  const legacy = /^#shift-([1-9]\d{0,9})$/.exec(location.hash);
+  if (location.pathname === '/dispo' && legacy && !document.getElementById(legacy[0].slice(1))) {
+    location.replace(planningShiftPath(legacy[1]));
+  }
 }
 
 function updateLocation() {

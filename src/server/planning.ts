@@ -48,12 +48,14 @@ export interface Reply {
 export interface Requirement { name: string; timing: Timing }
 type VerifiedQualification = { name: string; valid_until: string };
 
-export const shiftQuery = `
+export const shiftsFrom = (source: 'shifts' | 'selected_shifts') => `
   SELECT s.*,e.title AS event_title,coalesce(s.locked_location,e.location) AS location,
     coalesce(s.locked_instructions,e.instructions) AS instructions,
     s.anonymous_assigned+(SELECT count(*)::integer FROM responses r WHERE r.shift=s.id AND r.status='assigned') AS filled
-  FROM shifts s JOIN events e ON e.id=s.event
+  FROM ${source} s JOIN events e ON e.id=s.event
 `;
+
+export const shiftQuery = shiftsFrom('shifts');
 
 export interface OverviewShift extends Shift {
   starts_in_future: boolean;

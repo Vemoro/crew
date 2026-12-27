@@ -100,3 +100,8 @@ export async function readForm(req: Request) {
     throw new InputError("Das Formular konnte nicht gelesen werden.");
   }
 }
+
+export function recordId(value: unknown) {
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
+}
