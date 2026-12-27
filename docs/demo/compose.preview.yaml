@@ -1,0 +1,12 @@
+services:
+  crew:
+    environment:
+      CREW_REGISTRATION: paused
+      CREW_DESK_ORIGIN: ""
+      CREW_DESK_READ_TOKEN: ""
+      PGDATABASE: crew_demo_preview
+  postgres:
+    environment:
+      POSTGRES_DB: crew_demo_preview
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crew -d crew_demo_preview"]

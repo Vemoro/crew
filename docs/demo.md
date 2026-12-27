@@ -4,7 +4,7 @@ Mit der lokalen Probe lässt sich der Weg von der Bewerbung bis zur bestätigten
 
 ## Lokale Probe mit beiden Rollen
 
-Verwende einen eigenen lokalen Docker-Kontext und einen frisch entpackten, [per Prüfsumme verifizierten](quellpaket.md) Crew-Release. Plane den einmaligen Build und prüfe vor dem Start, dass TCP-Port 18080 frei ist. Diese Befehle verwenden Bash und OpenSSL. Starte im Verzeichnis der entpackten `compose.yaml` eine eigene Shell für diese eine Probe.
+Verwende einen eigenen lokalen Docker-Kontext und einen frisch entpackten, [per Prüfsumme verifizierten](quellpaket.md) [Crew-Release v0.1.3.0](https://github.com/Vemoro/crew/releases/tag/v0.1.3.0). Plane den einmaligen Build und prüfe vor dem Start, dass TCP-Port 18080 frei ist. Diese Befehle verwenden Bash und OpenSSL. Starte im Verzeichnis der entpackten `compose.yaml` eine eigene Shell für diese eine Probe.
 
 ~~~bash
 set -e
@@ -36,10 +36,10 @@ Der neue Projektname hält Container, Netz und Datenbank-Volume von anderen Comp
 | 1 | Poolmitglied | Auf `http://127.0.0.1:18080/registrieren` eine Bewerbung als **Mira Nord**, `mira@example.test`, mit der Verfügbarkeit **Samstags ab 13 Uhr** starten. Das Portal zeigt **In Prüfung**. |
 | 2 | Dispo | Auf `/anmelden` als `dispo@example.test` anmelden, Miras Profil im Personalpool öffnen und **In den Pool aufnehmen** als Entscheidung speichern. Der Eintrag zeigt **Im Pool**. |
 | 3 | Dispo | Einsatz **Stadtfest West** in der fiktiven **Musterhalle** anlegen. Unter **Treffpunkt und Hinweise für eingeteiltes Personal** den Text **Treffpunkt Tor 4** eintragen. Im Einsatz die Schicht **Aufbau** für einen Samstag mindestens sieben Tage in der Zukunft anlegen, 14–18 Uhr, ein Platz, 80 € pro Person. Als Pflichtfrage **An welchem Eingang wartest du?** speichern. Veröffentlichung für **Aktiver Pool** prüfen und bestätigen. |
-| 4 | Poolmitglied | Im Personalportal **Aufbau** öffnen, **Tor 4** als Antwort eintragen und **Interesse melden**. Prüfen, dass der Status **Interesse gemeldet** und die eigene Antwort im Schichtdetail erscheinen. |
+| 4 | Poolmitglied | Im Personalprofil `http://127.0.0.1:18080/#schichten` neu öffnen. **Aufbau** öffnen, **Tor 4** als Antwort eintragen und **Interesse melden**. Die Rückmeldungen zeigen **Interesse gemeldet**. Dort **Schicht ansehen** öffnen und die gespeicherte Antwort prüfen. |
 | 5 | Dispo | Ansicht neu laden und an **Aufbau** Miras Antwort prüfen. Auf **Besetzung bestätigen** klicken und auf **Eingeteilt** prüfen. |
 | 6 | Dispo | Am gleichen Datum **Abbau**, 18–20 Uhr, ein Platz, 45 € anlegen. Schicht für **Nur eingeladene Personen** veröffentlichen. Über **Poolmitglied einladen** Mira auswählen und die Einladung im Portal bereitstellen. |
-| 7 | Poolmitglied | Portal neu laden. Prüfen, dass **Aufbau** bestätigt ist, das Detail **Treffpunkt Tor 4** zeigt, **Abbau** als Einladung erscheint und die erwartete Vergütung weiterhin 80 € beträgt. |
+| 7 | Poolmitglied | Die Portalübersicht `http://127.0.0.1:18080/` neu öffnen. Prüfen, dass **Aufbau** bestätigt ist, das Detail **Treffpunkt Tor 4** zeigt, **Abbau** als Einladung erscheint und die erwartete Vergütung weiterhin 80 € beträgt. |
 
 Für diese Probe bleiben Qualifikationsdateien, externe Integrationen, echte Kontaktadressen und Zahlungsdaten leer. Die vollständige Browserprüfung im Repository enthält weitere Fälle. [Durchgespieltes Beispiel in der Browserprüfung](../scripts/check-browser.ts)
 
@@ -56,13 +56,34 @@ demo_compose up --no-build -d
 
 Setze eine eigene kleine VM oder einen separaten Container-Host mit eigener Firewall, eigener Demo-Origin, eigener PostgreSQL-Instanz und neuen Zugangs- und Sitzungsschlüsseln auf. Verwende einen eigenen Host ohne produktive Dienste, gemeinsame Volumes, Datenbankrouten zu Produktion oder fremde Zugangsdaten. Nur der HTTPS-Proxy ist öffentlich erreichbar. PostgreSQL und das Crew-Backend sind vom öffentlichen Netz aus unerreichbar. Sperre ausgehende Verbindungen des laufenden Demo-Stacks außer den ausdrücklich benötigten internen Verbindungen. Halte Desk und andere Anbindungen abgeschaltet und setze `CREW_REGISTRATION=paused`.
 
-Spiele das Beispiel privat in den frischen Datenbestand ein. Übertrage ausschließlich synthetische Eingaben. Entferne vor der Proxy-Freigabe das Dispo-Konto aus dem öffentlichen Kandidaten, widerrufe die Einrichtungs-Sitzungen und prüfe, dass nur ein aktives, ungesperrtes Poolkonto mit der Rolle `staff` vorhanden ist. Eine Sitzung aus der Einrichtungsphase muss beim anschließenden Aufruf ungültig sein. Die Poolprofil-CLI unterstützt die Entfernung von Dispo-Konten nicht. Belege vor Freigabe den getrennten Aufbau eines reinen Personalbestands oder ein überprüftes Bereinigungsverfahren für die verwendete Crew-Version. Der [Betriebsbefehl zum Ungültigmachen aller Sitzungen](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel) ist für den Kandidaten bestimmt.
+Erzeuge für die öffentliche Vorschau ein **neues** Projekt mit eigenem Volume und neuen Schlüsseln. Verwende das geprüfte Crew-Quellarchiv und eine separate vertrauenswürdige Kopie des Crew-Repositorys mit der [Compose-Ergänzung](demo/compose.preview.yaml) und dem [synthetischen Startdatensatz](../scripts/seed-demo-preview.ts). Der Startdatensatz legt nur das Poolkonto `mira@example.test` an.
+
+Wiederhole in einer frischen Bash-Shell die Exporte aus der lokalen Probe mit einem neuen Projektnamen und einem freien Port. Setze `crew_repo` auf den absoluten Pfad der Kopie mit den Demo-Dateien. Führe für dieses Projekt keinen Befehl zur Dispo-Anlage aus.
+
+~~~bash
+preview() {
+  docker compose --env-file /dev/null -p "$demo_project" \
+    -f "$PWD/compose.yaml" -f "$crew_repo/docs/demo/compose.preview.yaml" "$@"
+}
+preview up --build -d
+preview exec crew bun run migrate
+IFS= read -r -s -p 'Neues Passwort für das synthetische Poolkonto: ' CREW_DEMO_PREVIEW_PASSWORD
+printf '\n'
+export CREW_DEMO_PREVIEW_PASSWORD
+CREW_DEMO_SEED=crew_demo_preview preview run --rm -T --no-deps \
+  -e CREW_DEMO_SEED -e CREW_DEMO_PREVIEW_PASSWORD \
+  -v "$crew_repo/scripts/seed-demo-preview.ts:/app/scripts/seed-demo-preview.ts:ro" \
+  crew bun /app/scripts/seed-demo-preview.ts
+unset CREW_DEMO_PREVIEW_PASSWORD
+~~~
+
+Die Ergänzung pausiert die Registrierung, deaktiviert Desk und verwendet die separate Datenbank `crew_demo_preview`. Das Skript setzt eine leere Datenbank mit diesem Namen, den vorgesehenen Compose-Datenbankdienst und die ausdrückliche Auswahl voraus. Der Befehl verweigert die Wiederholung im selben Bestand. Widerrufe nach der Vorabnahme die Testsitzungen und prüfe, dass das eine aktive Konto die Rolle `staff` hat. [Sitzungswiderruf beim Wiederanlauf](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel)
 
 Die Demo zeigt Miras bestätigten Aufbau, die offene Einladung zum Abbau und 80 € erwartete Vergütung. Weise am Demo-Einstieg auf Beispieldaten, geteilten Zugang und schreibgeschützte Vorschau hin. Crew kann im Portal weiterhin Formulare anzeigen. Ein öffentlicher Betrieb setzt voraus, dass die Abnahme den gesperrten Aktionen eine verständliche Rückmeldung gibt.
 
 ### Proxy für die Vorabnahme
 
-Binde [die Nginx-Richtlinie](demo/nginx-policy.conf) im `http`-Kontext ein. Übernimm folgenden Block im ausschließlich für die Demo vorgesehenen HTTPS-vHost. Das Ziel muss der isolierte Demo-Dienst sein. Der Proxy verwendet die eigene Client-Verbindung als Adressquelle und überschreibt weitergeleitete Header. Konfiguriere `CREW_ORIGIN` auf die Demo-Origin und `CREW_TRUSTED_PROXY` gemäß der [Crew-Proxy-Anleitung](installation.md#https-hinter-einem-reverse-proxy).
+Binde [die Nginx-Richtlinie](demo/nginx-policy.conf) im `http`-Kontext ein. Übernimm folgenden Block im ausschließlich für die Demo vorgesehenen HTTPS-vHost. Das Ziel muss der isolierte Demo-Dienst sein. Der Proxy verwendet die eigene Client-Verbindung als Adressquelle und setzt die Werte von `X-Forwarded-Proto` und `X-Forwarded-For` selbst. Konfiguriere `CREW_ORIGIN` auf die Demo-Origin und `CREW_TRUSTED_PROXY` gemäß der [Crew-Proxy-Anleitung](installation.md#https-hinter-einem-reverse-proxy).
 
 ~~~nginx
 location / {
@@ -95,7 +116,7 @@ location @crew_demo_read_only {
 }
 ~~~
 
-Der vHost braucht zusätzlich TLS und ein enges Verbindungs- und Protokollierungskonzept. Das Regelwerk prüft Methode und ursprünglichen Pfad vor dem Weiterleiten. An- und Abmeldung bilden die einzigen erlaubten POST-Pfade. So bleiben die fachlichen Beispieldaten unverändert, obwohl Crew beim An- und Abmelden Sitzungen schreibt. Bei zu vielen fehlgeschlagenen Anmeldungen kann Crews Limit pro Konto auch korrekte Anmeldungen des geteilten Kontos bis zum Ablauf des Zeitfensters blockieren. Prüfe diese Wirkung vor einer Freigabe und lege fest, wer bei anhaltender Störung den Einstieg deaktiviert.
+Der vHost braucht zusätzlich TLS und ein enges Verbindungs- und Protokollierungskonzept. Das Regelwerk prüft Methode und ursprünglichen Pfad vor dem Weiterleiten. An- und Abmeldung bilden die einzigen erlaubten POST-Pfade. So bleiben die fachlichen Beispieldaten unverändert, obwohl Crew beim An- und Abmelden Sitzungen schreibt. Bei zu vielen fehlgeschlagenen Anmeldungen kann Crews Limit pro Konto auch korrekte Anmeldungen des geteilten Kontos blockieren. In 0.1.3.0 gilt das nach acht Fehlversuchen für ein Zeitfenster von 15 Minuten über alle IP-Adressen. Prüfe diese Wirkung vor einer Freigabe und lege fest, wer bei anhaltender Störung den Einstieg deaktiviert.
 
 ### Abnahme vor Freischaltung
 
