@@ -1,6 +1,7 @@
 import { newShiftAttempt } from '../server/shift-attempt';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
+import { readStaffFilters, reviewStaffFilter, staffFilterQuery } from '../server/staff-filters';
 import { rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import type { DeskDraft } from '../server/desk-projects';
@@ -8,10 +9,11 @@ import { DeskProjectInput, DeskProjectSource } from './desk-project';
 import { assignmentOverlapNotice, assignmentOverlapQuery, missingQualifications, shiftQuery,
   type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
+import { templateState } from './shift-template';
 import { InvitationWithdrawals } from './invitation-withdrawals';
-import { loadQualifications, loadRequests, proofSnapshotColumns, type ProofSnapshot } from './staff';
+import { loadProofSnapshot, proofSnapshotColumns, type ProofSnapshot } from './staff';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, date, page, valueOf } from './ui';
+  Submit, ambiguousShiftIds, date, page, valueOf, visibleText } from './ui';
 
 export interface Failure extends ShiftFormFailure {
   type?: 'event' | 'correction' | 'reference' | 'shift' | 'draft-edit' | 'request' | 'application' | 'request-withdrawal' | 'account-access';
@@ -21,9 +23,11 @@ type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_sus
   & { application_revision: number; proofs: ProofSnapshot | null };
 type NamedReply = Reply & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
 
-async function staffReview(db: Query, person: Staff, formContext: string, today: string, failure?: Failure, selected = false, reviewTarget?: string) {
-  const [qualifications,requests] = person.proofs ? [person.proofs.qualifications, person.proofs.requests]
-    : await Promise.all([loadQualifications(db, person.id),loadRequests(db,person.id,true)]);
+async function staffReview(db: Query, person: Staff, formContext: string, today: string, options: {
+  failure?: Failure; selected: boolean; reviewTarget?: string; staffFilter: string;
+}) {
+  const { failure, selected, reviewTarget, staffFilter } = options;
+  const { qualifications, requests } = person.proofs ?? await loadProofSnapshot(db, person.id, true);
   const values = failure?.type === 'request' ? failure.form : undefined;
   const nameError = failure?.type === 'request' && failure.field === 'name' ? failure.message : undefined;
   const noteError = failure?.type === 'request' && failure.field === 'note' ? failure.message : undefined;
@@ -37,7 +41,8 @@ async function staffReview(db: Query, person: Staff, formContext: string, today:
     <p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
     {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
     {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
-    <Qualifications entries={qualifications} today={today} reviewContext={formContext} focusId={focusQualification}/><Requests entries={requests} actions={(request,index) => (request.state === 'open' || request.state === 'replacement_required') &&
+    <Qualifications entries={qualifications} today={today} reviewContext={formContext} focusId={focusQualification}
+      staffFilter={staffFilter}/><Requests entries={requests} actions={(request,index) => (request.state === 'open' || request.state === 'replacement_required') &&
       <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
         action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
         detail={<><p><strong>{request.name}</strong> · {person.name}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
@@ -147,21 +152,6 @@ function shiftLabel(shift: Shift, timezone: string, title = shift.title) {
   return `${shift.event_title} · ${title} · ${date(shift.starts, timezone)}`;
 }
 
-function visibleText(value: string) {
-  return value.normalize().replace(/\s+/g, ' ').trim();
-}
-
-function ambiguousShifts(shifts: Shift[], timezone: string) {
-  const idsByLabel = new Map<string, number[]>();
-  for (const shift of shifts) {
-    const label = visibleText(shiftLabel(shift, timezone));
-    const ids = idsByLabel.get(label);
-    if (ids) ids.push(shift.id);
-    else idsByLabel.set(label, [shift.id]);
-  }
-  return new Set([...idsByLabel.values()].filter(ids => ids.length > 1).flat());
-}
-
 function DraftQuestions({ stored }: { stored: string }) {
   const questions = JSON.parse(stored) as string[];
   if (!questions.length) return null;
@@ -183,7 +173,7 @@ function planningShifts(db: Query) {
     ),'[]'::json) AS replies FROM (${shiftQuery}) slot ORDER BY slot.starts`);
 }
 
-async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure) {
+async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], timezone: string, formContext: string, repeated: boolean, running: boolean, failure?: Failure) {
   const responses = shift.replies;
   const invited = await rows<{ id: number; name: string; email: string; invitation: string; declined: boolean }>(db,
     `SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
@@ -218,7 +208,8 @@ async function planningShift(db: Query, shift: PlanningShift, staff: Staff[], ti
   const alert = draftFieldError && !editableDraft ? 'Der Schichtentwurf kann nicht mehr bearbeitet werden. Prüfe den aktuellen Stand.' : failure?.message;
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={-1} key={shift.id}><h3>{title}</h3>
     <Alert message={audienceError || (draftFieldError && editableDraft) ? undefined : alert}/>
-    <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/></p><ShiftFacts shift={shift} timezone={timezone}/>
+    <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/>{running && <> <Status state="running"/></>}</p>
+    <ShiftFacts shift={shift} timezone={timezone}/>
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     <p><a href={`/dispo?einsatz=${shift.event}&schichtvorlage=${shift.id}#schicht-anlegen-${shift.event}`}
       aria-label={`${label} als Vorlage verwenden`}>Als Vorlage verwenden</a></p>
@@ -302,8 +293,9 @@ function StaffFilters({ query, status, proofPending }: { query: string; status: 
   </form>;
 }
 
-export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions) {
-  const proofPending = filters?.get('nachweisstatus') === 'in-pruefung';
+export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions, readingTime?: Date) {
+  const staffFilters = readStaffFilters(filters);
+  const { query, status, proofPending } = staffFilters;
   const [staff,events,shifts] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
       CASE WHEN $1 AND EXISTS (
@@ -313,32 +305,29 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     rows<CrewEvent & { desk_origin?: string; desk_project?: string }>(db,`SELECT e.*,d.origin AS desk_origin,d.project AS desk_project
       FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id ORDER BY e.id DESC`), planningShifts(db),
   ]);
-  const query = filters?.get('suche')?.trim().slice(0,254) ?? '';
-  const requestedStatus = filters?.get('status');
-  const status = requestedStatus === 'pending' || requestedStatus === 'active' ? requestedStatus : '';
   const needle = query.toLocaleLowerCase('de-DE');
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
     (!proofPending || person.proofs !== null) &&
     (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
   const reviewTarget = filters?.get('nachweis') ?? undefined;
-  const time = new Date();
+  const listFilter = staffFilterQuery(staffFilters);
+  const reviewFilter = reviewStaffFilter(filters?.get('personalfilter'));
+  const time = readingTime ?? new Date();
   const today = localCalendarDate(time, timezone);
-  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,
-    failure?.person === person.id ? failure : undefined, person.id === openPerson,
-    person.id === openPerson ? reviewTarget : undefined)));
+  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,{
+    failure: failure?.person === person.id ? failure : undefined, selected: person.id === openPerson,
+    reviewTarget: person.id === openPerson ? reviewTarget : undefined,
+    staffFilter: person.id === openPerson && reviewTarget ? reviewFilter || listFilter : listFilter,
+  })));
   const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
   const now = time.toISOString();
-  const ambiguous = ambiguousShifts(shifts, timezone);
-  const templateId = filters?.get('schichtvorlage');
-  const templateEvent = filters?.get('einsatz');
+  const ambiguous = ambiguousShiftIds(shifts, shift => shiftLabel(shift, timezone));
   const eventViews = await Promise.all(events.map(async event => {
     const selected = shifts.filter(shift => shift.event === event.id);
-    const template = templateId && templateEvent === String(event.id)
-      ? selected.find(shift => String(shift.id) === templateId) ?? null : undefined;
     const active = selected.filter(shift => !shift.cancelled_at && shift.ends > now);
     const history = selected.filter(shift => shift.cancelled_at || shift.ends <= now);
     const renderShift = (shift: PlanningShift) => planningShift(db,shift,staff,timezone,formContext,
-      ambiguous.has(shift.id),
+      ambiguous.has(shift.id), shift.visibility !== 'draft' && !shift.cancelled_at && shift.starts <= now && shift.ends > now,
       failure?.shift === shift.id ? failure : undefined);
     const [activeViews, historyViews] = await Promise.all([Promise.all(active.map(renderShift)), Promise.all(history.map(renderShift))]);
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
@@ -348,7 +337,8 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id)}
-        formContext={formContext} template={template} failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
+        formContext={formContext} state={templateState(event, events, shifts, filters)} hasOtherTemplates={selected.length < shifts.length}
+        failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
       {historyViews.length > 0 && <details data-shift-history="true" open={history.some(shift => shift.id === failure?.shift)}>
         <summary>Frühere und zurückgenommene Schichten</summary>{historyViews}</details>}</article>;
   }));
