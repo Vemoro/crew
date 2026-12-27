@@ -10,6 +10,13 @@ const path = '/rueckmeldungen/verlauf';
 const boundary = '2030-01-03T10:00:00.123456Z';
 const ids = (html: string) => [...html.matchAll(/<h2>Stadtfest · Archivschicht (\d+)<\/h2>/g)].map(match => Number(match[1]));
 
+function card(html: string, title: string) {
+  const entry = html.split('<li>').find(item => item.startsWith(`<h2>Stadtfest · ${title}</h2>`) ||
+    item.startsWith(`<h3>Stadtfest · ${title}</h3>`));
+  assert.ok(entry, title);
+  return entry.split('</li>')[0];
+}
+
 test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async t => {
   const { pool, close } = await createTestDatabase();
   t.after(close);
@@ -29,6 +36,7 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   await pool.query(`
     INSERT INTO events(id,title,location) VALUES (10,'Stadtfest','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility,cancelled_at) VALUES
+      (84,10,'Endet ohne Fragen','2019-02-01T10:00:00Z','2030-01-03T10:00:00.123457Z',2,8500,'[]','[]','pool',NULL),
       (85,10,'Endet beim Blättern','2019-01-01T10:00:00Z','2030-01-03T10:00:00.123457Z',2,8500,'[]','[]','pool',NULL),
       (90,10,'Endet vor Seite eins','2029-01-01T10:00:00Z','${boundary}',2,8500,'[]','[]','invite','2029-01-01T08:00:00Z'),
       (91,10,'Neuer Termin','2031-01-01T10:00:00Z','2031-01-01T12:00:00Z',2,8500,'[]','[]','draft',NULL),
@@ -44,12 +52,12 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
       FROM generate_series(200,225) id;`);
   await pool.query(`INSERT INTO responses(shift,person,status,answers)
     SELECT id,CASE WHEN id>=200 THEN $2::integer ELSE $1::integer END,'interested','[]'
-    FROM shifts WHERE id=85 OR id>=100`,[mira.id,kim.id]);
+    FROM shifts WHERE id IN (84,85) OR id>=100`,[mira.id,kim.id]);
   await pool.query(`UPDATE shifts SET questions='["Welche Erfahrung?"]' WHERE id IN (85,119);
     UPDATE responses SET answers='["Antwort an der Zeitgrenze"]' WHERE shift=85;
     UPDATE responses SET answers='["Eigene Antwort der Folgeseite"]' WHERE shift=119;`);
   await pool.query(`INSERT INTO responses(shift,person,status,answers)
-    VALUES(119,$1,'interested','["Kims Antwort derselben Schicht"]')`,[kim.id]);
+    VALUES(119,$1,'assigned','["Kims Antwort derselben Schicht"]')`,[kim.id]);
   await pool.query("INSERT INTO invitations(shift,person,declined_at) VALUES(90,$1,'2029-01-01T07:00:00Z'),(92,$1,NULL),(100,$1,NULL),(93,$1,NULL)",[mira.id]);
   await pool.query('DELETE FROM invitations WHERE shift=93');
 
@@ -89,9 +97,14 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   const otherCookie = await login(noa.email);
   const dispo = await login(admin.email);
   const applicant = await login(pending.email);
+  now = '2019-01-01T09:59:59Z';
+  assert.match(card((await visit('/',200,miraCookie)).html,'Endet beim Blättern'),/Interesse gemeldet/);
+  now = '2030-01-03T10:00:00.123455Z';
   const home = (await visit('/',200,miraCookie)).html;
   assert.match(home,/Endet vor Seite eins[^]*Schicht zurückgenommen[^]*Einladung abgelehnt/);
   assert.match(home,/Endet beim Blättern/);
+  assert.match(card(home,'Endet beim Blättern'),/Interesse gemeldet/);
+  assert.doesNotMatch(card(home,'Endet beim Blättern'),/Ohne Einteilung beendet/);
   assert.match(home,/href="\/rueckmeldungen\/verlauf">Vergangene Rückmeldungen/);
   assert.doesNotMatch(home,/Archivschicht|Fremde Rückmeldung|Unbeantwortete Einladung|Gelöschte Einladung/);
   assert.doesNotMatch(home,/Antwort an der Zeitgrenze|Eigene Antwort der Folgeseite/);
@@ -102,10 +115,12 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   assert.doesNotMatch(activeQuery,/\banswers\b/);
 
   now = boundary;
+  assert.match(card((await visit('/',200,miraCookie)).html,'Endet beim Blättern'),/Interesse gemeldet/);
   const first = (await visit(path,200,miraCookie)).html;
   const next = /href="([^"]+\?weiter=[^"]+)">Ältere Rückmeldungen/.exec(first)?.[1];
   assert.ok(next);
-  assert.match(first,/Endet vor Seite eins[^]*Schicht zurückgenommen[^]*Einladung abgelehnt[^]*Rücknahme ansehen/);
+  assert.match(card(first,'Endet vor Seite eins'),/Schicht zurückgenommen[^]*Einladung abgelehnt[^]*Rücknahme ansehen/);
+  assert.doesNotMatch(card(first,'Endet vor Seite eins'),/Ohne Einteilung beendet/);
   assert.doesNotMatch(first,/Endet beim Blättern|Fremde Rückmeldung|Unbeantwortete Einladung|Gelöschte Einladung/);
   assert.doesNotMatch(first,/Antwort an der Zeitgrenze|Eigene Antwort der Folgeseite|Kims Antwort derselben Schicht/);
   const pageOne = historyRead as { args: unknown[]; ids: number[] } | undefined;
@@ -114,11 +129,15 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   assert.equal(pageOne?.ids.length,21);
   assert.deepEqual(ids(first),Array.from({ length:19 },(_,i) => i+100));
 
+  const savedShift = (await pool.query('SELECT * FROM shifts WHERE id=85')).rows;
+  const savedReply = (await pool.query('SELECT * FROM responses WHERE shift=85 AND person=$1',[mira.id])).rows;
   now = '2030-01-03T10:00:00.123457Z';
+  assert.doesNotMatch((await visit('/',200,miraCookie)).html,/Endet beim Blättern|Endet ohne Fragen/);
   const second = (await visit(next,200,miraCookie)).html;
   assert.deepEqual(ids(second),Array.from({ length:9 },(_,i) => i+119));
-  assert.doesNotMatch(second,/Endet beim Blättern|Ältere Rückmeldungen/);
-  assert.match(second,/Archivschicht 119[^]*Eigene Antwort der Folgeseite/);
+  assert.doesNotMatch(second,/Endet beim Blättern|Endet ohne Fragen|Ältere Rückmeldungen/);
+  assert.match(card(second,'Archivschicht 119'),/Ohne Einteilung beendet[^]*Eigene Antwort der Folgeseite/);
+  assert.doesNotMatch(card(second,'Archivschicht 119'),/Interesse gemeldet|Kims Antwort derselben Schicht/);
   assert.doesNotMatch(second,/Antwort an der Zeitgrenze|Kims Antwort derselben Schicht/);
   assert.match(second,/Neueste Rückmeldungen/);
   const pageTwo = historyRead as { args: unknown[] } | undefined;
@@ -126,7 +145,13 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   const restarted = (await visit(path,200,miraCookie)).html;
   const restartedNext = /href="([^"]+\?weiter=[^"]+)">Ältere Rückmeldungen/.exec(restarted)?.[1];
   assert.ok(restartedNext);
-  assert.match((await visit(restartedNext,200,miraCookie)).html,/Endet beim Blättern[^]*Antwort an der Zeitgrenze/);
+  const restartedSecond = (await visit(restartedNext,200,miraCookie)).html;
+  assert.match(restartedSecond,/Archivschicht 127[^]*Endet ohne Fragen[^]*Endet beim Blättern/);
+  assert.match(card(restartedSecond,'Endet ohne Fragen'),/Ohne Einteilung beendet/);
+  assert.doesNotMatch(card(restartedSecond,'Endet ohne Fragen'),/Meine Antworten/);
+  assert.match(card(restartedSecond,'Endet beim Blättern'),/Ohne Einteilung beendet[^]*Antwort an der Zeitgrenze/);
+  assert.deepEqual((await pool.query('SELECT * FROM shifts WHERE id=85')).rows,savedShift);
+  assert.deepEqual((await pool.query('SELECT * FROM responses WHERE shift=85 AND person=$1',[mira.id])).rows,savedReply);
 
   const old = (await visit('/schichten/90',200,miraCookie)).html;
   assert.doesNotMatch(old,/Nachfolgeschicht ansehen/);
@@ -139,7 +164,8 @@ test('Personalverlauf hält Zeitgrenze, Konten und Seitengrenze getrennt', async
   const kimNext = /href="([^"]+\?weiter=[^"]+)">Ältere Rückmeldungen/.exec(kimFirst)?.[1];
   assert.ok(kimNext);
   const kimSecond = (await visit(kimNext,200,kimCookie)).html;
-  assert.match(kimSecond,/Archivschicht 119[^]*Kims Antwort derselben Schicht/);
+  assert.match(card(kimSecond,'Archivschicht 119'),/Eingeteilt[^]*Kims Antwort derselben Schicht/);
+  assert.doesNotMatch(card(kimSecond,'Archivschicht 119'),/Ohne Einteilung beendet/);
   assert.doesNotMatch(kimSecond,/Eigene Antwort der Folgeseite|Antwort an der Zeitgrenze/);
   assert.match((await visit(path,200,otherCookie)).html,/Du hast keine vergangenen Rückmeldungen/);
   for (const cookie of ['',dispo,applicant]) {

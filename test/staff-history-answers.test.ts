@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { writeTransaction } from '../src/server/db';
-import { respond, withdraw } from '../src/server/planning';
+import { assign, cancelShift, respond, withdraw } from '../src/server/planning';
 import { personalHistoryForSession } from '../src/server/staff-shifts';
 import { personalHistoryView } from '../src/views/staff-responses';
 import { createTestDatabase, seedPerson, seedTestSession } from './runtime';
@@ -56,4 +56,38 @@ test('Eigene gespeicherte Antworten erscheinen ab Schichtende im persönlichen V
   const newMira = await seedPerson(pool, mira.email, 'Mira Nord', password);
   assert.notEqual(newMira.id, mira.id);
   assert.doesNotMatch(await render(newMira, await seedTestSession(pool, newMira.auth_id)), /Meine Antworten|Seiteneingang|Alte gültige Antwort/);
+});
+
+test('Der Verlauf unterscheidet Rücknahme, Platzfreigabe und erneutes Interesse', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const person = await seedPerson(pool, 'mira@example.test', 'Mira Nord', 'synthetic-response-status');
+  const session = await seedTestSession(pool, person.auth_id);
+  await pool.query("INSERT INTO events(id,title,location) VALUES (10,'Stadtfest West','Musterhalle')");
+  await pool.query(`INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
+      (11,10,'Vor Beginn zurückgenommen','2099-07-14T08:00:00Z',$1,4,8000,'[]','[]','pool'),
+      (12,10,'Durch Dispo freigegeben','2099-07-14T08:00:00Z',$1,4,8000,'[]','[]','pool'),
+      (13,10,'Selbst zurückgezogen','2099-07-14T08:00:00Z',$1,4,8000,'[]','[]','pool'),
+      (14,10,'Erneut beworben','2099-07-14T08:00:00Z',$1,4,8000,'[]','[]','pool')`, [ends]);
+  await writeTransaction(pool, db => respond(db, 11, person.id, 0, [], 'Europe/Berlin', null));
+  await writeTransaction(pool, db => cancelShift(db, 11, 1));
+  await pool.query(`INSERT INTO responses(shift,person,status,answers,released_by_dispo) VALUES
+    (12,$1,'withdrawn','[]',1),(13,$1,'withdrawn','[]',0)`, [person.id]);
+  await writeTransaction(pool, db => respond(db, 14, person.id, 0, [], 'Europe/Berlin', null));
+  await writeTransaction(pool, db => assign(db, 14, person.id, 1, 'Europe/Berlin'));
+  await writeTransaction(pool, db => withdraw(db, 14, person.id, 1, 'assigned'));
+  await writeTransaction(pool, db => respond(db, 14, person.id, 1, [], 'Europe/Berlin', null));
+  const savedReplies = (await pool.query('SELECT * FROM responses ORDER BY shift')).rows;
+  const savedShifts = (await pool.query('SELECT * FROM shifts ORDER BY id')).rows;
+  assert.equal(savedReplies[0].status, 'interested');
+  const rows = await personalHistoryForSession(pool, person.id, session, ends);
+  assert.ok(rows);
+  const history = personalHistoryView(person, 'Europe/Berlin', 'synthetic-context', rows);
+  assert.match(history, /Vor Beginn zurückgenommen<\/h2>(?:(?!<\/li>).)*Schicht zurückgenommen(?:(?!<\/li>).)*Rücknahme ansehen/s);
+  assert.match(history, /Durch Dispo freigegeben<\/h2>(?:(?!<\/li>).)*Durch die Dispo freigegeben/s);
+  assert.match(history, /Selbst zurückgezogen<\/h2>(?:(?!<\/li>).)*Zurückgezogen/s);
+  assert.match(history, /Erneut beworben<\/h2>(?:(?!<\/li>).)*Ohne Einteilung beendet/s);
+  assert.equal((history.match(/Ohne Einteilung beendet/g) ?? []).length, 1);
+  assert.deepEqual((await pool.query('SELECT * FROM responses ORDER BY shift')).rows, savedReplies);
+  assert.deepEqual((await pool.query('SELECT * FROM shifts ORDER BY id')).rows, savedShifts);
 });
