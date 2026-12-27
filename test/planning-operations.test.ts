@@ -86,9 +86,9 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.equal((await byId(6)).location, "Alte Halle");
   assert.equal((await byId(6)).instructions, "Tor 1");
   const assignedPortal = (await visit("/", { cookie: mira })).body;
-  assert.match(assignedPortal, /Als Nächstes<\/h2>[\s\S]+Tor 4\nKontakt vor Ort: Musterteam[\s\S]+href="\/schichten\/1">Schicht ansehen/);
-  assert.match(assignedPortal, /href="\/schichten\/4">Schicht ansehen/);
-  assert.doesNotMatch(assignedPortal, /href="\/schichten\/3">Schicht ansehen/);
+  assert.match(assignedPortal, /Als Nächstes<\/h2>[\s\S]+Tor 4\nKontakt vor Ort: Musterteam[\s\S]+href="\/schichten\/1"[^>]*>Schicht ansehen/);
+  assert.match(assignedPortal, /href="\/schichten\/4"[^>]*>Schicht ansehen/);
+  assert.doesNotMatch(assignedPortal, /href="\/schichten\/3"[^>]*>Schicht ansehen/);
   await visit("/schichten/3", { cookie: mira, expected: 404 });
   const responsesBeforeReading = (await db.query("SELECT * FROM responses ORDER BY shift,person")).rows;
   const runningDetail = (await visit("/schichten/4", { cookie: mira })).body;

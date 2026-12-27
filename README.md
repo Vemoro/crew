@@ -43,7 +43,7 @@ Bei einer offenen Nachforderung führt „Bezeichnung übernehmen“ zum vorausg
 
 Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personalpool aus. Zum Abbau lädt sie ausgewählte Personen ein. Mira beantwortet für den Aufbau die Frage nach dem Treffpunkt. Nach ihrer Einteilung stehen die bestätigte Schicht und 80 € erwartete Vergütung im Portal. [Durchgespielter Musterfall](scripts/check-browser.ts)
 
-Unter „Als Nächstes“ kann Personal eigene bestätigte Schichten bis zu ihrem Ende als Kalenderdatei herunterladen. Die Datei enthält Termin und Einsatzort. Prüfe spätere Änderungen im Crew-Portal und übernimm sie bei Bedarf in deinem Kalender.
+Unter „Als Nächstes“ kann Personal eigene bestätigte Schichten bis zu ihrem Ende als Kalenderdatei herunterladen. Die Datei enthält Termin und Einsatzort. Wenn mehrere Einteilungen denselben Einsatznamen, Schichttitel und Zeitraum zeigen, unterscheidet die jeweilige Schichtnummer die Karten. Prüfe spätere Änderungen im Crew-Portal und übernimm sie bei Bedarf in deinem Kalender.
 
 Vor der Absage einer eigenen Einteilung zeigt die Rückfrage Beginn, Ende und Schichtnummer. Mit „Abbrechen“ bleibt die Einteilung bestehen.
 

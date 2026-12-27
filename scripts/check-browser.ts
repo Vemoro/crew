@@ -273,7 +273,7 @@ try {
 
   const { rows: [assignment] } = await database.pool.query<{ starts: string }>("SELECT starts FROM shifts WHERE id=1");
   await staffMobile.goto(origin + "/#einteilungen");
-  const assignedLink = staffMobile.locator("#einteilungen").getByRole("link", { name: "Schicht ansehen", exact: true });
+  const assignedLink = staffMobile.locator("#einteilungen").getByRole("link", { name: /^Schicht ansehen:/ });
   await assignedLink.tap();
   await staffMobile.waitForURL(origin + "/schichten/1");
   await staffMobile.getByRole("heading", { name: "Meine Antworten" }).waitFor();

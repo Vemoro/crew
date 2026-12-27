@@ -11,6 +11,7 @@ import { isReplacementRequestKey, qualificationRequestKey, type Qualification, t
 import { unavailableProfile } from '../server/unavailable-days';
 import { locationFilterValue, offerFilterQuery, OfferFilters, type readOfferFilters } from './offer-filters';
 import { AssignmentConflicts } from './assignment-conflicts';
+import { AssignedShiftLinks, staffShiftLabel } from './staff-shift-links';
 import { UnavailableDays } from './unavailable-days';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, ambiguousShiftIds, date, money, page, valueOf, type StatusName } from './ui';
@@ -162,16 +163,12 @@ function ShiftList<Item extends Shift>({ shifts, render, timezone, empty }: { sh
     <ShiftFacts shift={shift} timezone={timezone}/>{render(shift)}</li>)}</ul> : <Empty>{empty}</Empty>;
 }
 
-function offerLabel(shift: Shift, timezone: string) {
-  return `${shift.event_title} · ${shift.title} · ${date(shift.starts, timezone)} bis ${date(shift.ends, timezone)}`;
-}
-
 function Offer({ shift, missing, timezone, repeated, query }: {
   shift: Shift; missing: string[]; timezone: string; repeated: boolean; query: string;
 }) {
   const action = shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen';
   const identifier = `Schicht #${shift.id}`;
-  const label = `${action}: ${offerLabel(shift, timezone)}${repeated ? ` · ${identifier}` : ''}`;
+  const label = `${action}: ${staffShiftLabel(shift, timezone)}${repeated ? ` · ${identifier}` : ''}`;
   return <>{repeated && <p className="muted">{identifier}</p>}
     {missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
     <a href={`/schichten/${shift.id}${query}`} aria-label={label}>{action}</a></>;
@@ -210,7 +207,7 @@ function OpenOffers({ open, timezone, filters, verified, assignments }: {
   const shown = open.filter(shift => (!location || locationFilterValue(shift.location) === location)
     && (!day || (localCalendarDate(new Date(shift.starts), timezone) <= day
       && localCalendarDate(new Date(Date.parse(shift.ends) - 1), timezone) >= day)));
-  const ambiguous = ambiguousShiftIds(shown, shift => offerLabel(shift, timezone));
+  const ambiguous = ambiguousShiftIds(shown, shift => staffShiftLabel(shift, timezone));
   const empty = location && !locations.includes(location) ? 'Dieser Einsatzort ist für offene Schichten nicht mehr verfügbar.'
     : location && day ? 'Keine offenen Schichtangebote für diesen Tag an diesem Einsatzort.'
     : day ? 'Keine offenen Schichtangebote für diesen Tag.' : 'Zurzeit gibt es keine neuen Schichtangebote für dich.';
@@ -253,6 +250,7 @@ export async function staffHome(db: Query, user: Person, timezone: string,
   const replyStatus = (shift: PortalShift) => <p><Status state={state(shift)}/>
     {shift.cancelled_at && shift.declined && <> <Status state="declined"/></>}</p>;
   const currentAssignments = responses.filter(shift => shift.ends_in_future && state(shift) === 'assigned');
+  const ambiguousAssignments = ambiguousShiftIds(currentAssignments, shift => staffShiftLabel(shift, timezone));
   const upcoming = currentAssignments.filter(shift => shift.starts_in_future);
   const open = shifts.filter(shift => shift.offered && (shift.reply_status === null || !['assigned','interested'].includes(state(shift))));
   const verified = qualifications.filter(qualification => qualification.verified === 1);
@@ -277,9 +275,7 @@ export async function staffHome(db: Query, user: Person, timezone: string,
           {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
             {!shift.starts_in_future && <LegacyQualificationLinks shift={shift} missing={new Set(missing)}/>}
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
-          <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
-          {shift.visibility !== 'draft' && <p><a href={`/schichten/${shift.id}/kalender.ics`}
-            aria-label={`Kalenderdatei herunterladen: ${shift.event_title} · ${shift.title} · ${date(shift.starts, timezone)}`}>Kalenderdatei herunterladen</a></p>}
+          <AssignedShiftLinks shift={shift} timezone={timezone} repeated={ambiguousAssignments.has(shift.id)}/>
           {shift.starts_in_future && <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext} timezone={timezone}/>}</>;
       }}/></Box>
     <OpenOffers open={open} timezone={timezone} filters={offerFilters} verified={verified} assignments={currentAssignments}/>
