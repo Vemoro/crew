@@ -1,0 +1,33 @@
+name: OCI-Kandidaten prüfen
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Vierteiliger Release-Tag passend zu crewVersion
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: crew-oci-candidate
+  cancel-in-progress: false
+jobs:
+  oci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Exakten OCI-Kandidaten bauen, scannen und installieren
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: bash scripts/check-release-oci.sh "$GITHUB_SHA" "$RELEASE_TAG" "$RUNNER_TEMP/crew-oci"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: crew-oci-nachweis
+          path: ${{ runner.temp }}/crew-oci/
+          if-no-files-found: error

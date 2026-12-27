@@ -1,0 +1,65 @@
+# Crew aus einem OCI-Image installieren
+
+Verwende diesen Weg, sobald ein [Crew-Release](https://github.com/Vemoro/crew/releases) ein öffentliches Image mit Digest und die zugehörige `compose.release.yaml` nennt. Bis dahin steht das [geprüfte Quellpaket](quellpaket.md) zur Verfügung. Der erste Image-Kandidat verwendet `linux/amd64`.
+
+## Start aus den Release-Dateien
+
+Lege die veröffentlichte `compose.release.yaml` in einen eigenen Ordner. Prüfe die Prüfsumme der Datei anhand der Release-Angaben. Übernimm aus dem Release den vollständigen Imageverweis mit `@sha256:`. Die Beispiele verwenden eine POSIX-Shell, OpenSSL, Docker Engine und Compose.
+
+```sh
+printf 'Vollständiger Imageverweis aus dem Release: '
+IFS= read -r crew_image
+if printf '%s\n' "$crew_image" | grep -Eq '^ghcr\.io/vemoro/crew@sha256:[0-9a-f]{64}$'; then
+  (
+    umask 077
+    set -C
+    printf 'CREW_IMAGE_DIGEST=%s\nCREW_AUTH_SECRET=%s\nCREW_DB_PASSWORD=%s\n' \
+      "${crew_image#*@sha256:}" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+  )
+fi
+```
+
+Prüfe, dass `.env` mit dem vorgesehenen Digest und zwei unterschiedlichen Zufallswerten angelegt wurde. Bewahre die Werte geschützt auf. Beschränke Docker-Zugriff auf Betreiber der Instanz. Containerumgebungen sind für Nutzer mit Docker-Zugriff einsehbar. Gib die Umgebungsdatei und die Ausgabe von `docker compose config` mit eingesetzten Geheimnissen nicht weiter.
+
+```sh
+docker compose -p crew -f compose.release.yaml pull &&
+docker compose -p crew -f compose.release.yaml up --no-build -d
+curl --fail --retry 5 --retry-all-errors http://localhost:8080/ready
+```
+
+Wähle ein Administrationspasswort mit 12 bis 128 Zeichen ohne Zeilenumbruch. In Bash liest `read -s` das Passwort ohne Anzeige ein. Die Variable gilt nur für den einmaligen Befehl und wird anschließend entfernt.
+
+```bash
+read -rs -p 'Crew-Administrationspasswort: ' password
+printf '\n'
+CREW_ADMIN_PASSWORD="$password" docker compose -p crew -f compose.release.yaml \
+  run --rm -e CREW_ADMIN_PASSWORD crew bun run admin dispo@example.test 'Crew Dispo'
+unset password
+```
+
+Öffne `http://localhost:8080` und melde dich mit diesem Konto an. Nutze ein zweites Browserprofil für den Personaleinstieg. Für einen externen Zugang gelten die vorhandenen [HTTPS- und Proxy-Einstellungen](installation.md#https-hinter-einem-reverse-proxy).
+
+## Update und Rückweg
+
+Halte den Webzugriff geschlossen. Stoppe den Crew-Dienst, erstelle eine [Vorupdate-Sicherung](sicherung.md#sicherung-unter-docker-compose) und sichere den bisherigen Release-Digest sowie die Compose-Konfiguration. Verwende im Sicherungs- und Wiederanlaufbefehl jeweils `-f compose.release.yaml` und die vorgesehene Projektkennung. Beim Wechsel vom Quellstand übernimm dieselbe Projektkennung und Betriebsumgebung, wenn Crew dieselbe Datenbank weiterverwenden soll.
+
+Trage den neuen geprüften Digest ein, rufe die Images mit `pull` ab und führe `run --rm -T --no-deps crew bun run migrate` aus. Starte erst nach erfolgreicher Migration mit `up --no-build -d`. Prüfe `/ready`, die Anmeldung und einen bekannten Einsatz hinter der Zugriffssperre. Gleiche die Einschränkungen für die konkrete Schemaänderung mit den [Updatehinweisen](installation.md#bestehende-postgresql-installation-aktualisieren) ab.
+
+Für einen Rückweg über eine Schemaänderung verwende den passenden älteren Anwendungsdigest und die Vorupdate-Sicherung in einem getrennten Compose-Projekt mit einem neuen Volume und Host-Port. Ersetze den Build-Schritt des [Wiederanlaufs](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel) durch `pull` und starte mit `up --no-build`. Führe Migration und Sitzungswiderruf wie dort beschrieben aus. Sichere den aktuellen Stand und gleiche spätere Änderungen vor der Umschaltung ab.
+
+## OCI-Kandidat und Veröffentlichung
+
+Starte **OCI-Kandidaten prüfen** für den genauen Kandidatenbranch und gib `v` plus die vierteilige `crewVersion` aus `package.json` ein. Der Lauf nutzt das geprüfte, nur aus Git-Dateien bestehende Quellpaket. Er baut das Image einmal, scannt den Digest in einer temporären Loopback-Registry und prüft Pull, frische Installation, Kontoanlage, Anmeldung, Neustart und Wiederanlauf mit einer getrennten Datenbank. Die Sicherheitsprüfung schlägt bei gefundenen Geheimnissen, hohen oder kritischen Schwachstellen oder einem abgekündigten Basisbetriebssystem fehl. Der Actions-Nachweis enthält Commit, Digest, Quellprüfsumme, Compose-Datei mit Prüfsumme und SBOM. Die Registry und die synthetischen Testdaten werden nach dem Lauf entfernt.
+
+Vor einer Veröffentlichung gelten die vollständige [Release-Abnahme](release-abnahme.md) und die ausdrückliche Maintainer-Freigabe. Prüfe SBOM, Lizenz- und Herkunftsnachweise aller enthaltenen Bestandteile, Quellverfügbarkeit und veröffentlichbare Inhalte. Der CI-Lauf besitzt ausschließlich Leserechte. Er veröffentlicht keinen Container und legt kein Image-Archiv als Actions-Artefakt ab.
+
+Auf einem isolierten Linux-AMD64-Freigaberechner mit Bash, Python ab 3.11, Bun 1.4.5, OpenSSL, `curl`, Docker mit Compose und Skopeo kann ein Maintainer den für die Veröffentlichung bestimmten Digest prüfen und exportieren. Verwende einen sauberen Checkout des Kandidaten. Das Prüfskript erhält den vollständigen Commit, den Release-Tag und den Pfad eines noch nicht angelegten geschützten Ergebnisordners.
+
+```sh
+umask 077
+CREW_EXPORT_OCI_ARCHIVE=1 bash scripts/check-release-oci.sh "$revision" "$tag" "$output"
+```
+
+Gib genau den in diesem Lauf getesteten Digest aus `candidate.json` frei. Prüfe vor dem Transfer, dass der geschützte Git-Tag auf den angegebenen Commit zeigt, dass der freigegebene GitHub-Release das passende Quellarchiv trägt und dass der Registry-Tag noch frei ist. Übertrage das Archiv mit `skopeo copy --preserve-digests --digestfile publish.digest "oci-archive:$output/crew.oci.tar" "docker://ghcr.io/vemoro/crew:$tag"`. Verwende dafür ein autorisiertes Registry-Konto. Vergleiche `publish.digest` mit `candidate.json`.
+
+GHCR legt neue Pakete zunächst privat an. Ein Paket-Admin verknüpft das Paket mit Crew, falls nötig, und schaltet es nach der Inhaltsfreigabe öffentlich. Prüfe danach auf einem frischen, abgemeldeten Docker-Client den anonymen Pull per Digest und wiederhole den obigen Start und die Anmeldung. Veröffentliche im Release den Digest, die Prüfsummen, die passende Compose-Datei, die SBOM und den Link zum zugehörigen Quellarchiv mit `SHA256SUMS`. [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
