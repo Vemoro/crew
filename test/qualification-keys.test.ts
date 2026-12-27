@@ -89,7 +89,15 @@ test('Neue Qualifikationsschlüssel sind stabil und Altwerte bleiben an ihre kon
   assert.equal((await pool.query('SELECT id FROM qualifications WHERE person=$1', [existing.id])).rowCount, 0);
   const resumedHome = await (await visit('/', old)).text();
   const resumedKeys = [...resumedHome.matchAll(/\?nachforderung=([a-f0-9]+)#qualifikation-einreichen/g)].map(([, key]) => key);
-  for (const key of resumedKeys) assert.equal((await visit('/qualifikation', old, await currentOldRequest(key))).status, 303);
+  for (const key of resumedKeys) {
+    const task = await currentOldRequest(key);
+    if (task.name === long) {
+      assert.equal((await visit('/qualifikation', old, { ...task, name: 'ﬃ'.repeat(34) })).status, 422);
+      assert.equal((await pool.query('SELECT state FROM qualification_requests WHERE person=$1 AND name=$2',
+        [existing.id, long])).rows[0].state, 'open');
+    }
+    assert.equal((await visit('/qualifikation', old, task)).status, 303);
+  }
 
   function selectionPath(shiftId: number, line: number) {
     return '/?nachweis-schicht=' + shiftId + '&anforderung=' + line;
@@ -132,20 +140,30 @@ test('Neue Qualifikationsschlüssel sind stabil und Altwerte bleiben an ihre kon
     assert.match(await invalidRequest.text(), /Bezeichnung und normalisierte Form/);
   }
   assert.equal((await pool.query('SELECT name FROM qualification_requests WHERE person=$1', [recent.id])).rowCount, 0);
-  for (const [raw, name] of [[raw100, normal100], ['J\u030c', 'ǰ']]) {
+  for (const [raw, name] of [[raw100, normal100], ['J\u030c', 'ǰ'], ['Funk Dienst', 'funk dienst']]) {
     assert.equal((await visit('/dispo/nachforderung', admin, { ...request, name: raw })).status, 303);
     const home = await (await visit('/', fresh)).text();
     const tasks = [...home.matchAll(/\?nachforderung=([a-f0-9]+)#qualifikation-einreichen/g)].map(([, key]) => key);
     assert.equal(tasks.length, 1);
     const task = await (await visit('/?nachforderung=' + tasks[0], fresh)).text();
     assert.equal(rawName(task), name);
-    assert.equal((await visit('/qualifikation', fresh, { name, requestKey: tasks[0], formContext: recentContext })).status, 303);
+    const fields = { name, requestKey: tasks[0], formContext: recentContext };
+    if (name === 'funk dienst') {
+      const tooLong = await visit('/qualifikation', fresh, { ...fields, name: 'funk' + ' '.repeat(91) + 'dienst' });
+      assert.equal(tooLong.status, 422);
+      assert.match(await tooLong.text(), /Bezeichnung und normalisierte Form/);
+      assert.equal((await pool.query('SELECT state FROM qualification_requests WHERE person=$1 AND name=$2',
+        [recent.id, name])).rows[0].state, 'open');
+    }
+    assert.equal((await visit('/qualifikation', fresh, { ...fields, name: name === 'funk dienst' ? raw : name })).status, 303);
   }
   const state = (person: number) => pool.query('SELECT name,state FROM qualification_requests WHERE person=$1', [person]);
   assert.deepEqual((await state(existing.id)).rows.map(({name,state})=>[name,state]).sort(), [[long,'submitted'],[short,'submitted']].sort());
   assert.deepEqual((await pool.query('SELECT name FROM qualifications WHERE person=$1', [existing.id])).rows.map(row=>row.name).sort(), [long,short].sort());
-  assert.deepEqual((await state(recent.id)).rows.map(({name,state})=>[name,state]).sort(), [[normal100,'submitted'],['ǰ','submitted']].sort());
-  assert.deepEqual((await pool.query('SELECT name FROM qualifications WHERE person=$1', [recent.id])).rows.map(row=>row.name).sort(), [long,short,normal100,'ǰ'].sort());
+  assert.deepEqual((await state(recent.id)).rows.map(({name,state})=>[name,state]).sort(),
+    [normal100,'ǰ','funk dienst'].map(name => [name,'submitted']).sort());
+  assert.deepEqual((await pool.query('SELECT name FROM qualifications WHERE person=$1', [recent.id])).rows.map(row=>row.name).sort(),
+    [long,short,normal100,'ǰ','funk dienst'].sort());
   for (const id of (await pool.query('SELECT id FROM qualifications WHERE person=$1', [recent.id])).rows.map(row=>row.id)) {
     assert.equal((await visit('/dispo/nachweis', admin, {qualification:id, revision:1, formContext:context})).status, 303);
   }

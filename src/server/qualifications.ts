@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { first, type Query } from './db';
 import { EvidenceInputError, QualificationEditError, qualificationName, requireInput } from './inputs';
+import { isLegacyQualification, newQualificationName } from './qualification-names';
 import { reviewStaffFilter } from './staff-filters';
 
 export interface Qualification {
@@ -33,6 +34,10 @@ export async function requireOpenQualificationRequest(db: Query, person: number,
     FROM qualification_requests WHERE person=$1 AND name=${name} AND state='open'`, [person, candidates]);
   const request = requests.rows.find(value => qualificationRequestKey(context, value) === key);
   requireInput(request, qualificationRequestUnavailable);
+  if (typeof target === 'string') {
+    const name = isLegacyQualification(request.name) ? target : newQualificationName(target);
+    requireInput(name === request.name, qualificationRequestUnavailable);
+  }
   return request.name;
 }
 

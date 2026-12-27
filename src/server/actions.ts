@@ -93,6 +93,7 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   if (!attempt) throw new ShiftAttemptError('Das Schichtformular ist nicht mehr aktuell. Nutze das geöffnete Formular für einen neuen Versuch.');
   const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE event=$1 AND draft_request=$2', [event, attempt.request]);
   if (previous) return `/dispo#shift-${previous.id}`;
+  if (!attempt.current) throw new ShiftAttemptError('Das Schichtformular stammt aus einer früheren Crew-Version. Wähle die Vorlage erneut oder öffne das leere Schichtformular.');
   requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Schichtentwurf erneut am aktuellen Einsatz ein.');
   const template = attempt.template && await first<{ requirements: string }>(db,
     'SELECT requirements FROM shifts WHERE id=$1 AND placement_revision=$2',
