@@ -85,9 +85,9 @@ wait_for_crew "${compose[@]}"
 check_crew_login "${compose[@]}"
 
 "${compose[@]}" stop crew
-"${compose[@]}" exec -T postgres pg_dump --format=custom --username crew crew > "$workspace/crew.dump"
+"${compose[@]}" exec -T postgres pg_dump --no-owner --no-acl --username crew --dbname crew > "$workspace/crew.sql"
 "${restore[@]}" up --no-build --pull never --wait postgres
-"${restore[@]}" exec -T postgres pg_restore --exit-on-error --username crew --dbname crew < "$workspace/crew.dump"
+"${restore[@]}" exec -T postgres psql -X --single-transaction -v ON_ERROR_STOP=1 --username crew --dbname crew < "$workspace/crew.sql"
 "${restore[@]}" run --rm -T --no-deps crew bun run admin invalidate-sessions
 "${restore[@]}" up --no-build --pull never -d
 wait_for_crew "${restore[@]}"
