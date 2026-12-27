@@ -10,6 +10,7 @@
 - Offene persönliche Schichteinladungen sind im Angebot und im Schichtdetail gekennzeichnet. Bei einer abgelehnten Einladung zeigt das Detail Einsatz, Beginn und Ende.
 - Schichttermine in Dispo und Personalportal nennen die Crew-Zeitzone. Doppelte Ortszeiten bei der Zeitumstellung zeigen ihren jeweiligen UTC-Offset.
 - Nach einem eigenen Rückzug oder einer eigenen Absage führt „Meine Rückmeldungen“ wieder zum Schichtdetail, solange das Angebot noch offensteht.
+- Gespeicherte Schichtlinks zeigen nach Rücknahme den ursprünglichen Termin und den Rücknahmestatus, wenn eine eigene Rückmeldung oder Einladung vorliegt.
 
 ### Disposition
 

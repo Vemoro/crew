@@ -127,7 +127,9 @@ test('Persönliche Ablehnung bindet Einladung und Sitzung und bleibt nach Neusta
   assert.match(dispo, /Noch keine Bewerbungen/);
   await visit('/dispo/schicht-zuruecknehmen', 303, admin, { shift: 11, revision: 2,
     formContext: profileFormContext((await visit('/dispo', 200, admin)).html) });
-  await visit(offer(11), 404, staff);
+  const cancelledDetail = (await visit(offer(11), 200, staff)).html;
+  assert.match(cancelledDetail, /Schicht zurückgenommen/);
+  assert.doesNotMatch(cancelledDetail, /action="\/(?:interesse|einladung-ablehnen)"/);
   const afterCancellation = (await visit('/', 200, staff)).html;
   assert.match(afterCancellation, /Aufbau[^]*Schicht zurückgenommen[^]*Einladung abgelehnt/);
   assert.equal(afterCancellation.match(/Stadtfest West · Aufbau/g)?.length, 1);
