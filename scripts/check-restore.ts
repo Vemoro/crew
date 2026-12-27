@@ -11,12 +11,16 @@ const broken = name + "-invalid";
 const fallback = name + "-fallback";
 const origin = "http://localhost:8080";
 const password = "synthetic-restore-password";
+const requestNote = "Bitte aktuellen Staplernachweis einreichen.";
 const evidence = "%PDF-1.4\n% Crew synthetischer Nachweis\n%%EOF\n";
+const invitationShift = 3;
+const withdrawnPerson = 2;
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const composeArgs = (project: string, args: string[]) => ["compose", "-f", fileURLToPath(new URL("../compose.yaml", import.meta.url)), "-p", project, ...args];
 const composeOptions = {
   env: { ...process.env, CREW_PORT: "0", CREW_ORIGIN: origin, CREW_REGISTRATION: "open", CREW_TRUSTED_PROXY: "",
-    CREW_DB_PASSWORD: "synthetic-restore-db-password", CREW_AUTH_SECRET: "synthetic-restore-auth-secret-for-tests" },
+    CREW_DB_PASSWORD: "synthetic-restore-db-password", CREW_AUTH_SECRET: "synthetic-restore-auth-secret-for-tests",
+    CREW_DESK_ORIGIN: "", CREW_DESK_READ_TOKEN: "" },
   cwd: repository,
   encoding: "utf8" as const,
   windowsHide: true,
@@ -25,8 +29,8 @@ const compose = (project: string, args: string[], input?: string) => execFileSyn
   ...composeOptions, input, stdio: ["pipe", "pipe", "pipe"],
 }).trim();
 const maintenance = (project: string, ...args: string[]) => compose(project, ["run", "--rm", "-T", "crew", "bun", "run", "admin", ...args]);
-const sql = (project: string, input: string) => compose(project, ["exec", "-T", "postgres", "psql",
-  "-X", "-U", "crew", "-d", "crew", "--single-transaction", "-v", "ON_ERROR_STOP=1"], input);
+const sql = (project: string, input: string, ...outputOptions: string[]) => compose(project, ["exec", "-T", "postgres", "psql",
+  "-X", "-U", "crew", "-d", "crew", "--single-transaction", "-v", "ON_ERROR_STOP=1", ...outputOptions], input);
 const dump = (project: string) => compose(project, ["exec", "-T", "postgres", "pg_dump", "-U", "crew", "--no-owner", "--no-acl", "crew"]);
 const database = (project: string) => compose(project, ["up", "-d", "--wait", "postgres"]);
 
@@ -57,22 +61,130 @@ async function login(base: string, email: string) {
   return cookie.split(";")[0];
 }
 
-async function verify(base: string) {
+function requestSnapshot(project: string) {
+  return JSON.parse(sql(project, `SELECT row_to_json(entry) FROM (
+    SELECT r.person,r.name,r.state,r.revision AS request_revision,
+      q.id AS proof_id,q.revision AS proof_revision,q.verified,q.valid_until
+    FROM qualification_requests r JOIN qualifications q USING (person,name)
+    WHERE r.person=2 AND r.name='staplerschein'
+  ) entry;`, "--tuples-only", "--no-align")) as {
+    person: number; name: string; state: string; request_revision: number;
+    proof_id: number; proof_revision: number; verified: number; valid_until: string;
+  };
+}
+
+function invitationSnapshot(project: string) {
+  const result = sql(project, `SELECT json_build_object('revision',s.placement_revision,'invitations',coalesce((
+    SELECT json_agg(i ORDER BY i.person) FROM (
+      SELECT person,attempt,declined_at FROM invitations WHERE shift=s.id
+    ) i
+  ),'[]'::json)) FROM shifts s WHERE s.id=${invitationShift};`, "--tuples-only", "--no-align");
+  return JSON.parse(result) as {
+    revision: number; invitations: Array<{ person: number; attempt: string; declined_at: string | null }>;
+  };
+}
+
+function formContext(html: string) {
+  const value = html.match(/name="formContext" value="([a-f0-9]{64})"/)?.[1];
+  assert.ok(value);
+  return value;
+}
+
+async function view(base: string, path: string, cookie: string) {
+  const response = await fetch(base + path, { headers: { Cookie: cookie } });
+  assert.equal(response.status, 200);
+  return response.text();
+}
+
+async function submit(base: string, path: string, cookie: string, fields: Record<string, string>) {
+  const response = await fetch(base + path, { method: "POST", redirect: "manual",
+    headers: { Cookie: cookie, Origin: origin }, body: new URLSearchParams(fields) });
+  assert.equal(response.status, 303, path);
+}
+
+function assertTask(html: string, status: string) {
+  const request = /<strong>staplerschein<\/strong><span class="status [^"]+"><span aria-hidden="true"><\/span>([^<]+)<\/span><p class="preserve">([^<]+)<\/p>/.exec(html);
+  assert.deepEqual(request?.slice(1), [status, requestNote]);
+}
+
+async function verify(base: string, taskStatus = "Ersatz erforderlich") {
   const admin = await login(base, "dispo@example.test");
   const staff = await login(base, "mira@example.test");
   const other = await login(base, "leni@example.test");
-  const planning = await (await fetch(base + "/dispo", { headers: { Cookie: admin } })).text();
+  const planning = await view(base, "/dispo?profil=2", admin);
   assert.match(planning, /Stadtfest West/);
   assert.match(planning, /1 von 2 Plätzen besetzt/);
   assert.match(planning, /0 von 1 Plätzen besetzt/);
   assert.match(planning, /Eingeladen: Mira Nord/);
   assert.match(planning, /Welcher Treffpunkt\?[\s\S]+Tor 4/);
-  const personal = await (await fetch(base, { headers: { Cookie: staff } })).text();
+  const personal = await view(base, "/", staff);
+  for (const html of [planning, personal]) {
+    assert.match(html, /staplerschein<\/strong><span[^>]*><span>Geprüft<\/span>/);
+    assertTask(html, taskStatus);
+  }
+  const otherPortal = await view(base, "/", other);
+  assert.doesNotMatch(otherPortal, /<strong>staplerschein<\/strong>/);
+  assert.ok(!otherPortal.includes(requestNote));
   assert.match(personal, /Erwartete Vergütung<\/span><strong>80,00\s€/);
   const pdf = await fetch(base + "/nachweis/1", { headers: { Cookie: staff } });
   assert.equal(pdf.status, 200);
   assert.deepEqual(Buffer.from(await pdf.arrayBuffer()), Buffer.from(evidence));
   assert.equal((await fetch(base + "/nachweis/1", { headers: { Cookie: other } })).status, 404);
+}
+
+async function verifyInvitation(base: string, expected: 200 | 404, stage: string) {
+  const ready = await fetch(base + "/ready");
+  assert.equal(ready.status, 200, stage);
+  await ready.text();
+  const cases = [["mira@example.test", expected], ["leni@example.test", 200], ["noa@example.test", 404]] as const;
+  for (const [email, status] of cases) {
+    const cookie = await login(base, email);
+    const response = await fetch(`${base}/schichten/${invitationShift}`, { redirect: "manual", headers: { Cookie: cookie } });
+    assert.equal(response.status, status, `${stage}, ${email}`);
+    const body = await response.text();
+    if (status === 200) assert.match(body, /<h1>Einladung zum Funkdienst<\/h1>/);
+    else assert.doesNotMatch(body, /Einladung zum Funkdienst/);
+  }
+}
+
+async function withdrawInvitation(base: string) {
+  const cookie = await login(base, "dispo@example.test");
+  const planning = await view(base, "/dispo", cookie);
+  const dialogId = `invitation-withdraw-${invitationShift}-${withdrawnPerson}`;
+  const dialog = planning.match(new RegExp(`<dialog id="${dialogId}"[^]*?</dialog>`))?.[0];
+  assert.ok(dialog);
+  assert.match(dialog, /action="\/dispo\/einladung-zuruecknehmen"/);
+  const invitation = dialog.match(/name="invitation" value="([a-f0-9-]{36})"/)?.[1];
+  assert.ok(invitation);
+  await submit(base, "/dispo/einladung-zuruecknehmen", cookie, {
+    shift: String(invitationShift), person: String(withdrawnPerson), invitation, formContext: formContext(dialog),
+  });
+}
+
+async function finishRestoredRequest(base: string, original: ReturnType<typeof requestSnapshot>) {
+  const staff = await login(base, "mira@example.test");
+  const home = await view(base, "/", staff);
+  const edit = home.match(/href="(\/\?nachweis=1#nachweis-ersetzen)"/)?.[1];
+  assert.ok(edit);
+  const editor = await view(base, edit, staff);
+  assert.match(editor, /Nachweis bearbeiten: staplerschein/);
+  const validUntil = "2099-12-31";
+  await submit(base, "/qualifikation", staff, {
+    formContext: formContext(editor), qualification: String(original.proof_id),
+    revision: String(original.proof_revision), validUntil, keepEvidence: "yes", confirmReplacement: "yes",
+  });
+  const submitted = { ...original, state: "submitted", proof_revision: original.proof_revision + 1,
+    verified: 0, valid_until: validUntil };
+  assert.deepEqual(requestSnapshot(target), submitted);
+  assertTask(await view(base, "/", staff), "In Prüfung");
+  const admin = await login(base, "dispo@example.test");
+  const adminProfile = await view(base, "/dispo?profil=2", admin);
+  assertTask(adminProfile, "In Prüfung");
+  await submit(base, "/dispo/nachweis", admin, { formContext: formContext(adminProfile),
+    qualification: String(submitted.proof_id), revision: String(submitted.proof_revision) });
+  assert.deepEqual(requestSnapshot(target), { ...submitted, state: "done", verified: 1,
+    proof_revision: submitted.proof_revision + 1 });
+  await verify(base, "Erledigt");
 }
 
 try {
@@ -82,21 +194,30 @@ try {
   sql(source, `
     INSERT INTO people (id,email,name,role,status) VALUES
       (1,'dispo@example.test','Dispo','admin','active'),(2,'mira@example.test','Mira Nord','staff','active'),
-      (3,'leni@example.test','Leni','staff','active');
+      (3,'leni@example.test','Leni','staff','active'),(4,'noa@example.test','Noa','staff','active');
     INSERT INTO auth_accounts ("userId","providerId","accountId",password)
       SELECT auth_id,'credential',auth_id::text,'${hash}' FROM people;
-    INSERT INTO qualifications (id,person,name,verified,evidence)
-      VALUES (1,2,'Staplerschein',1,decode('${Buffer.from(evidence).toString("hex")}','hex'));
+    INSERT INTO qualifications (id,person,name,verified,evidence,valid_until,revision)
+      VALUES (1,2,'staplerschein',1,decode('${Buffer.from(evidence).toString("hex")}','hex'),'2000-01-01',4);
+    INSERT INTO qualification_requests (person,name,note,state,revision)
+      VALUES (2,'staplerschein','${requestNote}','replacement_required',3);
     INSERT INTO events (title,location) VALUES ('Stadtfest West','Musterhalle');
     INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
       (1,'Aufbau','2099-01-01T10:00:00.000Z','2099-01-01T14:00:00.000Z',2,8000,'[]','["Welcher Treffpunkt?"]','invite'),
-      (1,'Abbau','2099-01-01T15:00:00.000Z','2099-01-01T17:00:00.000Z',1,4500,'[]','[]','pool');
-    INSERT INTO invitations VALUES (1,2);
+      (1,'Abbau','2099-01-01T15:00:00.000Z','2099-01-01T17:00:00.000Z',1,4500,'[]','[]','pool'),
+      (1,'Einladung zum Funkdienst','2099-01-02T10:00:00.000Z','2099-01-02T12:00:00.000Z',2,6400,'[]','[]','invite');
+    INSERT INTO invitations (shift,person) VALUES (1,2),(${invitationShift},${withdrawnPerson}),(${invitationShift},3);
     INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','["Tor 4"]');
   `);
   const oldCookie = { Cookie: await login(sourceBase, "mira@example.test") };
   const untouchedCookie = { Cookie: await login(sourceBase, "mira@example.test") };
   await verify(sourceBase);
+  await verifyInvitation(sourceBase, 200, "Quelle vor der Sicherung");
+  const invitationsInDump = invitationSnapshot(source);
+  assert.deepEqual(invitationsInDump.invitations.map(invite => invite.person), [withdrawnPerson, 3]);
+  const original = requestSnapshot(source);
+  assert.deepEqual(original, { person: 2, name: "staplerschein", state: "replacement_required",
+    request_revision: 3, proof_id: 1, proof_revision: 4, verified: 1, valid_until: "2000-01-01" });
   compose(source, ["stop", "crew"]);
   const backup = dump(source);
   assert.match(backup, /PostgreSQL database dump/);
@@ -107,26 +228,47 @@ try {
   const liveSource = await start(source);
   const oldPortal = await fetch(liveSource, { headers: oldCookie });
   assert.equal(oldPortal.status, 200);
-  const context = (await oldPortal.text()).match(/name="formContext" value="([a-f0-9]{64})"/)?.[1];
-  assert.ok(context);
+  const context = formContext(await oldPortal.text());
   const logout = await fetch(liveSource + "/abmelden", { method: "POST", redirect: "manual",
     headers: { ...oldCookie, Origin: origin }, body: new URLSearchParams({ formContext: context }) });
   assert.equal(logout.status, 303);
+  await withdrawInvitation(liveSource);
+  await verifyInvitation(liveSource, 404, "Quelle nach der Rücknahme");
+  const changedInvitations = {
+    revision: invitationsInDump.revision + 1,
+    invitations: invitationsInDump.invitations.filter(invite => invite.person !== withdrawnPerson),
+  };
+  assert.deepEqual(invitationSnapshot(source), changedInvitations);
   maintenance(target, "invalidate-sessions");
   const targetBase = await start(target);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: oldCookie })).status, 404);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: untouchedCookie })).status, 404);
+  await verifyInvitation(targetBase, 200, "Wiederanlauf vor dem Abgleich");
+  assert.deepEqual(invitationSnapshot(target), invitationsInDump);
+  await withdrawInvitation(targetBase);
+  await verifyInvitation(targetBase, 404, "Wiederanlauf nach dem Abgleich");
+  assert.deepEqual(invitationSnapshot(target), changedInvitations);
   await verify(targetBase);
+  assert.deepEqual(requestSnapshot(target), original);
+  await finishRestoredRequest(targetBase, original);
 
   assert.throws(() => sql(broken, backup + "\nINVALID BACKUP;\n"), /syntax error/);
-  assert.match(sql(broken, "SELECT to_regclass('public.people') IS NULL AS empty;"), /empty[\s|+-]+t\b/);
+  assert.match(sql(broken, "SELECT to_regclass('public.people') IS NULL AND to_regclass('public.qualification_requests') IS NULL AS empty;"), /empty[\s|+-]+t\b/);
   assert.equal((await fetch(liveSource + "/nachweis/1", { headers: oldCookie })).status, 404);
   assert.equal((await fetch(liveSource + "/nachweis/1", { headers: untouchedCookie })).status, 200);
   await verify(liveSource);
+  await verifyInvitation(liveSource, 404, "Quelle nach dem Abgleich auf dem Ziel");
+  assert.deepEqual(invitationSnapshot(source), changedInvitations);
+  assert.deepEqual(requestSnapshot(source), original);
   maintenance(fallback, "invalidate-sessions");
-  await verify(await start(fallback));
+  const fallbackBase = await start(fallback);
+  await verify(fallbackBase);
+  await verifyInvitation(fallbackBase, 200, "Unveränderte Vergleichskopie");
+  assert.deepEqual(invitationSnapshot(fallback), invitationsInDump);
+  assert.deepEqual(requestSnapshot(fallback), original);
   const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim();
-  console.log("Compose-Restore: Sitzungen, Konten, PDF, Einladungen, Rückmeldungen und Besetzung geprüft.");
+  console.log("Compose-Restore: Sitzungen, Konten, PDF, Einladungen, Rückmeldungen, Besetzung und Ersatznachforderung geprüft.");
+  console.log("Einzelrücknahme: Quelle 200 → 404, Wiederanlauf 200 → 404, Vergleichskopie 200. Weitere Einladung 200, fremdes Konto 404.");
   console.log(`Quellstand ${commit}, Laufzeitimage ${compose(source, ["images", "-q", "crew"])}.`);
 } finally {
   for (const project of [target, broken, fallback, source]) {

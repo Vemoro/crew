@@ -90,10 +90,10 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.match(assignedPortal, /href="\/schichten\/4">Schicht ansehen/);
   assert.doesNotMatch(assignedPortal, /href="\/schichten\/3">Schicht ansehen/);
   await visit("/schichten/3", { cookie: mira, expected: 404 });
+  const responsesBeforeReading = (await db.query("SELECT * FROM responses ORDER BY shift,person")).rows;
   const runningDetail = (await visit("/schichten/4", { cookie: mira })).body;
   assert.match(runningDetail, /Alte Halle[\s\S]+Läuft[\s\S]+Tor 1/);
   assert.doesNotMatch(runningDetail, /Neue Halle|Tor 4|Meine Antworten|action="\/(interesse|absagen)"/);
-  const responsesBeforeReading = (await db.query("SELECT * FROM responses ORDER BY shift,person")).rows;
   const assignedDetail = (await visit("/schichten/1", { cookie: mira })).body;
   assert.match(assignedDetail, /Treffpunkt und Hinweise<\/h2><p class="preserve">Nur für Eingeteilte: Tor 4\nKontakt vor Ort: Musterteam<\/p>/);
   assert.deepEqual((await db.query("SELECT * FROM responses ORDER BY shift,person")).rows, responsesBeforeReading);
@@ -128,7 +128,11 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.doesNotMatch(releasedDetail, /Tor 4|Treffpunkt und Hinweise/);
   assert.match(releasedDetail, /Interesse melden/);
   assert.doesNotMatch((await visit("/schichten/1", { cookie: leni })).body, /Durch die Dispo freigegeben/);
-  await visit("/interesse", { cookie: leni, data: { shift: 1, formContext: profileFormContext(invitation.body), replyRevision: 0 }, expected: 303 });
+  const invitationAttempt = /name="invitation" value="([^"]+)"/.exec(invitation.body)?.[1];
+  assert.ok(invitationAttempt);
+  await visit("/interesse", { cookie: leni, data: {
+    shift: 1, formContext: profileFormContext(invitation.body), replyRevision: 0, invitation: invitationAttempt,
+  }, expected: 303 });
   assert.doesNotMatch((await visit("/schichten/1", { cookie: leni })).body, /Tor 4|Treffpunkt und Hinweise/);
   const placement = { shift: 1, person: 3, revision: 1 };
   const boundPlacement = { ...placement, formContext };
@@ -172,10 +176,12 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.match((await visit("/", { cookie: leni })).body, /Erwartete Vergütung<\/span><strong>80,00\s€/);
   await Promise.all([0, 1].map(() => visit("/dispo/schicht-zuruecknehmen", { cookie: admin, data: cancel, expected: 303 })));
   assert.equal((await byId(1)).placement_revision, beforeCancel.placement_revision + 1);
-  await visit("/schichten/1", { cookie: leni, expected: 404 });
+  const cancelledDetail = (await visit("/schichten/1", { cookie: leni })).body;
+  assert.match(cancelledDetail, /Schicht zurückgenommen/);
+  assert.doesNotMatch(cancelledDetail, /Tor 4|Treffpunkt und Hinweise|action="\/interesse"/);
   await visit("/dispo/einsatz-korrigieren", { cookie: admin, data: { ...correction, revision: 2 }, expected: 422 });
   const invitePath = "/dispo/einladen";
-  const invite = { shift: 2, person: 4 };
+  const invite = { shift: 2, person: 4, revision: 1 };
   const boundInvite = { ...invite, formContext };
   const invitations = async () => (await db.query("SELECT * FROM invitations ORDER BY shift,person")).rows;
   const beforeInviting = await invitations();

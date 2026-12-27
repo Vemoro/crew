@@ -23,7 +23,7 @@ const password = "synthetic-browser-password";
 const screenshotDirectory = process.env.CREW_SCREENSHOTS || (engine === "chromium" ? "build/screenshots" : "build/webkit");
 const auditedViews = new Set(["personal-hell", "personal-dunkel", "personal-handy-dunkel", "personal-handy-hell",
   "dispo-hell", "dispo-dunkel", "einladung-390-dark", "einladung-390-light", "pdf-formatfehler",
-  "navigation-handy-hell-offen", "navigation-handy-dunkel-offen", "laufende-schicht"]);
+  "navigation-handy-hell-offen", "navigation-handy-dunkel-offen"]);
 const desktopOverviews = new Set(["personal-hell", "personal-dunkel", "dispo-hell", "dispo-dunkel", "readme-personal-hell", "readme-personal-dunkel"]);
 const show: ShowScreenshot = async (page, name, fullPage = true) => {
   if (desktopOverviews.has(name)) await page.evaluate(() => window.scrollTo(0, 0));
@@ -128,19 +128,34 @@ try {
   await admin.getByText("Schicht hinzufügen", { exact: true }).click();
   await admin.getByLabel("Schichtname").fill("Aufbau");
   const future = process.env.CREW_BROWSER_SHIFT_DATE || new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
-  await admin.getByLabel("Beginn").fill(future + "T14:00");
-  await admin.getByLabel("Ende").fill(future + "T12:00");
+  await admin.getByLabel("Beginn", { exact: true }).fill(future + "T14:00");
+  await admin.getByLabel("Ende", { exact: true }).fill(future + "T12:00");
   await admin.getByLabel("Vergütung pro Person in Euro").fill("80");
   await admin.getByLabel("Pflichtfragen").fill("An welchem Eingang wartest du?");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
-  await admin.getByRole("alert").getByText("Die Schicht muss in der Zukunft starten und danach enden.").waitFor();
+  await admin.getByText("Das Ende muss nach dem Beginn liegen.", { exact: true }).waitFor();
+  assert.equal(await admin.getByLabel("Ende", { exact: true }).evaluate(field => field === document.activeElement), true);
   assert.equal(await admin.getByLabel("Schichtname").inputValue(), "Aufbau");
   assert.equal(await admin.getByLabel("Vergütung pro Person in Euro").inputValue(), "80");
-  await admin.getByLabel("Ende").fill(future + "T18:00");
+  await admin.getByLabel("Ende", { exact: true }).fill(future + "T18:00");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
-  const draftQuestions = admin.locator("#shift-1").getByText("Pflichtfragen", { exact: true });
-  await draftQuestions.press("Enter");
+  await admin.waitForURL(new URL('/dispo#shift-1', origin).href, { waitUntil: 'load' });
+  const draftQuestions = admin.locator("#shift-1 summary").filter({ hasText: /^Pflichtfragen$/ });
+  assert.equal(await draftQuestions.evaluate(summary => (summary.parentElement as HTMLDetailsElement).open), false);
+  await draftQuestions.focus();
+  assert.equal(await draftQuestions.evaluate(summary => document.activeElement === summary), true);
+  await admin.keyboard.press("Enter");
   await admin.locator("#shift-1 ol").getByText("An welchem Eingang wartest du?", { exact: true }).waitFor();
+  assert.equal(await draftQuestions.evaluate(summary => (summary.parentElement as HTMLDetailsElement).open), true);
+  const draftEditor = admin.locator('#shift-1 form[action="/dispo/schicht-bearbeiten"]');
+  for (const [slots, previous] of [['2','1'],['1','2']]) {
+    await admin.locator('#shift-1').getByText('Schichtentwurf bearbeiten', { exact: true }).press('Enter');
+    const capacity = draftEditor.getByLabel('Plätze', { exact: true });
+    assert.equal(await capacity.inputValue(), previous);
+    await capacity.fill(slots);
+    await draftEditor.getByRole('button', { name: 'Änderungen speichern', exact: true }).click();
+    await admin.locator('#shift-1 .facts').filter({ hasText: `0 von ${slots} Plätzen besetzt` }).waitFor();
+  }
   await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
   await admin.getByText("Wähle aus, wer die Schicht sehen soll.").waitFor();
   assert.equal(await admin.getByLabel("Veröffentlichen für").getAttribute("aria-invalid"), "true");
@@ -160,7 +175,7 @@ try {
   assert.ok(((await mobileMenu.boundingBox())?.height ?? 0) >= 44);
   await mobileMenu.click();
   await staffMobile.getByRole("link", { name: "Schichten", exact: true }).click();
-  await staffMobile.locator("#schichten").getByRole("link", { name: "Schicht ansehen", exact: true }).click();
+  await staffMobile.locator("#schichten").getByRole("link", { name: /^Schicht ansehen: / }).click();
   const entranceAnswer = "Tor 4\n" + "W".repeat(180);
   await staffMobile.getByLabel("An welchem Eingang wartest du?").fill(entranceAnswer);
   await staffMobile.getByRole("button", { name: "Interesse melden" }).click();
@@ -178,8 +193,8 @@ try {
   assert.match(await staff.locator(".overview").innerText(), /80,00\s€/);
   await admin.getByText("Schicht hinzufügen", { exact: true }).click();
   await admin.getByLabel("Schichtname").fill("Abbau");
-  await admin.getByLabel("Beginn").fill(future + "T18:00");
-  await admin.getByLabel("Ende").fill(future + "T20:00");
+  await admin.getByLabel("Beginn", { exact: true }).fill(future + "T18:00");
+  await admin.getByLabel("Ende", { exact: true }).fill(future + "T20:00");
   await admin.getByLabel("Vergütung pro Person in Euro").fill("45");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
   await admin.getByLabel("Veröffentlichen für").selectOption("invite");
@@ -237,22 +252,25 @@ try {
   await show(admin, "dispo-dunkel");
 
   const { rows: [assignment] } = await database.pool.query<{ starts: string }>("SELECT starts FROM shifts WHERE id=1");
-  await database.pool.query("UPDATE shifts SET starts=$1 WHERE id=1", [new Date().toISOString()]);
+  await staffMobile.goto(origin + "/#einteilungen");
+  const assignedLink = staffMobile.locator("#einteilungen").getByRole("link", { name: "Schicht ansehen", exact: true });
+  await assignedLink.tap();
+  await staffMobile.waitForURL(origin + "/schichten/1");
+  await staffMobile.getByRole("heading", { name: "Meine Antworten" }).waitFor();
+  await database.pool.query("UPDATE shifts SET starts=$1 WHERE id=1", [new Date(Date.now() - 60000).toISOString()]);
   try {
-    await staffMobile.goto(origin);
-    const runningLink = staffMobile.locator("#naechste-schichten").getByRole("link", { name: "Schicht ansehen", exact: true });
-    await runningLink.tap();
-    await staffMobile.waitForURL(origin + "/schichten/1");
-    await staffMobile.getByText("Eingeteilt", { exact: true }).waitFor();
+    const running = await staffMobile.reload();
+    assert.equal(running?.status(), 200);
     await staffMobile.getByText("Läuft", { exact: true }).waitFor();
-    assert.equal(await staffMobile.getByRole("button", { name: "Einsatz absagen", exact: true }).count(), 0);
+    await staffMobile.getByRole("heading", { name: "Treffpunkt und Hinweise" }).waitFor();
+    assert.equal(await staffMobile.locator('form[action="/interesse"], form[action="/absagen"]').count(), 0);
     await show(staffMobile, "laufende-schicht", false);
   } finally {
     await database.pool.query("UPDATE shifts SET starts=$1 WHERE id=1", [assignment.starts]);
     await staffMobile.goto(origin);
   }
 
-  await staff.locator("#schichten").getByRole("link", { name: "Schicht ansehen", exact: true }).click();
+  await staff.locator("#schichten").getByRole("link", { name: /^Schicht ansehen: / }).click();
   await staff.getByRole("button", { name: "Interesse melden" }).click();
   await staff.getByText("Interesse gemeldet", { exact: true }).waitFor();
   await admin.reload();
@@ -290,8 +308,11 @@ try {
   await staff.reload();
   assert.match(await staff.locator(".overview").innerText(), /80,00\s€/);
   await staff.getByText("Durch die Dispo freigegeben", { exact: true }).waitFor();
-  await secondShift.getByRole("button", { name: "Schicht zurücknehmen", exact: true }).click();
-  await admin.getByRole("dialog", { name: "Schicht zurücknehmen?" }).getByRole("button", { name: "Rücknahme bestätigen" }).click();
+  await secondShift.getByRole("button", { name: /^Schicht zurücknehmen:/ }).click();
+  const adminCancellation = admin.getByRole("dialog", { name: "Schicht zurücknehmen?" });
+  await adminCancellation.getByText(/Stadtfest West · Abbau/).waitFor();
+  await adminCancellation.getByText("0 von 1 Plätzen besetzt",{ exact: true }).waitFor();
+  await adminCancellation.getByRole("button", { name: "Rücknahme bestätigen" }).click();
   await secondShift.getByText("Schicht zurückgenommen", { exact: true }).waitFor();
   await staff.reload();
   await staff.getByText("Schicht zurückgenommen", { exact: true }).waitFor();
@@ -393,9 +414,17 @@ try {
   await show(staff, "nachforderung-personal-handy-hell");
   await staff.emulateMedia({ colorScheme: "dark" });
   await show(staff, "nachforderung-personal-handy-dunkel");
+  await staff.getByRole("link", { name: "1 offene Nachweisaufgabe", exact: true }).press("Enter");
+  await staff.locator("#aufgaben:focus").waitFor();
+  await staff.keyboard.press("Tab");
+  await staff.getByRole("link", { name: "Bezeichnung übernehmen: heben und tragen", exact: true })
+    .and(staff.locator(":focus")).waitFor();
+  await staff.goto(origin);
 
   const availability = staff.getByLabel("Typische Verfügbarkeit oder Hinweis");
   const originalAvailability = await availability.inputValue();
+  const shiftPath = await staff.locator('a[href^="/schichten/"]').first().getAttribute("href");
+  assert.ok(shiftPath);
   const writer = await desktop.newPage();
   await writer.goto(origin);
   await writer.getByLabel("Typische Verfügbarkeit oder Hinweis").fill("Darf offline nicht gespeichert werden");
@@ -405,9 +434,12 @@ try {
     hostname: "127.0.0.1", port,
     socket: { open(socket) { socket.terminate(); }, data() {} },
   });
-  try { await checkDisconnection(staff, writer, origin, show); } finally { offlinePort.stop(true); }
+  try { await checkDisconnection(staff, writer, origin, shiftPath, show); } finally { offlinePort.stop(true); }
   await startBrowserServer(port, "paused");
-  await staff.getByRole("link", { name: "Crew erneut öffnen" }).click();
+  await staff.getByRole("link", { name: "Diese Seite erneut öffnen" }).click();
+  await staff.waitForURL(origin + shiftPath);
+  await staff.getByRole("link", { name: "Alle offenen Schichten" }).waitFor();
+  await staff.goto(origin);
   await staff.getByRole("heading", { name: "Hallo, Mira Nord" }).waitFor();
   assert.equal(await availability.inputValue(), originalAvailability);
   const pausedPortal = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme: "light", locale: "de-DE" });

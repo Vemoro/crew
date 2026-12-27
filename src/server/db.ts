@@ -14,6 +14,13 @@ export async function rows<Row>(db: Query, sql: string, params: Binding[] = []) 
   return result.rows as Row[];
 }
 
+export async function readDatabaseTime(db: Query) {
+  const clock = await first<{ time: string }>(db, `SELECT to_char(statement_timestamp() AT TIME ZONE 'UTC',
+    'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS time`);
+  if (!clock) throw new Error('Datenbankzeit konnte nicht gelesen werden.');
+  return clock.time;
+}
+
 export function createPool(connectionString = process.env.DATABASE_URL) {
   if (!connectionString && !process.env.PGHOST) throw new Error('DATABASE_URL oder PGHOST fehlt.');
   const pool = new Pool({ connectionString, max: 12, allowExitOnIdle: true });
