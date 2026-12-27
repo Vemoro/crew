@@ -145,7 +145,9 @@ test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar
   const previous = (await pool.query('SELECT * FROM shifts')).rows;
   await migrate(pool);
   await migrate(pool);
-  const { calendar_uid, calendar_updated_at, ...stored } = (await pool.query('SELECT * FROM shifts')).rows[0];
+  const { rows } = await pool.query('SELECT * FROM shifts');
+  assert.equal(rows.length, previous.length);
+  const { calendar_uid, calendar_updated_at, ...stored } = rows[0];
   assert.match(calendar_uid, /^[0-9a-f-]{36}$/);
   assert.ok(calendar_updated_at instanceof Date);
   assert.deepEqual([stored], previous.map(row => ({ ...row, draft_request: null })));
