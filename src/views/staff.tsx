@@ -2,7 +2,7 @@ import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { readDatabaseTime, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
-import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, type Shift, type Requirement } from '../server/planning';
+import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, type PortalShift, type Shift, type Requirement } from '../server/planning';
 import { portalShifts, hasPortalHistory } from '../server/staff-shifts';
 import { offerLabel, personalHistoryPath, portalShiftStatus, ReplyStatus, ResponseShiftLink, ShiftList } from './staff-responses';
 import { isLegacyQualification, qualificationNameLimit } from '../server/qualification-names';
@@ -210,7 +210,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const upcomingProofs = new Map(upcoming
     .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
   const tasks = responses.filter(shift => portalShiftStatus(shift) === 'interested' && shift.starts_in_future)
-    .flatMap(shift => missingNames(shift).map(name => ({ id: `${shift.id}-${name}`, text: `${shift.title} · ${name} prüfen lassen` })));
+    .map(shift => ({ shift, missing: [...new Set(missingNames(shift))] })).filter(task => task.missing.length > 0);
   const current = shifts.filter(shift => shift.reply_status !== null || shift.closed_invitation);
   return page({ user, formContext: profileOptions.formContext, title: 'Meine Einsätze', children: <>{heading}
     {openQualificationTasks > 0 && <p><a href="#aufgaben">{openQualificationTasks === 1
@@ -241,18 +241,19 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         <Submit>Interesse zurückziehen</Submit></Form>}</>}/>
       {hasHistory && <p><a className="planning-link" href={personalHistoryPath}>Vergangene Rückmeldungen</a></p>}</Box>
     <ProofTasks requests={requests} qualifications={qualifications} formContext={profileOptions.formContext}
-      reviewNote={user.review_note} tasks={tasks}/>
+      reviewNote={user.review_note} tasks={tasks} timezone={timezone}/>
     <Profile user={user} qualifications={qualifications} today={today} {...options}
       evidenceFailure={requestMissing || legacyMissing ? undefined : profileOptions.evidenceFailure}
       replacementId={requestMissing || legacyMissing ? undefined : requestedProof?.id ?? profileOptions.replacementId}
       requestName={requestName} requestKey={requestMissing ? undefined : requestKey} requestMissing={requestMissing} legacy={legacy} legacyMissing={legacyMissing}/></> });
 }
 
-function ProofTasks({ requests, qualifications, formContext, reviewNote, tasks }: {
+function ProofTasks({ requests, qualifications, formContext, reviewNote, tasks, timezone }: {
   requests: QualificationRequest[]; qualifications: Qualification[]; formContext: string; reviewNote: string;
-  tasks: { id: string; text: string }[];
+  tasks: { shift: PortalShift; missing: string[] }[]; timezone: string;
 }) {
   const completedRequests = requests.filter(request => request.state === 'done');
+  const repeated = ambiguousShiftIds(tasks.map(task => task.shift), shift => offerLabel(shift, timezone));
   return <Box title="Aufgaben" id="aufgaben" tabIndex={-1}><Requests entries={requests.filter(request => request.state !== 'done')} actions={request => {
       if (request.state !== 'open') return null;
       const hasProof = qualifications.some(entry => entry.name === request.name);
@@ -260,7 +261,13 @@ function ProofTasks({ requests, qualifications, formContext, reviewNote, tasks }
         aria-label={`${hasProof ? 'Nachweis bearbeiten für Aufgabe' : 'Bezeichnung übernehmen'}: ${request.name}`}
         tabIndex={0}>{hasProof ? 'Nachweis bearbeiten' : 'Bezeichnung übernehmen'}</a>;
     }}/>{reviewNote && <p>{reviewNote}</p>}
-      {tasks.length ? <><ul>{tasks.map(task => <li key={task.id}>{task.text}</li>)}</ul>
+      {tasks.length ? <><ul className="items">{tasks.map(({ shift, missing }) => {
+        const label = offerLabel(shift, timezone) + (repeated.has(shift.id) ? ` · ${shift.location} · Schicht #${shift.id}` : '');
+        return <li key={shift.id}>
+          <h3>{shift.offered ? <a className="planning-link" href={`/schichten/${shift.id}`} tabIndex={0}>{label}</a> : label}</h3>
+          <ul>{missing.map(name => <li key={name}>{name} prüfen lassen</li>)}</ul>
+        </li>;
+      })}</ul>
         <p><a href="/#profil">Qualifikationen ansehen</a></p></> : <Empty>Für deine offenen Einsatzbewerbungen fehlen keine Qualifikationen.</Empty>}
       {completedRequests.length > 0 && <details><summary>Erledigte Nachweisaufgaben</summary><Requests entries={completedRequests}/></details>}</Box>;
 }
