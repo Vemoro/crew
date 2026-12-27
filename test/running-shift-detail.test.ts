@@ -24,11 +24,12 @@ test('Eigene laufende Schichten behalten einen lesenden Detailzugriff bis zum En
     (13,10,'Abbau',$1,$2,2,8000,'[]','[]','pool',$3),
     (14,10,'Sicherung',$1,$2,2,8000,'[]','[]','pool',NULL),
     (15,10,'Ausgabe',$1,$2,2,8000,'[]','[]','pool',NULL),
-    (16,10,'Einladung ohne Zuordnung',$1,$2,2,8000,'[]','[]','invite',NULL)`, [starts, ends, '2026-01-02T18:00:00.000Z']);
-  await db.query('INSERT INTO invitations(shift,person) VALUES (12,$1),(12,$2)', [owner.id,other.id]);
+    (16,10,'Einladung ohne Zuordnung',$1,$2,2,8000,'[]','[]','invite',NULL),
+    (17,10,'Alter Entwurf',$1,$2,2,8000,'[]','[]','draft',NULL)`, [starts, ends, '2026-01-02T18:00:00.000Z']);
+  await db.query('INSERT INTO invitations(shift,person) VALUES (12,$1),(12,$2),(17,$1)', [owner.id,other.id]);
   await db.query(`INSERT INTO responses (shift,person,status,answers,released_by_dispo) VALUES
     (11,$1,'assigned','["Tor 4"]',0),(12,$1,'assigned','[]',0),(13,$1,'assigned','[]',0),
-    (14,$1,'withdrawn','[]',1),(15,$1,'withdrawn','[]',0),(16,$1,'assigned','[]',0),(11,$2,'interested','[]',0),(12,$2,'interested','[]',0)`, [owner.id, other.id]);
+    (14,$1,'withdrawn','[]',1),(15,$1,'withdrawn','[]',0),(16,$1,'assigned','[]',0),(17,$1,'assigned','[]',0),(11,$2,'interested','[]',0),(12,$2,'interested','[]',0)`, [owner.id, other.id]);
 
   const timezone='Europe/Berlin';
   const formContext='synthetic-form-context';
@@ -46,12 +47,12 @@ test('Eigene laufende Schichten behalten einen lesenden Detailzugriff bis zum En
     assert.equal(await view(owner,id,ends),null);
     assert.equal(await view(other,id,starts),null);
   }
-  for (const id of [13,14,15,16]) assert.equal(await view(owner,id,starts),null);
+  for (const id of [13,14,15,16,17]) assert.equal(await view(owner,id,starts),null);
   const portal = await staffHome(db,{...owner,status:'active'},timezone,{formContext},new Date(starts));
   assert.match(portal,/id="einteilungen"[\s\S]*href="\/schichten\/11"/);
   assert.match(portal,/Treffpunkt Tor 4/);
   assert.doesNotMatch(portal,/action="\/absagen"/);
-  assert.doesNotMatch(portal, /href="\/schichten\/16"/);
+  assert.doesNotMatch(portal, /href="\/schichten\/(16|17)"/);
   const endedPortal = await staffHome(db,{...owner,status:'active'},timezone,{formContext},new Date(ends));
   assert.doesNotMatch(endedPortal, /href="\/schichten\/(11|12)"/);
   const origin = await database.start();
@@ -95,6 +96,6 @@ test('Eigene laufende Schichten behalten einen lesenden Detailzugriff bis zum En
   assert.match(cancellation, /Schicht zurückgenommen/);
   assert.doesNotMatch(cancellation, /Treffpunkt Tor 4|Musterhalle|>Läuft<|action="\/(interesse|absagen)"/);
   assert.equal((await visit('/schichten/13',unrelated)).status,404);
-  for (const id of [14,15,16]) assert.equal((await visit(`/schichten/${id}`,personal)).status,404);
+  for (const id of [14,15,16,17]) assert.equal((await visit(`/schichten/${id}`,personal)).status,404);
   assert.deepEqual((await db.query('SELECT * FROM responses ORDER BY shift,person')).rows,snapshot);
 });

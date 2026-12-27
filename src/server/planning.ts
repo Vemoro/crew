@@ -73,7 +73,7 @@ export interface PortalShift extends OverviewShift {
 export function portalShifts(db: Query, person: number, now: string) {
   return rows<PortalShift>(db, `SELECT s.*,r.status AS reply_status,r.revision AS reply_revision,r.released_by_dispo,
     phase.starts_in_future,phase.ends_in_future,membership.offered,membership.closed_invitation,
-    s.visibility='pool' OR (i.shift IS NOT NULL AND i.declined_at IS NULL) AS assignment_detail_visible,
+    s.visibility='pool' OR (s.visibility='invite' AND i.shift IS NOT NULL AND i.declined_at IS NULL) AS assignment_detail_visible,
     r.shift IS NULL AND i.declined_at IS NOT NULL AS declined
     FROM (${shiftQuery}) s
     LEFT JOIN responses r ON r.shift=s.id AND r.person=$1
