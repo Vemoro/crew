@@ -11,7 +11,7 @@ async function readinessState(pool: Pool, authPool: Pool): Promise<ReadinessStat
   if (schema === 'pending') return 'pending';
   const sessionFields = 'id, "userId", token, "expiresAt", "createdAt", "updatedAt", "ipAddress", "userAgent"';
   const [checks, qualificationStateCheck] = await Promise.all([
-    first<{ invitation_key: boolean; response_key: boolean | null }>(pool, `WITH unique_pairs AS (
+    first<{ invitation_key: boolean; response_key: boolean | null; predecessor_key: boolean }>(pool, `WITH unique_pairs AS (
       SELECT i.indrelid,i.indimmediate,i.indnkeyatts FROM pg_catalog.pg_index i
       JOIN pg_catalog.pg_attribute shift_column ON shift_column.attrelid=i.indrelid AND shift_column.attname='shift'
       JOIN pg_catalog.pg_attribute person_column ON person_column.attrelid=i.indrelid AND person_column.attname='person'
@@ -22,18 +22,22 @@ async function readinessState(pool: Pool, authPool: Pool): Promise<ReadinessStat
         AND i.indkey[0:i.indnkeyatts-1] <@ ARRAY[shift_column.attnum,person_column.attnum]
     ) SELECT (SELECT application_revision FROM people LIMIT 1),
       (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
-      (SELECT creator_auth_id FROM events LIMIT 1), (SELECT draft_request FROM shifts LIMIT 1),
+      (SELECT creator_auth_id FROM events LIMIT 1), (SELECT ROW(draft_request,predecessor) FROM shifts LIMIT 0),
       (SELECT ROW(shift,person,status,answers,revision,released_by_dispo,withdrawn_from) FROM responses LIMIT 0),
       (SELECT ROW(${sessionFields}) FROM auth_sessions LIMIT 0),
       (SELECT attempt FROM invitations LIMIT 1), (SELECT declined_at FROM invitations LIMIT 1),
       (SELECT ROW(event,origin,project) FROM event_desk_projects LIMIT 0),
       EXISTS (SELECT 1 FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('invitations')
         AND indimmediate AND indnkeyatts=2) AS invitation_key,
-      (SELECT bool_and(indimmediate) FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('responses')) AS response_key`),
+      (SELECT bool_and(indimmediate) FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('responses')) AS response_key,
+      EXISTS (SELECT 1 FROM pg_catalog.pg_constraint c
+        JOIN pg_catalog.pg_attribute a ON a.attrelid=c.conrelid AND a.attname='predecessor' AND NOT a.attisdropped
+        WHERE c.conrelid=pg_catalog.to_regclass('shifts') AND c.contype='u'
+          AND c.conkey=ARRAY[a.attnum] AND c.convalidated AND NOT c.condeferrable) AS predecessor_key`),
     hasQualificationRequestStateCheck(pool),
     authPool.query(`SELECT ${sessionFields} FROM auth_sessions LIMIT 0`),
   ]);
-  return checks?.invitation_key && checks.response_key && qualificationStateCheck ? 'ready' : 'fachvertrag';
+  return checks?.invitation_key && checks.response_key && checks.predecessor_key && qualificationStateCheck ? 'ready' : 'fachvertrag';
 }
 
 const ready = { status: 200, body: 'OK' };

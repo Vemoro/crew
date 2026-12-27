@@ -161,6 +161,9 @@ function ResponseShiftLink({ shift, status, timezone }: {
   shift: PortalShift; status: StatusName; timezone: string;
 }) {
   const href = `/schichten/${shift.id}`;
+  if (status === 'cancelled' && shift.visibility !== 'draft') {
+    return <p><a href={href}>Rücknahme ansehen</a></p>;
+  }
   if (shift.offered && status === 'withdrawn') {
     return <p><a href={href} aria-label={`Schicht erneut ansehen: ${offerLabel(shift, timezone)}`}>Schicht erneut ansehen</a></p>;
   }
@@ -268,7 +271,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         <Submit>Interesse zurückziehen</Submit></Form>}</>}/>
       {history.length > 0 && <details><summary>Vergangene Rückmeldungen</summary>
         <ShiftList shifts={history} timezone={timezone} empty="Du hast keine vergangenen Rückmeldungen."
-          render={replyStatus}/>
+          render={shift => <>{replyStatus(shift)}{shift.cancelled_at &&
+            <ResponseShiftLink shift={shift} status="cancelled" timezone={timezone}/>}</>}/>
       </details>}</Box>
     <ProofTasks requests={requests} qualifications={qualifications} formContext={profileOptions.formContext}
       reviewNote={user.review_note} tasks={tasks}/>

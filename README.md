@@ -45,6 +45,8 @@ Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personal
 
 Vor der Bestätigung einer Schichtrücknahme zeigt Crew Einsatz, Termin und die bereits belegten Plätze. Bei einem Konflikt führt „Zur Schicht mit der Fehlermeldung“ zum betroffenen Eintrag. Solange die Schicht bevorsteht und noch offen ist, lässt sich die Rückfrage dort mit der aktuellen Belegung erneut öffnen.
 
+Mit „Nachfolgetermin vorbereiten“ kann die Dispo einen neuen Beginn oder ein neues Ende für eine veröffentlichte Schicht vor ihrem Beginn prüfen. Die Bestätigung zeigt beide Termine und die betroffenen Rückmeldungen. Beim Bestätigen nimmt Crew die alte Schicht zurück und legt einen verknüpften Entwurf im selben Einsatz an. Die Dispo veröffentlicht ihn separat und lädt bei Bedarf erneut ein. Rückmeldungen und Zusagen bleiben beim alten Termin. Im Personalportal führt „Rücknahme ansehen“ zum bisherigen Termin. Crew zeigt dort den neuen Termin erst nach Veröffentlichung und mit aktuellem Zugriff auf das neue Angebot.
+
 ## Funktionen
 
 | Bereich | Was du in Crew erledigst |

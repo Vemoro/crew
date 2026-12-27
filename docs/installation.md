@@ -84,6 +84,10 @@ Schema 10 ergänzt den Aufgabenstatus „Ersatz erforderlich“. Vorhandene Nach
 
 Für den Rückweg verwende den passenden Anwendungsstand und einen getrennten Restore der Vorupdate-Sicherung aus Schema 9. Schema 9 bildet den Status „Ersatz erforderlich“ nicht ab. Sichere vor der Umschaltung den Überblick über offene Ersatzfälle aus dem aktuellen Stand und gleiche seit der Sicherung erfasste oder bearbeitete Nachweise und Aufgaben mit der Dispo ab. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 11 ergänzt die Verbindung zwischen zurückgenommenen Schichten und ihren Nachfolgeterminen. Vorhandene Schichten und Rückmeldungen bleiben erhalten. Prüfe nach `/ready` mit einem synthetischen Einsatz, ob Crew Rücknahme und neuen Entwurf gemeinsam speichert, die erneute Bestätigung denselben Entwurf öffnet und ein Personalprofil erst nach Veröffentlichung und entsprechender Berechtigung den neuen Termin sieht. Prüfe die Verknüpfung nach einem Neustart.
+
+Für den Rückweg auf Schema 10 verwende einen getrennten Restore der Sicherung vor der Migration mit der dazu passenden Anwendung. Sichere vor der Umschaltung den aktuellen Bestand und gleiche Rücknahmen, Nachfolgetermine und seit der Sicherung gespeicherte Zuordnungen mit der Dispo ab. Halte den Zugriff bis zur fachlichen Abnahme geschlossen. [Sicherung und Wiederherstellung](sicherung.md)
+
 ### Wechsel zwischen 0.1.2.0 und 0.1.3.0
 
 Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennung. Verwende dieselbe Kennung beim neuen Quellstand mit `-p`. Übernimm die bisherige Betriebsumgebung einschließlich `.env` oder `--env-file`, gegebenenfalls vorhandene Compose-Ergänzungen und dasselbe PostgreSQL-Volume. Der Standard-Projektname kann sich beim Entpacken in ein neues Verzeichnis ändern.
