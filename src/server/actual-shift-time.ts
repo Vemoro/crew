@@ -21,13 +21,14 @@ export async function saveActualShiftTime(db: Query, form: FormData, timezone: s
   const person = id(form, 'person');
   const revision = id(form, 'actualRevision');
   const now = await readDatabaseTime(db);
-  const target = await first<{ event: number }>(db, `SELECT s.event
+  const target = await first<{ event: number; revision: number }>(db, `SELECT s.event,coalesce(a.revision,1) AS revision
     FROM responses r JOIN shifts s ON s.id=r.shift
     LEFT JOIN actual_shift_times a ON a.shift=r.shift AND a.person=r.person
-    WHERE r.shift=$1 AND r.person=$2 AND coalesce(a.revision,1)=$3
+    WHERE r.shift=$1 AND r.person=$2
       AND r.status='assigned' AND r.released_by_dispo=0 AND s.visibility IN ('pool','invite')
-      AND s.cancelled_at IS NULL AND s.ends::timestamptz<=$4::timestamptz`, [shift, person, revision, now]);
-  requireInput(target, changed);
+      AND s.cancelled_at IS NULL AND s.ends::timestamptz<=$3::timestamptz`, [shift, person, now]);
+  requireInput(target, 'Für diese Person ist keine beendete bestätigte Einteilung zur Ist-Zeit-Erfassung verfügbar.');
+  requireInput(target.revision === revision, changed);
   const { starts, ends } = shiftTimes(form, timezone);
   if (!/^(?!0000)\d{4}-/.test(starts) || !/^(?!0000)\d{4}-/.test(ends)) {
     throw new ShiftTimeInputError({ starts: 'Prüfe, ob beide Ortszeiten ein gültiges Jahr haben.' });

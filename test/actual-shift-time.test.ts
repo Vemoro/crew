@@ -102,7 +102,12 @@ test('Dispo speichert getrennte Ist-Zeiten nur an beendeten Einteilungen', async
     [lena,'2025-10-26T00:50:00.000Z','2025-10-26T01:10:00.000Z']] as const) {
     const output = join(dir, String(person.id));
     cli('export', person.email, output);
-    const entry = JSON.parse(readFileSync(join(output,'profil.json'),'utf8')).responses.find((row: { shift_id: number }) => row.shift_id === 11);
+    const exported = JSON.parse(readFileSync(join(output,'profil.json'),'utf8'));
+    assert.equal(exported.person.id, person.id);
+    const entries = exported.responses as { shift_id: number; actual_started: string | null; actual_ended: string | null }[];
+    const entry = entries.find(row => row.shift_id === 11);
+    assert.ok(entry);
+    assert.ok(entries.filter(row => row.shift_id !== 11).every(row => row.actual_started === null && row.actual_ended === null));
     assert.deepEqual([entry.actual_started,entry.actual_ended], [started,ended]);
   }
   const last = await seedPerson(pool, 'last@example.test', 'Lea Süd', wp);
@@ -116,18 +121,28 @@ test('Dispo speichert getrennte Ist-Zeiten nur an beendeten Einteilungen', async
   };
   const submit = (person: number, revision: number) => write({ formContext: another.formContext,
     person, actualRevision: revision, ends: '2020-07-15T01:15' }, another.cookie);
+  const otherProfile = () => pool.query('SELECT id,name,email,role,status FROM people WHERE id=$1', [lena.id]).then(result => result.rows);
+  const originalProfile = await otherProfile();
+  const assertCounts = async (anonymous: number, assigned: number) => {
+    const { rows } = await pool.query(`SELECT anonymous_assigned,
+      (SELECT count(*)::int FROM responses WHERE shift=11 AND status='assigned') AS assigned
+      FROM shifts WHERE id=11`);
+    assert.deepEqual(rows[0], { anonymous_assigned: anonymous, assigned });
+    assert.deepEqual(await otherProfile(), originalProfile);
+  };
+  await assertCounts(0, 3);
   const [saved] = await queueWrites(pool, () => submit(mira.id, 3), () => erase(mira));
   assert.equal(saved.status, 303);
+  await assertCounts(1, 2);
+  assert.equal((await pool.query('SELECT 1 FROM actual_shift_times WHERE person=',[mira.id])).rowCount, 0);
   const [, erased] = await queueWrites(pool, () => erase(last), () => submit(last.id, 1));
   assert.equal(erased.status, 422);
   const erasedPage = await erased.text();
-  assert.match(erasedPage, /Die Einteilung oder ihre Ist-Zeit hat sich geändert/);
+  assert.match(erasedPage, /keine beendete bestätigte Einteilung/);
   assert.doesNotMatch(erasedPage, /Lea Süd/);
   assert.deepEqual((await pool.query('SELECT person,ended FROM actual_shift_times WHERE shift=11')).rows,
     [{ person: lena.id, ended: new Date('2025-10-26T01:10:00.000Z') }]);
-  const after = await pool.query('SELECT anonymous_assigned FROM shifts WHERE id=11');
-  assert.equal(after.rows[0].anonymous_assigned, 2);
-  assert.equal((await pool.query("SELECT count(*)::int AS assigned FROM responses WHERE shift=11 AND status='assigned'")).rows[0].assigned, 1);
+  await assertCounts(2, 1);
 });
 
 async function queueWrites<A, B>(pool: Pool, first: () => Promise<A>, second: () => Promise<B>) {
@@ -177,7 +192,7 @@ test('Exaktes Schichtende und Zukunftsgrenze folgen der Datenbankuhr', async t =
     await db.query('SET LOCAL search_path TO synthetic_clock,public,pg_catalog');
     return saveActualShiftTime(db, form, 'Europe/Berlin', 'synthetic-context');
   });
-  await assert.rejects(save, /hat sich geändert/);
+  await assert.rejects(save, /keine beendete bestätigte Einteilung/);
   await pool.query("UPDATE shifts SET ends='2024-01-09T12:00:00.000000Z' WHERE id=1");
   form.set('ends', '2024-01-09T13:01');
   await assert.rejects(save, { fields: { ends: 'Das tatsächliche Ende darf nicht in der Zukunft liegen.' } });

@@ -42,7 +42,7 @@ test('Bereitschaft verlangt einen wirksamen PostgreSQL-Konfliktschlüssel für R
   }
 
   await ready(200);
-  await pool.query('ALTER TABLE responses DROP CONSTRAINT responses_pkey');
+  await pool.query('ALTER TABLE actual_shift_times DROP CONSTRAINT actual_shift_times_shift_person_fkey; ALTER TABLE responses DROP CONSTRAINT responses_pkey');
   await ready(500);
   await assert.rejects(apply, { code: '42P10' });
   await pool.query("CREATE UNIQUE INDEX response_partial ON responses(shift,person) WHERE status='assigned'");
