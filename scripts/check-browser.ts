@@ -7,7 +7,7 @@ import { createTestDatabase, startDynamicTestServer, stopTestServer } from "../t
 import { createPerson } from "../src/server/auth";
 import { writeTransaction } from "../src/server/db";
 import { checkEvidence } from "./browser-evidence";
-import { checkMobilePlanning } from "./browser-mobile";
+import { checkFreePlaces, checkMobilePlanning } from "./browser-mobile";
 import { checkDisconnection, checkInstallability } from "./browser-pwa";
 import { checkAccessibility, checkMobileNavigation } from "./browser-accessibility";
 
@@ -202,6 +202,7 @@ try {
   await admin.getByText("Die Schicht wird erst für einzeln eingeladene Personen sichtbar.").waitFor();
   await admin.getByRole("button", { name: "Schicht veröffentlichen" }).click();
   await admin.getByRole("button", { name: "Poolmitglied einladen" }).waitFor();
+  await checkFreePlaces(admin);
   await checkMobilePlanning(browser, planning, origin, show, engine);
   const inviteButton = admin.getByRole("button", { name: "Poolmitglied einladen" });
   await inviteButton.click();
