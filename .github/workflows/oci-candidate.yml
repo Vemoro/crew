@@ -45,7 +45,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.tag }}
           EXPORT_APPROVED_IMAGE: ${{ inputs.export_approved_image }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ inputs.export_approved_image && github.token || '' }}
         run: |
           tag="$RELEASE_TAG"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
@@ -61,6 +61,7 @@ jobs:
             release_sha=$(jq -er --arg name "$archive" \
               'select(.isDraft == false) | .assets[] | select(.name == $name) | .digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$release")
           fi
+          unset GH_TOKEN
           if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$EXPORT_APPROVED_IMAGE" = true ]; then
             if ! command -v skopeo >/dev/null; then
               sudo apt-get update
