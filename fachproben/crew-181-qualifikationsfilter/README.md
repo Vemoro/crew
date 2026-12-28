@@ -1,10 +1,10 @@
 # Dispo-Personalliste nach geprüfter Qualifikation filtern
 
-Basis `911ba61dab6dda5c8232cb6f1c76c26263e6a5aa`, Head `93227217ee6d7083a7f0b2ad6964585196a61b93`.
+Basis `911ba61dab6dda5c8232cb6f1c76c26263e6a5aa`, Head `8a2ede0d89eee238417840095a85b21620b4ff98`.
 
 Chromium und WebKit, 1280 × 900 und 360 × 900 CSS-Pixel, Hell und Dunkel. Synthetischer Ausgangsbestand mit zwei aktiven Profilen. Beide heißen mit Nachnamen Nord. Ein Staplerschein ist gültig und einer abgelaufen. Auf der Basis findet die Namenssuche beide Profile. Der kombinierte neue Filter zeigt nur den gültigen Treffer. Der unabhängige Filter für freie Plätze bleibt beim Zurücksetzen des Personalsuchlaufs erhalten. Die mobile Probe prüft den Abschnittswechsel mit geschlossenem Menü und Fokus am Ziel. Die Korrekturprobe erhält die zu lange Eingabe und fokussiert das Suchfeld.
 
-Zusätzlich geprüft wurde ein Chromium-Ablauf ohne JavaScript vom nativen Formular über den kompakten Filter bis zur Nachweisprüfung und zurück. Die synthetische Qualifikationsbezeichnung stammt aus einer importierten SQLite-Datei. Eine separate Nginx-Probe mit Standardpuffern lehnte die lange ausgeschriebene GET-Adresse ab und akzeptierte beide kompakten Zieladressen.
+Zusätzlich geprüft wurde ein Chromium-Ablauf ohne JavaScript vom nativen Formular über den kompakten Filter bis zur Nachweisprüfung und zurück. Die synthetische Qualifikationsbezeichnung stammt aus einer importierten SQLite-Datei. Eine separate Nginx-Probe mit Standardpuffern lehnte die lange ausgeschriebene GET-Adresse ab und akzeptierte beide kompakten Zieladressen. Der abschließende PostgreSQL-Lauf mit einer importierten, unmöglichen Datumsangabe bestätigte, dass der Filter den Nachweis ausschließt.
 
 | Browser | Layout | Farbschema | Startansicht | Suchlauf | Korrektur und Menü |
 | --- | --- | --- | --- | --- | --- |
