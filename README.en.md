@@ -11,13 +11,15 @@ Vemoro Crew is self-hosted staff pool and shift scheduling for event teams, club
 
 [Product page (German)](https://vemoro.de/crew/) · [Quickstart](#quickstart) · [Releases](https://github.com/Vemoro/crew/releases) · [Contributing](CONTRIBUTING.en.md)
 
+This README describes the development version on `main`. Check the release notes for the features available in a published version.
+
 ## How a shift gets staffed
 
 1. **Build your pool.** Applicants enter their details and usual availability. Staff can also mark individual days when they are unavailable. The scheduler approves people for the pool and reviews qualifications and any supporting documents.
 2. **Offer a shift.** The scheduler sets the time, location, number of places, and flat rate. They can require qualifications or ask questions, then publish to the active pool or send individual invitations.
 3. **Confirm the assignment.** A pool member expresses interest. The scheduler confirms the assignment, and Crew checks capacity, overlapping assignments, and required qualifications. The member sees the confirmed shift and expected pay in the portal. Before the shift starts, the scheduler can adjust the capacity of a published shift while preserving existing assignments. If you opened the assignment form before the update, reopen the shift before confirming a new assignment.
 
-Watch the scheduler and the pool member go from application to a confirmed shift in 34 seconds. Recorded in Crew 0.1.3.0 with synthetic data. [Download the walkthrough (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4?raw=true)
+Watch the scheduler and the pool member go from application to a confirmed shift in 34 seconds. Recorded in Crew 0.1.3.0 with synthetic data. [Download the walkthrough (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4?raw=true) · [Try both roles locally (German)](docs/demo.md#lokale-probe-mit-beiden-rollen)
 
 The staff portal below shows a fictional event and a confirmed setup shift. The application interface is currently in German.
 
@@ -41,6 +43,11 @@ export CREW_DB_PASSWORD="$(openssl rand -hex 32)"
 export CREW_AUTH_SECRET="$(openssl rand -hex 32)"
 docker compose up --build -d
 curl --fail --retry 5 --retry-all-errors http://localhost:8080/ready
+```
+
+Continue with admin setup once `/ready` responds successfully.
+
+```sh
 IFS= read -r -s -p 'Crew admin password: ' CREW_ADMIN_PASSWORD
 printf '\n'
 export CREW_ADMIN_PASSWORD
