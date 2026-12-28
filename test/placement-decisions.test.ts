@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { shiftQuery } from '../src/server/planning';
 import { migrate } from '../src/server/schema';
-import { createHttpTest, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
+import { currentPlacementRevision, createHttpTest, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
 
 test('Dispo-Schreibvorgänge und Besetzungsentscheidungen bleiben gemeinsam nachvollziehbar', async t => {
   const { pool, url, start } = await createHttpTest(t);
@@ -35,8 +35,8 @@ test('Dispo-Schreibvorgänge und Besetzungsentscheidungen bleiben gemeinsam nach
   const admin = await login(dispo.email, '/dispo');
   const staff = await login(mira.email, '/');
   const other = await login(lena.email, '/');
-  const post = (action: string, person: number, revision: number) => visit('/dispo/' + action, admin.cookie,
-    { formContext: admin.formContext, shift: 11, person, revision });
+  const post = async (action: string, person: number, revision: number) => visit('/dispo/' + action, admin.cookie,
+    { formContext: admin.formContext, shift: 11, person, revision, placementRevision: await currentPlacementRevision(pool, 11) });
   const decisions = async () => (await pool.query('SELECT person,decision FROM placement_decisions WHERE shift=11 ORDER BY id')).rows;
   assert.match(await (await visit('/dispo/verlauf/10', admin.cookie)).text(), /Altbestand.*Keine Besetzungsentscheidungen aufgezeichnet/s);
   await pool.query(`CREATE FUNCTION refuse_decision() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN

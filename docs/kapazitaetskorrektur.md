@@ -1,10 +1,10 @@
 # Kapazität einer veröffentlichten Schicht korrigieren
 
-Entscheidungsvorlage zu [#235](https://github.com/Vemoro/crew/issues/235). Die Dispo kann die Platzanzahl im Entwurf ändern. Für eine veröffentlichte Schicht muss sie heute auf eine zusätzliche Schicht oder bei einem neuen Termin auf einen verknüpften Nachfolgetermin ausweichen. Die Entscheidungsvorlage prüft den Anwendungsstand `1d80b23c931f749135506a7f0fe6fce9e43c6c11` und einen getrennten Anzeigenstand.
+Entscheidungsvorlage zu [#235](https://github.com/Vemoro/crew/issues/235). Auf dem geprüften Anwendungsstand `1d80b23c931f749135506a7f0fe6fce9e43c6c11` kann die Dispo die Platzanzahl nur im Entwurf ändern. Die Vorlage prüft die Korrektur an einer veröffentlichten Schicht sowie ihre Folgen auf einem getrennten Anzeigenstand. Die Umsetzung für veröffentlichte Schichten in Crew wird in [#404](https://github.com/Vemoro/crew/issues/404) verfolgt.
 
 ## Empfehlung
 
-Erlaube der Dispo für veröffentlichte, noch nicht begonnene Pool- und Einladungsschichten eine Änderung der Platzanzahl an derselben Schicht. Die Maske zeigt belegte und freie Plätze zum Zeitpunkt der Bestätigung. Sie sendet den angezeigten Besetzungsstand mit. Nach einer zwischenzeitlichen Änderung zeigt sie die aktuelle Belegung und die erneut zu prüfende Eingabe. Übernimm die Entscheidung und den Mindestwert in ein eigenes Umsetzungsissue.
+Erlaube der Dispo für veröffentlichte, noch nicht begonnene Pool- und Einladungsschichten eine Änderung der Platzanzahl an derselben Schicht. Die Maske zeigt belegte und freie Plätze zum Zeitpunkt der Bestätigung. Sie sendet den angezeigten Besetzungsstand mit. Nach einer zwischenzeitlichen Änderung zeigt sie die aktuelle Belegung und die erneut zu prüfende Eingabe. Entscheidung und Mindestwert sind in [#404](https://github.com/Vemoro/crew/issues/404) festgehalten.
 
 Die neue Platzanzahl beträgt mindestens einen Platz sowie mindestens die Summe der namentlichen Einteilungen und archivierten anonymen Plätze. Bei abgesenkter Kapazität bis zur bestehenden Belegung bleiben die Einteilungen bestehen. Die geplante Vergütung je Person bleibt erhalten. Änderungen einer veröffentlichten Vergütung behandelt [#236](https://github.com/Vemoro/crew/issues/236).
 

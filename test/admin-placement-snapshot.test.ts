@@ -24,7 +24,7 @@ test('Dispo zeigt Bestätigungen und Belegung einer Schicht am selben Lesestand'
     const result = await pool.query(sql, values);
     if (!shiftRead && sql.includes('FROM selected_shifts s JOIN events')) {
       shiftRead = true;
-      await writeTransaction(pool, db => assign(db, 11, mira.id, 1, timezone));
+      await writeTransaction(pool, db => assign(db, 11, mira.id, 1, timezone, 1));
     }
     return result;
   };
@@ -46,7 +46,7 @@ test('Dispo zeigt Bestätigungen und Belegung einer Schicht am selben Lesestand'
   assert.match(shiftCard(refreshed, 11), /1 von 1 Plätzen besetzt[\s\S]*Eingeteilt/);
   assert.match(shiftCard(refreshed, 12), /1 von 1 Plätzen besetzt/);
   assert.doesNotMatch(shiftCard(refreshed, 12), /Besetzung bestätigen: Lena West/);
-  await assert.rejects(writeTransaction(pool, db => assign(db, 11, lena.id, 1, timezone)), /Alle Plätze sind bereits besetzt/);
+  await assert.rejects(writeTransaction(pool, db => assign(db, 11, lena.id, 1, timezone, 2)), /Alle Plätze sind bereits besetzt/);
 });
 
 function shiftCard(html: string, id: number) {

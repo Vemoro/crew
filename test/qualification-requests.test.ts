@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { submitQualification } from "../src/server/qualifications";
-import { createHttpTest, seedPerson, encodeForm, profileFormContext, type FormFields } from "./runtime";
+import { currentPlacementRevision, createHttpTest, seedPerson, encodeForm, profileFormContext, type FormFields } from "./runtime";
 
 test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehende Zusagen zur Prüfung", async t => {
   const database = await createHttpTest(t);
@@ -139,7 +139,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   assert.match(staleProof.html, /Der Nachweis hat sich geändert/);
   await visit("/interesse", mira, { shift: 2, formContext, replyRevision: 0 }, 422);
   const placementContext = profileFormContext((await visit("/dispo", admin)).html);
-  assert.match((await visit("/dispo/einteilen", admin, { shift: 3, person: 2, revision: 1, formContext: placementContext }, 422)).html,
+  assert.match((await visit("/dispo/einteilen", admin, { shift: 3, placementRevision: await currentPlacementRevision(db, 3), person: 2, revision: 1, formContext: placementContext }, 422)).html,
     /Fehlende geprüfte Qualifikationen: funk/);
   assert.match((await visit("/dispo", admin)).html, /Besetzung prüfen\. Fehlende geprüfte Nachweise: funk/);
   const beforePortal = { ...await snapshot(), responses: (await db.query("SELECT * FROM responses ORDER BY shift,person")).rows };

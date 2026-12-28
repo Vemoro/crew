@@ -70,8 +70,8 @@ test('Terminwechsel per Rücknahme und neuer Schicht hält alte Zuordnungen getr
   const shiftDetails = (shift: number, cookie: string, expected = 200) =>
     visit('/schichten/' + shift, expected, cookie);
   const byId = async (id: number) => (await pool.query(shiftQuery + ' WHERE s.id=$1', [id])).rows[0];
-  const assign = (shift: number, person: number, revision: number, expected: number) =>
-    planning('einteilen', expected, { shift, person, revision });
+  const assign = async (shift: number, person: number, revision: number, expected: number) =>
+    planning('einteilen', expected, { shift, person, revision, placementRevision: (await byId(shift)).placement_revision });
   async function addFromTemplate(source: number, title: string, starts: string, ends: string, audience: 'pool' | 'invite') {
     const sourceShift = await byId(source);
     const { text } = await visit('/dispo?einsatz=10&schichtvorlage=' + source, 200, admin);

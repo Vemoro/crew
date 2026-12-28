@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
-import { createPool, type Query } from '../src/server/db';
+import { createPool, first, type Query } from '../src/server/db';
 import { createPerson, type Role } from '../src/server/auth';
 import { migrate } from '../src/server/schema';
 
@@ -16,6 +16,12 @@ export interface FormRequest {
 
 export function encodeForm(fields: FormFields) {
   return new URLSearchParams(Object.entries(fields).map(([key, value]) => [key, String(value)]));
+}
+
+export async function currentPlacementRevision(db: Query, shift: number) {
+  const found = await first<{ placement_revision: number }>(db, 'SELECT placement_revision FROM shifts WHERE id=$1', [shift]);
+  if (!found) throw new Error('Die Testschicht fehlt.');
+  return found.placement_revision;
 }
 
 export function profileFormContext(html: string) {

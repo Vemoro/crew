@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { migrate } from '../src/server/schema';
-import { createHttpTest, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
+import { currentPlacementRevision, createHttpTest, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
 
 test('Eine Einzelrücknahme trennt alte Einladungen und Antworten von späteren Einladungen', async t => {
   const instance = await createHttpTest(t);
@@ -82,7 +82,7 @@ test('Eine Einzelrücknahme trennt alte Einladungen und Antworten von späteren 
   await visit('/interesse', 303, staff, { ...initialInterest, invitation: freshAttempt, answer: 'Aktuelle Antwort' });
   const currentWithdrawal = { ...withdrawal, invitation: freshAttempt };
   await visit(withdraw, 422, admin, currentWithdrawal);
-  await visit('/dispo/einteilen', 303, admin, { shift: 11, person: mira.id, revision: 1, formContext: context });
+  await visit('/dispo/einteilen', 303, admin, { shift: 11, placementRevision: await currentPlacementRevision(pool, 11), person: mira.id, revision: 1, formContext: context });
   await visit(withdraw, 422, admin, currentWithdrawal);
   assert.match((await visit('/', 200, staff)).html, /80,00\s*€/);
   assert.equal((await pool.query('SELECT status FROM responses')).rows[0].status, 'assigned');

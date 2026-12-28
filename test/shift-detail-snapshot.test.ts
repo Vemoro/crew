@@ -29,7 +29,7 @@ for (const visibility of ['pool','invite'] as const) {
       if (shiftRead || !sql.includes('FROM shifts s JOIN events')) return pool.query(sql, values);
       const result = await reader.query(sql, values);
       shiftRead = true;
-      await writeTransaction(pool, db => assign(db,11,person.id,1,timezone));
+      await writeTransaction(pool, db => assign(db,11,person.id,1,timezone,visibility === 'invite' ? 2 : 1));
       return result;
     };
     const activePerson = { ...person, status: 'active' as const };

@@ -1,8 +1,8 @@
-import { actualTimePath } from './actual-shift-time';
+import { adminFailure } from './admin-failure';
 import { isCalendarDate } from './calendar';
 import type { Pool } from 'pg';
 import { passwordView } from '../views/account';
-import { adminHome, adminShiftPage, type Failure } from '../views/admin';
+import { adminHome, adminShiftPage } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
 import { serveShift } from './shift-pages';
 import { page } from '../views/ui';
@@ -14,15 +14,15 @@ import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { eventCreationRequest, field, formSessionContext, id, readForm, recordId, requireFormSession } from './forms';
 import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
-import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError, VisibilityInputError } from './inputs';
+import { AvailabilityConflictError, EvidenceInputError, FormFieldError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError } from './inputs';
 import { createReadinessHandler } from './readiness';
 import { qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
-import { QualificationLineError, requirePublishableQualifications } from './qualification-names';
+import { requirePublishableQualifications } from './qualification-names';
 import { shiftQualificationRef } from './shift-qualification';
+import { shiftCapacityPath } from './planning';
 import { getShiftReplacement, submitShiftReplacement } from './shift-replacement-route';
 import { servePersonalHistory } from './staff-history-route';
 import { personalHistoryPath } from '../views/staff-responses';
-import { ShiftTimeInputError } from './shift-time';
 import { webConfig } from './web-config';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
@@ -56,8 +56,9 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
     requireFormSession(form, formSessionContext(session),
       'Die Bestätigung gehört zu einer früheren Sitzung. Prüfe den Empfängerkreis erneut an der aktuellen Schicht.');
   }
-  if (user.role === 'admin' && path === '/dispo/schicht-bearbeiten') {
-    requireFormSession(form, formSessionContext(session), 'Das Formular gehört zu einer früheren Sitzung. Öffne den aktuellen Schichtentwurf.');
+  if (user.role === 'admin' && (path === '/dispo/schicht-bearbeiten' || path === shiftCapacityPath)) {
+    requireFormSession(form, formSessionContext(session),
+      `Das Formular gehört zu einer früheren Sitzung. Öffne ${path === shiftCapacityPath ? 'die aktuelle Schicht' : 'den aktuellen Schichtentwurf'}.`);
   }
   if (user.role === 'admin' && path === '/dispo/schicht-zuruecknehmen') {
     requireFormSession(form, formSessionContext(session),
@@ -127,52 +128,6 @@ async function reviewFile(pool: Pool, path: string, user?: Person) {
   return first<{ evidence: Buffer | null; id: number; person: number; current: boolean }>(pool,
     'SELECT id, person, revision=$2 AS current, CASE WHEN revision=$2 THEN evidence END AS evidence FROM qualifications WHERE id=$1 AND revision >= $2',
     [id, revision]);
-}
-
-async function adminFailure(pool: Pool, path: string, form: FormData, error: InputError): Promise<Failure | undefined> {
-  const { message } = error;
-  const event = recordId(form.get('event'));
-  const shift = recordId(form.get('shift'));
-  const person = recordId(form.get('person'));
-  if (path === '/dispo/einsatz') return { type: 'event', message,
-    form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined };
-  if (event && path === '/dispo/einsatz-referenz' && await first(pool, 'SELECT 1 FROM events WHERE id=$1', [event])) {
-    const invalidReference = error instanceof FormFieldError && error.field === 'reference';
-    return { type: 'reference', event, message, form: invalidReference ? form : undefined, field: invalidReference ? error.field : undefined };
-  }
-  if (event && ['/dispo/schicht', '/dispo/einsatz-korrigieren'].includes(path) && await first(pool, 'SELECT 1 FROM events WHERE id=$1', [event])) {
-    return { type: path.endsWith('korrigieren') ? 'correction' : 'shift', event, message,
-      form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined,
-      timeErrors: error instanceof ShiftTimeInputError ? error.fields : undefined, line: error instanceof QualificationLineError ? error.line : undefined };
-  }
-  if (shift && path === actualTimePath) return { type: 'actual-time', shift, person, message,
-    actualTime: error instanceof ShiftTimeInputError ? { form, errors: error.fields } : undefined };
-  if (shift && (path === '/dispo/schicht-bearbeiten' || path === '/dispo/sichtbarkeit' && error instanceof QualificationLineError)
-    && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
-    const formError = path === '/dispo/schicht-bearbeiten' && (error instanceof FormFieldError || error instanceof ShiftTimeInputError);
-    return { type: 'draft-edit', shift, message, form: formError ? form : undefined,
-      field: error instanceof FormFieldError ? error.field : undefined,
-      timeErrors: error instanceof ShiftTimeInputError ? error.fields : undefined, line: error instanceof QualificationLineError ? error.line : undefined };
-  }
-  if (shift && ['/dispo/schicht-zuruecknehmen','/dispo/platz-freigeben','/dispo/einteilen','/dispo/einladen',
-    '/dispo/einladung-zuruecknehmen','/dispo/sichtbarkeit'].includes(path)
-    && await first(pool, 'SELECT 1 FROM shifts WHERE id=$1', [shift])) {
-    return { shift, message, audienceError: error instanceof VisibilityInputError, shiftStarted: error instanceof ShiftStartedError };
-  }
-  if (person && ['/dispo/kontozugang','/dispo/nachforderung','/dispo/nachforderung-zuruecknehmen','/dispo/freigabe'].includes(path)
-    && await first(pool, "SELECT 1 FROM people WHERE id=$1 AND role='staff'", [person])) {
-    if (path === '/dispo/freigabe') return { type: 'application', person, message };
-    if (path === '/dispo/kontozugang') return { type: 'account-access', person, message };
-    if (path === '/dispo/nachforderung-zuruecknehmen') return { type: 'request-withdrawal', person, message };
-    return path === '/dispo/nachforderung'
-      ? { type: 'request', person, message, form: error instanceof FormSessionError ? undefined : form,
-        field: error instanceof FormFieldError ? error.field : undefined } : { person, message };
-  }
-  const qualification = recordId(form.get('qualification'));
-  if (qualification && ['/dispo/nachweis','/dispo/nachweis-zuruecknehmen'].includes(path)) {
-    const owner = await first<{ person: number }>(pool, 'SELECT person FROM qualifications WHERE id=$1', [qualification]);
-    if (owner) return { person: owner.person, message };
-  }
 }
 
 async function reviewPublication(pool: Pool, session: string, form: FormData, timezone: string) {
