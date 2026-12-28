@@ -164,9 +164,14 @@ function Offer({ shift, missing, timezone, repeated }: { shift: Shift; missing: 
     <a href={`/schichten/${shift.id}`} aria-label={label}>{action}</a></>;
 }
 
-function Cancellation({ shift, revision, formContext }: { shift: Shift; revision: number; formContext: string }) {
+function Cancellation({ shift, revision, formContext, timezone }: { shift: Shift; revision: number; formContext: string; timezone: string }) {
+  const label = `${shift.event_title} · ${shift.title}`;
+  const start = date(shift.starts, timezone);
+  const descriptionId = `cancel-${shift.id}-folge`;
   return <Confirmation id={`cancel-${shift.id}`} title="Einsatz absagen?" toggle="Einsatz absagen" action="/absagen" submit="Absage bestätigen"
-    detail={<><p><strong>{shift.event_title} · {shift.title}</strong></p><p>Dein Platz wird wieder frei. Die Schicht entfällt aus deiner erwarteten Vergütung.</p></>}>
+    toggleLabel={`Einsatz absagen: ${label} · ${start} · Schicht #${shift.id}`} descriptionId={descriptionId}
+    detail={<div id={descriptionId}><p><strong>{label}</strong><br/>{shiftPeriod(shift, timezone)} · Schicht #{shift.id}</p>
+      <p>Dein Platz wird wieder frei. Die Schicht entfällt aus deiner erwarteten Vergütung.</p></div>}>
     <Hidden name="shift" value={shift.id}/><Hidden name="status" value="assigned"/><Hidden name="revision" value={revision}/>
     <Hidden name="formContext" value={formContext}/>
   </Confirmation>;
@@ -229,7 +234,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
         return <>{!shift.starts_in_future && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
           <AssignmentProofWarning missing={missing} legacyShift={shift.starts_in_future ? undefined : shift}/>
           {shift.assignment_detail_visible && <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
-          {shift.starts_in_future && <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/>}</>;
+          {shift.starts_in_future && <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext} timezone={timezone}/>}</>;
       }}/></Box>
     <Box title="Offene Schichten" id="schichten"><OfferDayFilter day={day} invalid={invalidOfferDay} timezone={timezone}/>
       <ShiftList shifts={shownOffers} timezone={timezone} empty={day ? 'Keine offenen Schichtangebote für diesen Tag.'

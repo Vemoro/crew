@@ -51,6 +51,8 @@ Unter „Aufgaben“ stehen fehlende Nachweise zu offenen Bewerbungen beim jewei
 
 Beim fiktiven **Stadtfest West** schreibt die Dispo den Aufbau für den Personalpool aus. Zum Abbau lädt sie ausgewählte Personen ein. Mira beantwortet für den Aufbau die Frage nach dem Treffpunkt. Nach ihrer Einteilung stehen die bestätigte Schicht und 80 € erwartete Vergütung im Portal. [Durchgespielter Musterfall](scripts/check-browser.ts)
 
+Vor der Absage einer eigenen Einteilung zeigt die Rückfrage Beginn, Ende und Schichtnummer. Mit „Abbrechen“ bleibt die Einteilung bestehen.
+
 Vor der Bestätigung einer Schichtrücknahme zeigt Crew Einsatz, Termin und die bereits belegten Plätze. Bei einem Konflikt führt „Zur Schicht mit der Fehlermeldung“ zum betroffenen Eintrag. Solange die Schicht bevorsteht und noch offen ist, lässt sich die Rückfrage dort mit der aktuellen Belegung erneut öffnen.
 
 Mit „Nachfolgetermin vorbereiten“ kann die Dispo einen neuen Beginn oder ein neues Ende für eine veröffentlichte Schicht vor ihrem Beginn prüfen. Die Bestätigung zeigt beide Termine und die betroffenen Rückmeldungen. Beim Bestätigen nimmt Crew die alte Schicht zurück und legt einen verknüpften Entwurf im selben Einsatz an. Die Dispo veröffentlicht ihn separat und lädt bei Bedarf erneut ein. Rückmeldungen und Zusagen bleiben beim alten Termin. Im Personalportal führt „Rücknahme ansehen“ zum bisherigen Termin. Crew zeigt dort den neuen Termin erst nach Veröffentlichung und mit aktuellem Zugriff auf das neue Angebot.
