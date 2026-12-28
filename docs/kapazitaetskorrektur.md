@@ -4,7 +4,7 @@ Entscheidungsvorlage zu [#235](https://github.com/Vemoro/crew/issues/235). Auf d
 
 ## Empfehlung
 
-Erlaube der Dispo für veröffentlichte, noch nicht begonnene Pool- und Einladungsschichten eine Änderung der Platzanzahl an derselben Schicht. Die Maske zeigt belegte und freie Plätze zum Zeitpunkt der Bestätigung. Sie sendet den angezeigten Besetzungsstand mit. Nach einer zwischenzeitlichen Änderung zeigt sie die aktuelle Belegung und die erneut zu prüfende Eingabe. Übernimm die Entscheidung und den Mindestwert in ein eigenes Umsetzungsissue.
+Erlaube der Dispo für veröffentlichte, noch nicht begonnene Pool- und Einladungsschichten eine Änderung der Platzanzahl an derselben Schicht. Die Maske zeigt belegte und freie Plätze zum Zeitpunkt der Bestätigung. Sie sendet den angezeigten Besetzungsstand mit. Nach einer zwischenzeitlichen Änderung zeigt sie die aktuelle Belegung und die erneut zu prüfende Eingabe. Entscheidung und Mindestwert sind in [#404](https://github.com/Vemoro/crew/issues/404) festgehalten.
 
 Die neue Platzanzahl beträgt mindestens einen Platz sowie mindestens die Summe der namentlichen Einteilungen und archivierten anonymen Plätze. Bei abgesenkter Kapazität bis zur bestehenden Belegung bleiben die Einteilungen bestehen. Die geplante Vergütung je Person bleibt erhalten. Änderungen einer veröffentlichten Vergütung behandelt [#236](https://github.com/Vemoro/crew/issues/236).
 

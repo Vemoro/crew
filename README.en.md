@@ -15,7 +15,7 @@ Vemoro Crew is self-hosted staff pool and shift scheduling for event teams, club
 
 1. **Build your pool.** Applicants enter their details and usual availability. The scheduler approves people for the pool and reviews qualifications and any supporting documents.
 2. **Offer a shift.** The scheduler sets the time, location, number of places, and flat rate. They can require qualifications or ask questions, then publish to the active pool or send individual invitations.
-3. **Confirm the assignment.** A pool member expresses interest. The scheduler confirms the assignment, and Crew checks capacity, overlapping assignments, and required qualifications. The member sees the confirmed shift and expected pay in the portal. Before the shift starts, the scheduler can adjust the capacity of a published shift while preserving existing assignments.
+3. **Confirm the assignment.** A pool member expresses interest. The scheduler confirms the assignment, and Crew checks capacity, overlapping assignments, and required qualifications. The member sees the confirmed shift and expected pay in the portal. Before the shift starts, the scheduler can adjust the capacity of a published shift while preserving existing assignments. If you opened the assignment form before the update, reopen the shift before confirming a new assignment.
 
 Watch the scheduler and the pool member go from application to a confirmed shift in 34 seconds. Recorded in Crew 0.1.3.0 with synthetic data. [Download the walkthrough (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4?raw=true)
 

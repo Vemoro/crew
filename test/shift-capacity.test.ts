@@ -11,6 +11,7 @@ test('Platzkorrektur und Einteilung richten sich nach dem bestätigten Besetzung
   const second = await seedPerson(pool, 'planung@example.test', 'Planung Beispiel', password, 'admin');
   const assigned = await seedPerson(pool, 'mira@example.test', 'Mira Beispiel', password);
   const interested = await seedPerson(pool, 'leni@example.test', 'Leni Beispiel', password);
+  const invited = await seedPerson(pool, 'kim@example.test', 'Kim Beispiel', password);
   await pool.query(`
     INSERT INTO events(id,title,location,instructions) VALUES (10,'Stadtfest','Musterhalle','Treffpunkt Tor 4');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility,anonymous_assigned,cancelled_at)
@@ -20,7 +21,7 @@ test('Platzkorrektur und Einteilung richten sich nach dem bestätigten Besetzung
   await pool.query(`INSERT INTO responses(shift,person,status,answers)
     SELECT id,$1::integer,'assigned','["Tor 4"]' FROM shifts
     UNION ALL SELECT id,$2::integer,'interested','["Tor 2"]' FROM shifts`, [assigned.id, interested.id]);
-  await pool.query('INSERT INTO invitations(shift,person) VALUES(12,$1),(12,$2)', [assigned.id, interested.id]);
+  await pool.query('INSERT INTO invitations(shift,person) VALUES(12,$1),(12,$2),(12,$3)', [assigned.id, interested.id, invited.id]);
   const origin = await start();
   const request = (path: string, cookie = '', data?: FormFields) => fetch(origin + path, {
     method: data ? 'POST' : 'GET', redirect: 'manual', proxy: false,
@@ -35,7 +36,7 @@ test('Platzkorrektur und Einteilung richten sich nach dem bestätigten Besetzung
   const dispo = await login(admin.email);
   const colleague = await login(second.email);
   const staff = await login(assigned.email, '/');
-  const other = await login(interested.email, '/');
+  const candidate = await login(invited.email, '/');
   const snapshot = async (id: number) => ({
     shift: await first<Record<string, unknown>>(pool, 'SELECT * FROM shifts WHERE id=$1', [id]),
     responses: (await pool.query('SELECT * FROM responses WHERE shift=$1 ORDER BY person', [id])).rows,
@@ -101,6 +102,10 @@ test('Platzkorrektur und Einteilung richten sich nach dem bestätigten Besetzung
   assert.equal(after.responses[1].answers, initial.responses[1].answers);
 
   const privateBefore = await snapshot(12);
+  const candidateDetail = async () => (await request('/schichten/12', candidate.cookie)).text();
+  const candidateHome = async () => (await request('/', candidate.cookie)).text();
+  assert.match(await candidateDetail(), /Für die Schicht bewerben[\s\S]+Interesse melden/);
+  assert.doesNotMatch(await candidateHome(), /Für die Nachbesetzung vormerken/);
   const [reduced, oldPlacement] = await race(() => correct(12, 1, 2), () => place(12, 1));
   assert.equal(reduced.status, 303);
   assert.equal(oldPlacement.status, 422);
@@ -109,8 +114,12 @@ test('Platzkorrektur und Einteilung richten sich nach dem bestätigten Besetzung
   assert.deepEqual(await snapshot(12), {
     ...privateBefore, shift: { ...privateBefore.shift, slots: 2, placement_revision: 2 },
   });
-  assert.match(await (await request('/schichten/12', other.cookie)).text(), /2 von 2 Plätzen besetzt|Interesse gemeldet/);
+  assert.match(await candidateDetail(), /2 von 2 Plätzen besetzt[\s\S]+Interesse für die Nachbesetzung melden/);
+  assert.match(await candidateHome(), /href="\/schichten\/12"[^>]*>Für die Nachbesetzung vormerken/);
   assert.match(await (await request('/schichten/12', staff.cookie)).text(), /80,00\s€/);
+  assert.equal((await correct(12, 2, 4)).status, 303);
+  assert.match(await candidateDetail(), /Für die Schicht bewerben[\s\S]+Interesse melden/);
+  assert.doesNotMatch(await candidateHome(), /Für die Nachbesetzung vormerken/);
 });
 
 test('Platzkorrektur prüft den Beginn nach einer wartenden Schichtsperre', async t => {
