@@ -14,6 +14,8 @@ Die [Entscheidungsvorlage zur Haben-Anbindung](haben-abrechnung.md) beschreibt d
 
 Die [Entscheidungsvorlage für Zeitänderungen](zeitkorrektur.md) beschreibt den möglichen Ablauf, wenn eine veröffentlichte Schicht verschoben werden soll.
 
+Die [Entscheidungsvorlage zur Platzanzahl](kapazitaetskorrektur.md) vergleicht eine Korrektur an derselben Schicht, eine Zusatzschicht und den verknüpften Nachfolgetermin.
+
 ## Board-Zustände
 
 Die [Crew Roadmap](https://github.com/orgs/Vemoro/projects/3/views/1) zeigt die Issues von Crew als Board. Anforderungen, Prüfnachweise und fachliche Entscheidungen stehen am verknüpften Issue.
