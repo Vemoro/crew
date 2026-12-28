@@ -127,6 +127,8 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
     {response.status === 'interested' && upcoming && Boolean(response.access_suspended) &&
       <p>Zugang gesperrt. Eine Einteilung ist derzeit nicht möglich.{' '}
         <a href={`/dispo?profil=${response.person}#person-${response.person}`}>Personalprofil öffnen</a></p>}
+    {response.status === 'interested' && upcoming && shift.visibility !== 'draft' && response.availability.trim() &&
+      <p className="preserve"><strong>Typische Verfügbarkeit</strong><br/>{response.availability}</p>}
     {response.status === 'assigned' && needsQualification && missing.length > 0 && <p>Besetzung prüfen. Fehlende geprüfte Nachweise: {missing.join(', ')}</p>}
     {actualTime}
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
