@@ -305,7 +305,8 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
         SELECT 1 FROM qualification_requests request WHERE request.person=people.id AND request.state='submitted'
       )) AND ($2='' OR EXISTS (
         SELECT 1 FROM qualifications q WHERE q.person=people.id AND q.name IN ($2,$4) AND q.verified=1
-          AND (q.valid_until='' OR q.valid_until >= $3)
+          AND (q.valid_until='' OR (q.valid_until >= $3 AND q.valid_until ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+            AND pg_input_is_valid(q.valid_until,'date')))
       )) THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`,
       [proofPending, qualificationKey, today, originalKey]),

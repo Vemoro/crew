@@ -100,6 +100,9 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
   assert.deepEqual(await qualificationHits(longLegacy), [permanent.id]);
   assert.deepEqual(await qualificationHits(longLegacy + ' bezug'), []);
   assert.deepEqual(await qualificationHits('j\u030c'), [permanent.id]);
+  await pool.query(`INSERT INTO qualifications (id,person,name,valid_until,verified) VALUES
+    (23,$1,'altformat','2099-99-99',1),(24,$1,'altkalendertag','2099-02-29',1),(25,$1,'alttext','unbekannt',1)`, [expired.id]);
+  for (const invalidDate of ['altformat','altkalendertag','alttext']) assert.deepEqual(await qualificationHits(invalidDate), []);
   const oversized = 'x'.repeat(2001);
   const oldInput = '\uFDFA'.repeat(100);
   const copiedKey = qualificationName(oldInput);
