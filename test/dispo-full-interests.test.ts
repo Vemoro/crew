@@ -54,7 +54,9 @@ test('Dispo erklärt offene Interessen nur bei künftigen vollen Schichten', asy
   assert.match(card(full,11), /Fehlende Nachweise: Funk/);
   assert.match(card(full,11), /Zugang gesperrt\. Eine Einteilung ist derzeit nicht möglich\./);
   for (const id of [11,12]) assert.doesNotMatch(card(full,id), /Besetzung bestätigen/);
-  for (const id of [13,14,15,16]) assert.equal(card(full,id).match(notice), null);
+  for (const id of [13,15,16]) assert.equal(card(full,id).match(notice), null);
+  const history = await adminShiftPage(pool, admin, timezone, context, { event: 10, history: true }, undefined, now);
+  assert.equal(card(history ?? '',14).match(notice), null);
   const personal = await staffHome(pool, eligible, timezone, { formContext: context }, now);
   assert.equal(personal.match(notice), null);
   await assert.rejects(writeTransaction(pool, db => assign(db, 11, eligible.id, 1, timezone, 1)), /Alle Plätze sind bereits besetzt/);
