@@ -58,6 +58,9 @@ test('Skriptlose Absagerückfrage liest ausschließlich den eigenen bevorstehend
   const original = { shift: 12, status: 'assigned', revision: 1, formContext: profileFormContext(page.body) };
   await visit('/absagen', changed, original, 422);
   const current = await login(owner.email, changed);
+  const staleSession = await visit('/absagen', current, original, 422);
+  assert.match(staleSession.body, /früheren Sitzung/);
+  assert.deepEqual(await snapshots(), before);
   const scoped = { ...original, formContext: profileFormContext((await visit(details, current)).body) };
   await pool.query('UPDATE responses SET revision=2 WHERE shift=12 AND person=$1', [owner.id]);
   await visit('/absagen', current, scoped, 422);
