@@ -20,12 +20,13 @@ import { qualificationRequestUnavailable, qualificationReviewLocation } from './
 import { requirePublishableQualifications } from './qualification-names';
 import { shiftQualificationRef } from './shift-qualification';
 import { shiftCapacityPath } from './planning';
+import { submitUnavailableDay, UnavailableDayError, unavailableDayPath } from './unavailable-days';
 import { getShiftReplacement, submitShiftReplacement } from './shift-replacement-route';
 import { servePersonalHistory } from './staff-history-route';
 import { personalHistoryPath } from '../views/staff-responses';
 import { webConfig } from './web-config';
 
-const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation';
+const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation' || path === unavailableDayPath;
 const responseReturn = { href: '/#bewerbungen', label: 'Zu meinen Rückmeldungen' };
 const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
 
@@ -35,6 +36,7 @@ function staffFormReturn(user: Person, path: string, form?: FormData) {
   if (path === '/qualifikation' && form?.has('requestKey')) return user.status === 'active'
     ? { href: '/#aufgaben', label: 'Zu den aktuellen Nachweisaufgaben' }
     : { href: '/#bewerbungen', label: 'Zu meiner Bewerbung' };
+  if (path === unavailableDayPath) return { href: '/#nicht-verfuegbar', label: 'Zu meinen nicht verfügbaren Tagen' };
   if (profileFormPath(path)) return profileReturn;
 }
 
@@ -271,6 +273,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     if (error instanceof AvailabilityConflictError && user?.role === 'staff') {
       return staffHome(pool, user, timezone, { formContext: context, availabilityConflict: { message, value: error.value } });
     }
+    if (error instanceof UnavailableDayError && user?.role === 'staff') {
+      return staffHome(pool, user, timezone, { formContext: context, unavailableError: message });
+    }
     if (user?.role === 'staff' && form && path === '/qualifikation' && (error instanceof EvidenceInputError ||
       error instanceof QualificationEditError || error instanceof FormFieldError && error.field === 'name')) {
       return staffHome(pool, user, timezone, qualificationFailure(error, form, context));
@@ -322,13 +327,16 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       }
       if (path === '/dispo/desk-projekt') return respond(await deskPreview(pool, session, user, form, timezone, config.desk, secret), 200);
       const submitted = form;
+      const activeSession = session;
       if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {
         return respond(await reviewPublication(pool, session, form, timezone), 200);
       }
       const destination = await writeTransaction(pool, async db => {
-        const current = await sessionOwner(db, session);
+        const current = await sessionOwner(db, activeSession);
         requireInput(current, 'Bitte melde dich an.');
         requireCurrentFormSession(current, path, submitted, session);
+        if (current.role === 'staff' && path === unavailableDayPath)
+          return submitUnavailableDay(db, current.id, activeSession, submitted, timezone);
         return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone)
           : submitPlanning(db, path, submitted, timezone, current.auth_id, secret, formSessionContext(session));
       });

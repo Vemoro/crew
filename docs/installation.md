@@ -98,6 +98,10 @@ Schema 13 ergänzt Ist-Zeiten pro bestätigter Einteilung. Öffne eine beendete 
 
 Für den Rückweg auf Schema 12 sperre den Zugriff und sichere den aktuellen Schema-13-Bestand. Stelle die Vorupdate-Sicherung getrennt mit der passenden Schema-12-Anwendung wieder her. Ist-Zeiten lassen sich ab Schema 13 in Crew speichern. Kläre mit der Dispo, wie seit dem Update erfasste und korrigierte Ist-Zeiten geschützt dokumentiert werden. Gleiche auch bereinigte Profile ab, bevor du den Zugang wieder freigibst. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 14 ergänzt nicht verfügbare Tage im Personalprofil. Die vorhandene typische Verfügbarkeit bleibt erhalten. Nach erfolgreichem `/ready` speichere mit einem synthetischen Personalprofil einen Kalendertag ab heute und melde Interesse an einer bevorstehenden Schicht an, die in diesen Tag hineinreicht. Die Dispo sieht den Hinweis in der Crew-Zeitzone und kann die Person weiterhin einteilen. Lösche den Tag mit demselben Profil und prüfe, ob der Hinweis verschwindet. Die Bereitschaftsprüfung prüft auch den unmittelbar wirksamen eindeutigen Schlüssel für Profil und Tag sowie das Löschen der Einträge bei einer Profilbereinigung.
+
+Für den Rückweg auf Schema 13 sperre den Zugriff und sichere den aktuellen Schema-14-Bestand getrennt. Stelle die Vorupdate-Sicherung auf einem getrennten Ziel mit der passenden Schema-13-Anwendung wieder her. Kläre vor Freigabe mit der Dispo, wie die seit dem Update erfassten und entfernten Tage geschützt berücksichtigt werden. [Sicherung und Wiederherstellung](sicherung.md)
+
 ### Wechsel zwischen 0.1.2.0 und 0.1.3.0
 
 Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennung. Verwende dieselbe Kennung beim neuen Quellstand mit `-p`. Übernimm die bisherige Betriebsumgebung einschließlich `.env` oder `--env-file`, gegebenenfalls vorhandene Compose-Ergänzungen und dasselbe PostgreSQL-Volume. Der Standard-Projektname kann sich beim Entpacken in ein neues Verzeichnis ändern.

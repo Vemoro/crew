@@ -41,7 +41,7 @@ test('Readiness unterscheidet eine mögliche Migration von ungültigen Versionsf
   await assert.rejects(migrate(pool), /Unbekannte Version/);
   await pool.query('DELETE FROM crew_schema WHERE version=$1',[latest+1]);
 
-  await pool.query('DROP TABLE event_desk_projects; ALTER TABLE shifts DROP COLUMN predecessor; DROP TABLE placement_decisions; DROP TABLE IF EXISTS actual_shift_times; DELETE FROM crew_schema WHERE version>=9');
+  await pool.query('DROP TABLE event_desk_projects; ALTER TABLE shifts DROP COLUMN predecessor; DROP TABLE placement_decisions; DROP TABLE IF EXISTS actual_shift_times; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=9');
   await check(503,'Crew benötigt die aktuelle Datenbankmigration.');
   await migrate(pool);
   await check(200,'OK');
