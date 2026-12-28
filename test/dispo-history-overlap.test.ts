@@ -31,7 +31,7 @@ test('Die Überschneidungsanzeige liest keine Antworten aus dem Altbestand', asy
     plan = explained.rows[0]['QUERY PLAN'][0].Plan;
     return pool.query(sql,args);
   }) as typeof pool.query };
-  const clean = (await planningEvents(observed,snapshot)).flatMap(event => event.shifts);
+  const clean = (await planningEvents(observed,snapshot,'Europe/Berlin')).flatMap(event => event.shifts);
   assert.deepEqual(clean.map(shift => shift.id),[4100]);
   assert.equal(clean[0].replies[0].conflicting_shift,null);
   assert.ok(plan);
@@ -40,7 +40,7 @@ test('Die Überschneidungsanzeige liest keine Antworten aus dem Altbestand', asy
   await pool.query(`INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
       (4101,20,'Zeitgleiche Schicht','2099-01-06T09:00:00Z','2099-01-06T11:00:00Z',1,8500,'[]','[]','pool')`);
   await pool.query("INSERT INTO responses(shift,person,status,answers) VALUES(4101,$1,'assigned','[]')",[mira.id]);
-  const [detail] = await planningEvents(observed,snapshot,{ shift:4100 });
+  const [detail] = await planningEvents(observed,snapshot,'Europe/Berlin', { shift:4100 });
   assert.equal(detail.shifts[0].replies[0].conflicting_shift,4101);
   assert.ok(plan);
   assert.deepEqual(readsFor(plan,'booked'),[1]);

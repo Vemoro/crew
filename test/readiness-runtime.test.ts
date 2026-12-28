@@ -54,16 +54,29 @@ test('Readiness prüft Sitzungen über beide Laufzeitverbindungen und Rückmeldu
     }
   }
   await check(handle,200);
-  for (const relation of ['auth_sessions','responses']) {
+  for (const relation of ['auth_sessions','responses','unavailable_days']) {
     await pool.query(`ALTER TABLE ${relation} RENAME TO synthetic_hidden`);
     await check(handle,500);
     await pool.query(`ALTER TABLE synthetic_hidden RENAME TO ${relation}`);
   }
-  for (const [relation,column] of [['auth_sessions','expiresAt'],['responses','released_by_dispo'],['responses','withdrawn_from']]) {
+  for (const [relation,column] of [['auth_sessions','expiresAt'],['responses','released_by_dispo'],['responses','withdrawn_from'],['people','unavailable_revision']]) {
     await pool.query(`ALTER TABLE ${relation} RENAME COLUMN "${column}" TO synthetic_hidden`);
     await check(handle,500);
     await pool.query(`ALTER TABLE ${relation} RENAME COLUMN synthetic_hidden TO "${column}"`);
   }
+  await pool.query('ALTER TABLE unavailable_days DROP CONSTRAINT unavailable_days_person_day_key');
+  await check(handle,500);
+  await pool.query('ALTER TABLE unavailable_days ADD UNIQUE(person,day)');
+  await check(handle,200);
+  await pool.query('ALTER TABLE unavailable_days ADD CONSTRAINT unavailable_days_deferred UNIQUE(person,day) DEFERRABLE');
+  await check(handle,500);
+  await pool.query('ALTER TABLE unavailable_days DROP CONSTRAINT unavailable_days_deferred');
+  await pool.query('ALTER TABLE unavailable_days DROP CONSTRAINT unavailable_days_person_fkey');
+  await pool.query('ALTER TABLE unavailable_days ADD FOREIGN KEY (person) REFERENCES people(id)');
+  await check(handle,500);
+  await pool.query('ALTER TABLE unavailable_days DROP CONSTRAINT unavailable_days_person_fkey');
+  await pool.query('ALTER TABLE unavailable_days ADD FOREIGN KEY (person) REFERENCES people(id) ON DELETE CASCADE');
+  await check(handle,200);
   const limitedAuth=createCrewHandler(pool,limited,config);
   const limitedBusiness=createCrewHandler(limited,pool,config);
   await check(limitedAuth,200);
@@ -91,6 +104,6 @@ test('Readiness prüft Sitzungen über beide Laufzeitverbindungen und Rückmeldu
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     ALTER TABLE shifts DROP COLUMN predecessor;
     DROP TABLE placement_decisions;
-    DROP TABLE IF EXISTS actual_shift_times; DELETE FROM crew_schema WHERE version>=7`);
+    DROP TABLE IF EXISTS actual_shift_times; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=7`);
   await check(limitedBusiness,503);
 });

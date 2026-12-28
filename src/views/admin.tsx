@@ -19,6 +19,7 @@ import { loadProofSnapshot, proofSnapshotColumns, type ProofSnapshot } from './s
 import { ActualShiftTimeForm, type ActualTimeFailure } from './actual-shift-time';
 import { PlacementDecisions } from './placement-decisions';
 import { EditShiftCapacity } from './shift-capacity';
+import { unavailableDayLabel } from './unavailable-days';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, ambiguousShiftIds, date, page, valueOf, visibleText } from './ui';
 
@@ -129,6 +130,8 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
         <a href={`/dispo?profil=${response.person}#person-${response.person}`}>Personalprofil öffnen</a></p>}
     {response.status === 'interested' && upcoming && shift.visibility !== 'draft' && response.availability.trim() &&
       <p className="preserve"><strong>Typische Verfügbarkeit</strong><br/>{response.availability}</p>}
+    {upcoming && response.unavailable_days.length > 0 &&
+      <p>Nicht verfügbar am {response.unavailable_days.map(unavailableDayLabel).join(', ')}</p>}
     {response.status === 'assigned' && needsQualification && missing.length > 0 && <p>Besetzung prüfen. Fehlende geprüfte Nachweise: {missing.join(', ')}</p>}
     {actualTime}
     {answers.length > 0 && <dl>{answers.map((answer, i) => <ResponseAnswer key={i} question={questions[i]} answer={answer}/>)}</dl>}
@@ -300,7 +303,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
         SELECT 1 FROM qualification_requests request WHERE request.person=people.id AND request.state='submitted'
       ) THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
       FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`, [proofPending]),
-    planningEvents(db, now), planningTemplates(db, filters),
+    planningEvents(db, now, timezone), planningTemplates(db, filters),
   ]);
   const shifts = events.flatMap(event => event.shifts);
   const needle = query.toLocaleLowerCase('de-DE');
@@ -362,7 +365,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
 
 export async function adminShiftPage(db: Query, user: Person, timezone: string, formContext: string,
   scope: { event?: number; shift?: number; history?: boolean; cancellation?: boolean }, failure?: Failure, readingTime?: Date) {
-  const [event] = await planningEvents(db, readingTime?.toISOString() ?? await readDatabaseTime(db), scope);
+  const [event] = await planningEvents(db, readingTime?.toISOString() ?? await readDatabaseTime(db), timezone, scope);
   if (!event) return;
   const { shifts } = event;
   if (scope.cancellation) {

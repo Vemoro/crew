@@ -45,6 +45,7 @@ test("Profilformulare schreiben nur in der Sitzung, in der sie geöffnet wurden"
     return { status: response.status, text: await response.text(), cookie: response.headers.getSetCookie()[0]?.split(";")[0] };
   }
   const snapshots = async () => ({ profiles: (await db.query("SELECT id,availability FROM people ORDER BY id")).rows,
+    days: (await db.query("SELECT * FROM unavailable_days ORDER BY id")).rows,
     documents: (await db.query("SELECT * FROM qualifications ORDER BY id")).rows,
     requests: (await db.query("SELECT * FROM qualification_requests ORDER BY person,name")).rows });
   async function login(email: string, prior = "") {
@@ -62,6 +63,13 @@ test("Profilformulare schreiben nur in der Sitzung, in der sie geöffnet wurden"
   assert.equal(stale.status, 422);
   assert.match(stale.text, /href="\/#profil">Zum aktuellen Profil/);
   assert.doesNotMatch(stale.text, /Miras alte Eingabe/);
+  const oldDay = { formContext: staleContext, day: "2099-07-17", unavailableRevision: 1 };
+  for (const cookie of [leni, first]) {
+    const result = await visit("/nicht-verfuegbar", cookie, oldDay);
+    assert.equal(result.status, 422);
+    assert.match(result.text, cookie === leni ? /href="\/#nicht-verfuegbar"/ : /Bitte melde dich an/);
+    assert.doesNotMatch(result.text, /2099-07-17/);
+  }
   for (const valid of [true, false]) {
     const upload = await visit("/qualifikation", leni, evidence("Funk", staleContext, valid));
     assert.equal(upload.status, 422);

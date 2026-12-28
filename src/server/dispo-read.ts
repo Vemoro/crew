@@ -3,7 +3,7 @@ import { rows, type Query } from './db';
 import { assignmentOverlapWindow, shiftsFrom, type CrewEvent, type OverviewShift, type Reply, type Shift } from './planning';
 
 export type NamedReply = Reply & ActualShiftTime & {
-  name: string; email: string; availability: string; access_suspended: number; conflicting_shift: number | null;
+  name: string; email: string; availability: string; access_suspended: number; conflicting_shift: number | null; unavailable_days: string[];
 };
 type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
 export type PlacementDecision = { id: number; person: number; decision: 'assigned' | 'released'; name: string; occurred_at: string };
@@ -13,7 +13,7 @@ export type PlanningShift = OverviewShift & {
 type PlanningEvent = CrewEvent & { desk_origin?: string; desk_project?: string; has_history: boolean; has_shifts: boolean; shifts: PlanningShift[] };
 type Scope = { event?: number; shift?: number; history?: boolean };
 
-export function planningEvents(db: Query, now: string, { event, shift, history = false }: Scope = {}) {
+export function planningEvents(db: Query, now: string, timezone: string, { event, shift, history = false }: Scope = {}) {
   return rows<PlanningEvent>(db, `WITH selected_shifts AS MATERIALIZED (
     SELECT s.* FROM shifts s WHERE ($2::integer IS NULL OR s.event=$2)
       AND ($3::integer IS NULL OR s.id=$3)
@@ -32,7 +32,14 @@ export function planningEvents(db: Query, now: string, { event, shift, history =
           planned.id<>slot.id AND ${assignmentOverlapWindow('slot.ends','slot.starts')}
           THEN (SELECT booked.status FROM responses booked WHERE booked.shift=planned.id AND booked.person=r.person)='assigned'
           ELSE false END ORDER BY planned.starts,planned.id LIMIT 1)
-      END AS conflicting_shift
+      END AS conflicting_shift,
+      CASE WHEN slot.cancelled_at IS NULL AND slot.visibility IN ('pool','invite')
+        AND slot.starts::timestamptz>$1::timestamptz AND r.status IN ('interested','assigned') THEN ARRAY(
+        SELECT to_char(u.day,'YYYY-MM-DD') FROM unavailable_days u WHERE u.person=r.person
+          AND u.day BETWEEN (slot.starts::timestamptz AT TIME ZONE $5::text)::date
+            AND ((slot.ends::timestamptz - interval '1 microsecond') AT TIME ZONE $5::text)::date
+        ORDER BY u.day
+      ) ELSE ARRAY[]::text[] END AS unavailable_days
       FROM responses r JOIN people p ON p.id=r.person
       LEFT JOIN actual_shift_times a ON a.shift=r.shift AND a.person=r.person WHERE r.shift=slot.id) reply
     ),'[]'::json) AS replies,coalesce((
@@ -55,7 +62,7 @@ export function planningEvents(db: Query, now: string, { event, shift, history =
     FROM events e LEFT JOIN event_desk_projects d ON d.event=e.id
     LEFT JOIN shifts_by_event s ON s.event=e.id LEFT JOIN shift_metadata meta ON meta.event=e.id
     WHERE ($2 IS NULL OR e.id=$2) AND ($3 IS NULL OR s.event IS NOT NULL) ORDER BY e.id DESC`,
-    [now,event ?? null,shift ?? null,history]);
+    [now,event ?? null,shift ?? null,history,timezone]);
 }
 
 export type TemplateShift = Pick<Shift,
