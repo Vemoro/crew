@@ -43,6 +43,11 @@ export CREW_DB_PASSWORD="$(openssl rand -hex 32)"
 export CREW_AUTH_SECRET="$(openssl rand -hex 32)"
 docker compose up --build -d
 curl --fail --retry 5 --retry-all-errors http://localhost:8080/ready
+```
+
+Continue with admin setup once `/ready` responds successfully.
+
+```sh
 IFS= read -r -s -p 'Crew admin password: ' CREW_ADMIN_PASSWORD
 printf '\n'
 export CREW_ADMIN_PASSWORD

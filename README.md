@@ -111,6 +111,11 @@ export CREW_DB_PASSWORD="$(openssl rand -hex 32)"
 export CREW_AUTH_SECRET="$(openssl rand -hex 32)"
 docker compose up --build -d
 curl --fail --retry 5 --retry-all-errors http://localhost:8080/ready
+```
+
+Fahre mit der Dispo-Anlage fort, sobald `/ready` erfolgreich antwortet.
+
+```sh
 IFS= read -r -s -p 'Passwort für die Dispo eingeben: ' CREW_ADMIN_PASSWORD
 printf '\n'
 export CREW_ADMIN_PASSWORD

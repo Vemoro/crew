@@ -56,7 +56,7 @@ demo_compose up --no-build -d
 
 Setze eine eigene kleine VM oder einen separaten Container-Host mit eigener Firewall, eigener Demo-Origin, eigener PostgreSQL-Instanz und neuen Zugangs- und Sitzungsschlüsseln auf. Verwende einen eigenen Host ohne produktive Dienste, gemeinsame Volumes, Datenbankrouten zu Produktion oder fremde Zugangsdaten. Nur der HTTPS-Proxy ist öffentlich erreichbar. PostgreSQL und das Crew-Backend sind vom öffentlichen Netz aus unerreichbar. Sperre ausgehende Verbindungen des laufenden Demo-Stacks außer den ausdrücklich benötigten internen Verbindungen. Halte Desk und andere Anbindungen abgeschaltet und setze `CREW_REGISTRATION=paused`.
 
-Eine lokal erprobte Variante verwendet ein internes Docker-Netz je Demo-Generation für Crew und PostgreSQL ohne veröffentlichte Ports. Nginx hängt zusätzlich an einem separaten Zugangsnetz und erhält in jedem Backend-Netz eine feste Quelladresse. Für diese Variante zeigst du `proxy_pass` auf den Crew-Dienst im ausgewählten Backend-Netz und setzt `CREW_TRUSTED_PROXY` auf die dort verwendete Nginx-Adresse. Prüfe die Abschottung am Zielhost auch für IPv6 und mögliche ausgehende Verbindungen. [Interne Compose-Netze](https://docs.docker.com/reference/compose-file/networks/#internal)
+Die folgenden Befehle und die Nginx-Beispielkonfiguration zeigen die Loopback-Variante. Für eine lokal erprobte Alternative mit internem Docker-Netz je Demo-Generation brauchst du eine eigene Compose-Ergänzung. Sie entfernt die veröffentlichten Crew-Ports, bindet Crew und PostgreSQL an das interne Netz und verbindet Nginx damit. Nginx hängt zusätzlich an einem separaten Zugangsnetz und erhält in jedem Backend-Netz eine feste Quelladresse. Für diese Variante zeigst du `proxy_pass` auf den Crew-Dienst im ausgewählten Backend-Netz und setzt `CREW_TRUSTED_PROXY` auf die dort verwendete Nginx-Adresse. Prüfe `/ready` innerhalb des Backend-Netzes. Prüfe am Zielhost auch IPv6 und mögliche ausgehende Verbindungen. [Interne Compose-Netze](https://docs.docker.com/reference/compose-file/networks/#internal)
 
 Erzeuge für die öffentliche Vorschau ein **neues** Projekt mit eigenem Volume und neuen Schlüsseln. Verwende das geprüfte Crew-Quellarchiv und eine separate vertrauenswürdige Kopie des Crew-Repositorys mit der [Compose-Ergänzung](demo/compose.preview.yaml) und dem [synthetischen Startdatensatz](../scripts/seed-demo-preview.ts). Der Startdatensatz legt nur das Poolkonto `mira@example.test` an.
 
@@ -132,7 +132,7 @@ Der vHost braucht zusätzlich TLS und ein enges Verbindungs- und Protokollierung
 
 ### Generationswechsel und Rückschaltung
 
-Lege das Freigabeverfahren mit Host, Origin, Eigentümer, Budget, Erneuerungszeitpunkt und Rückfallverantwortung fest. Halte Demo-ID, Image-Digest, Compose-Projekt, Volume-ID und Backend-Ziel je Generation in der Betriebsinventarliste fest.
+Lege das Freigabeverfahren mit Host, Origin, Eigentümer, Budget, Erneuerungszeitpunkt und Rückfallverantwortung fest. Halte Demo-ID, Compose-Projekt, Volume-ID und Backend-Ziel je Generation in der Betriebsinventarliste fest. Erfasse beim lokalen Quellbuild die Image-ID und beim Registry-Image den Manifest-Digest.
 
 1. Starte die nächste Generation mit eigenem Datenbestand und Sitzungsschlüssel. Prüfe `/ready` direkt am Crew-Backend. Melde dich über die vorgesehene HTTPS-Origin mit abgeschottetem Zugriff als Poolmitglied an und prüfe die Beispieldaten.
 2. Halte die bisherige Generation für den Rückweg bereit. Sperre während des Wechsels den öffentlichen Demo-Einstieg. Prüfe die Zielkonfiguration mit `nginx -t`, bevor du den Demo-Proxy neu lädst. Prüfe nach dem Wechsel die neue Anmeldung und dass eine aus der alten Generation mitgebrachte Sitzung keine Schichtdetails anzeigen kann. Gib den Einstieg nach bestandener Probe wieder frei. [Nginx-Befehle](https://nginx.org/en/docs/switches.html)
@@ -140,4 +140,4 @@ Lege das Freigabeverfahren mit Host, Origin, Eigentümer, Budget, Erneuerungszei
 
 Entferne alte Daten ausschließlich nach Ablauf der Rückfallfrist und Abgleich von Host, Projektkennung, Volume-ID und Compose-Projektlabel mit der Demo-Inventarliste. Verwende je Generation ein eigenes Volume und lösche anhand der bestätigten Inventareinträge.
 
-Der Freigabenachweis gehört zum konkreten Host, Image-Digest, Proxy- und Datenstand. Bis er vorliegt, bleiben der öffentliche Einstieg und das gemeinsame Passwort unveröffentlicht.
+Der Freigabenachweis nennt den konkreten Host, Image-ID oder Manifest-Digest sowie Proxy- und Datenstand. Bis er vorliegt, bleiben der öffentliche Einstieg und das gemeinsame Passwort unveröffentlicht.
