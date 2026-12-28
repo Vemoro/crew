@@ -350,9 +350,46 @@ try {
   await staff.reload();
   await staff.getByText("Schicht zurückgenommen", { exact: true }).waitFor();
   await admin.setViewportSize({ width: 1280, height: 900 });
+  const { rows: [fallbackFixture] } = await database.pool.query<{ shift: number }>(`WITH extra_shift AS (
+    INSERT INTO shifts(event,title,starts,ends,slots,cents,requirements,questions,visibility)
+    SELECT event,'Zusatzschicht für die Absageprobe',starts,ends,1,6000,'[]','[]','pool' FROM shifts WHERE id=1 RETURNING id
+  ) INSERT INTO responses(shift,person,status,answers)
+    SELECT extra_shift.id,original.person,'assigned','[]'
+    FROM extra_shift JOIN responses original ON original.shift=1 AND original.status='assigned'
+    JOIN people person ON person.id=original.person AND person.email='mira@example.test'
+    RETURNING shift`);
+  assert.ok(fallbackFixture);
+  const fallbackShift = fallbackFixture.shift;
+  const noScriptStaff = await browser.newContext({
+    javaScriptEnabled: false, viewport: { width: 360, height: 900 }, hasTouch: true, storageState: await mobile.storageState(),
+  });
+  try {
+    const personal = await noScriptStaff.newPage();
+    await personal.goto(origin);
+    const openCancellation = personal.getByRole("button", { name: new RegExp(`^Einsatz absagen:.*Schicht #${fallbackShift}$`) });
+    await openCancellation.tap();
+    await personal.waitForURL(url => url.pathname === `/schichten/${fallbackShift}/absage`);
+    await personal.getByRole("heading", { name: "Einsatz absagen?" }).waitFor();
+    await personal.getByRole("button", { name: "Abbrechen" }).tap();
+    await personal.waitForURL(url => url.pathname === "/" && url.hash === "#einteilungen");
+    assert.match(await personal.locator(".overview").innerText(), /140,00\s€/);
+    await openCancellation.tap();
+    await personal.getByRole("button", { name: "Absage bestätigen" }).tap();
+    await personal.getByText("Zurückgezogen", { exact: true }).waitFor();
+    assert.match(await personal.locator(".overview").innerText(), /80,00\s€/);
+    await personal.getByRole("button", { name: /^Einsatz absagen:.*Schicht #1$/ }).waitFor();
+  } finally {
+    try { await noScriptStaff.close(); } finally {
+      await writeTransaction(database.pool, async db => {
+        await db.query("DELETE FROM responses WHERE shift=$1", [fallbackShift]);
+        await db.query("DELETE FROM shifts WHERE id=$1", [fallbackShift]);
+      });
+    }
+  }
+  await staffMobile.reload();
   const cancelButton = staffMobile.getByRole("button", { name: /^Einsatz absagen:.*Schicht #1$/ });
   assert.ok(((await cancelButton.boundingBox())?.height ?? 0) >= 44);
-  await cancelButton.click();
+  await cancelButton.tap();
   const cancelDialog = staffMobile.getByRole("dialog", { name: "Einsatz absagen?" });
   await cancelDialog.getByText(/bis .*Zeitzone: .*Schicht #1/, { exact: false }).waitFor();
   await cancelDialog.getByText("Dein Platz wird wieder frei.", { exact: false }).waitFor();
@@ -361,12 +398,12 @@ try {
   await staffMobile.keyboard.press("Escape");
   await cancelButton.and(staffMobile.locator(":focus")).waitFor();
   assert.match(await staffMobile.locator(".overview").innerText(), /80,00\s€/);
-  await cancelButton.click();
+  await cancelButton.tap();
   await staffMobile.keyboard.press("Tab");
   const confirmCancellation = cancelDialog.getByRole("button", { name: "Absage bestätigen" });
   assert.equal(await confirmCancellation.evaluate(field => document.activeElement === field), true);
   await show(staffMobile, "absage-handy-hell", false);
-  await confirmCancellation.click();
+  await confirmCancellation.tap();
   await staffMobile.getByText("Zurückgezogen", { exact: true }).waitFor();
   assert.match(await staffMobile.locator(".overview").innerText(), /0,00\s€/);
   await admin.getByRole('link',{ name:'Zum Einsatz',exact:true }).click();

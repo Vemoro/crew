@@ -243,7 +243,7 @@ function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, tim
     }
     const evidence = await serveEvidence(pool, path, user, context, respond);
     if (evidence) return evidence;
-    const shift = await serveShift(pool, path, user, timezone, context, respond, query);
+    const shift = await serveShift(pool, path, user, timezone, context, respond, query, session);
     if (shift) return shift;
     if (path === replacementPath && user?.role === 'admin') {
       const body = await getShiftReplacement(pool, user, context, timezone, recordId(query.get('schicht')));

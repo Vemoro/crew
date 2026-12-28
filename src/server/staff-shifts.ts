@@ -1,5 +1,5 @@
 import { first, rows, type Query } from './db';
-import { shiftsFrom, type PortalShift } from './planning';
+import { shiftsFrom, type PortalShift, type Shift } from './planning';
 
 const replies = `r.status AS reply_status,r.revision AS reply_revision,r.released_by_dispo,
   r.shift IS NULL AND i.declined_at IS NOT NULL AS declined`;
@@ -26,6 +26,17 @@ export function portalShifts(db: Query, person: number, now: string) {
       ${closedInvitation} AS closed_invitation) membership
     WHERE r.shift IS NOT NULL OR membership.offered OR membership.closed_invitation
   ) SELECT * FROM (${shiftsFrom('selected_shifts')}) portal ORDER BY starts::timestamptz,id`, [person,now]);
+}
+
+export function personalCancellationShift(db: Query, shift: number, person: number, session: string) {
+  return first<Pick<Shift, 'id' | 'event_title' | 'title' | 'starts' | 'ends'> & { revision: number }>(db, `SELECT
+    s.id,s.title,s.starts,s.ends,e.title AS event_title,r.revision
+    FROM auth_sessions a JOIN people p ON p.auth_id=a."userId"
+    JOIN responses r ON r.person=p.id JOIN shifts s ON s.id=r.shift JOIN events e ON e.id=s.event
+    WHERE a.id=$3 AND a."expiresAt">statement_timestamp()
+      AND p.id=$2 AND p.role='staff' AND p.status='active' AND p.access_suspended=0
+      AND s.id=$1 AND s.cancelled_at IS NULL AND s.starts::timestamptz>statement_timestamp()
+      AND r.status='assigned' AND r.released_by_dispo=0`, [shift,person,session]);
 }
 
 const historicalReplies = (person: string) => `SELECT r.shift FROM responses r JOIN shifts s ON s.id=r.shift
