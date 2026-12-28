@@ -19,7 +19,9 @@ export function FreePlaceFilter({ staffQuery, onlyFree }: { staffQuery: string; 
       {onlyFree ? 'Alle Schichten anzeigen' : 'Nur Schichten mit freien Plätzen'}</a></p>;
 }
 
-export function StaffFilters({ query, status, proofPending, onlyFree }: ReturnType<typeof readStaffFilters> & { onlyFree: boolean }) {
+export function StaffFilters({ query, status, proofPending, qualification, onlyFree, qualificationError }: ReturnType<typeof readStaffFilters> & {
+  onlyFree: boolean; qualificationError?: string;
+}) {
   return <form method="get" action="/dispo#personal">
     {onlyFree && <Hidden name="plaetze" value="frei"/>}
     <div className="form-grid">
@@ -30,7 +32,10 @@ export function StaffFilters({ query, status, proofPending, onlyFree }: ReturnTy
       <Field title="Nachweisaufgaben">{control => <select {...control} name="nachweisstatus" defaultValue={proofPending ? 'in-pruefung' : ''}>
         <option value="">Alle Nachweisstände</option><option value="in-pruefung">Nachweis in Prüfung</option>
       </select>}</Field>
+      <Field title="Geprüfte Qualifikation" hint="Genaue Bezeichnung eines heute gültigen Nachweises." error={qualificationError}>{control =>
+        <input {...control} type="search" name="qualifikation" defaultValue={qualification}
+          autoFocus={Boolean(qualificationError)} data-error-focus={qualificationError ? true : undefined}/>}</Field>
     </div>
-    <Submit>Personal filtern</Submit>{(query || status || proofPending) && <p><a href={`${planningPath("", onlyFree)}#personal`}>Filter zurücksetzen</a></p>}
+    <Submit>Personal filtern</Submit>{(query || status || proofPending || qualification) && <p><a href={`${planningPath("", onlyFree)}#personal`}>Filter zurücksetzen</a></p>}
   </form>;
 }
