@@ -366,7 +366,25 @@ try {
   const confirmCancellation = cancelDialog.getByRole("button", { name: "Absage bestätigen" });
   assert.equal(await confirmCancellation.evaluate(field => document.activeElement === field), true);
   await show(staffMobile, "absage-handy-hell", false);
-  await confirmCancellation.click();
+  await staffMobile.keyboard.press("Escape");
+  const noScriptStaff = await browser.newContext({
+    javaScriptEnabled: false, viewport: { width: 360, height: 900 }, hasTouch: true, storageState: await mobile.storageState(),
+  });
+  try {
+    const personal = await noScriptStaff.newPage();
+    await personal.goto(origin);
+    const openCancellation = personal.getByRole("button", { name: /^Einsatz absagen:.*Schicht #1$/ });
+    await openCancellation.tap();
+    await personal.waitForURL(url => url.pathname === "/schichten/1/absage");
+    await personal.getByRole("heading", { name: "Einsatz absagen?" }).waitFor();
+    await personal.getByRole("button", { name: "Abbrechen" }).tap();
+    await personal.waitForURL(url => url.pathname === "/" && url.hash === "#einteilungen");
+    assert.match(await personal.locator(".overview").innerText(), /80,00\s€/);
+    await openCancellation.tap();
+    await personal.getByRole("button", { name: "Absage bestätigen" }).tap();
+    await personal.getByText("Zurückgezogen", { exact: true }).waitFor();
+  } finally { await noScriptStaff.close(); }
+  await staffMobile.reload();
   await staffMobile.getByText("Zurückgezogen", { exact: true }).waitFor();
   assert.match(await staffMobile.locator(".overview").innerText(), /0,00\s€/);
   await admin.getByRole('link',{ name:'Zum Einsatz',exact:true }).click();
