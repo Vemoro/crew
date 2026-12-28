@@ -67,7 +67,7 @@ type EvidenceFailure = { message: string; form: FormData; field: 'evidence' | 'v
 type AvailabilityConflict = { message: string; value: string };
 type ProfileOptions = {
   formContext: string; evidenceFailure?: EvidenceFailure; qualificationError?: string; replacementId?: number; availabilityConflict?: AvailabilityConflict; legacyRef?: ShiftQualificationRef;
-  unavailableError?: string;
+  unavailableError?: { message: string; day?: string };
 };
 
 function AvailabilityForm({ user, formContext, conflict }: { user: Person; formContext: string; conflict?: AvailabilityConflict }) {

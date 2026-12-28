@@ -7,15 +7,15 @@ export function unavailableDayLabel(day: string) {
 }
 
 export function UnavailableDays({ profile, today, timezone, formContext, error }: {
-  profile: UnavailableProfile; today: string; timezone: string; formContext: string; error?: string;
+  profile: UnavailableProfile; today: string; timezone: string; formContext: string; error?: { message: string; day?: string };
 }) {
   return <section id="nicht-verfuegbar" tabIndex={-1}>
     <h3>Nicht verfügbare Tage</h3>
     <Form action={unavailableDayPath}>
       <Hidden name="formContext" value={formContext}/>
       <Hidden name="unavailableRevision" value={profile.revision}/>
-      <Field title="Datum" hint={`Datum in ${timezone}.`} error={error}>
-        {control => <input {...control} name="day" type="date" min={today} required autoFocus={Boolean(error)}/>}
+      <Field title="Datum" hint={`Datum in ${timezone}.`} error={error?.message}>
+        {control => <input {...control} name="day" type="date" min={today} defaultValue={error?.day} required autoFocus={Boolean(error)}/>}
       </Field>
       <Submit>Tag hinzufügen</Submit>
     </Form>
@@ -23,7 +23,7 @@ export function UnavailableDays({ profile, today, timezone, formContext, error }
       <time dateTime={entry.day}>{unavailableDayLabel(entry.day)}</time>
       <Form action={unavailableDayPath} secondary>
         <Hidden name="formContext" value={formContext}/><Hidden name="unavailableId" value={entry.id}/>
-        <Submit label={`Nicht verfügbaren Tag ${unavailableDayLabel(entry.day)} entfernen`}>Tag entfernen</Submit>
+        <Submit label={`Tag entfernen: ${unavailableDayLabel(entry.day)}`}>Tag entfernen</Submit>
       </Form>
     </li>)}</ul> : <Empty>Keine nicht verfügbaren Tage eingetragen.</Empty>}
   </section>;

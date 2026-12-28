@@ -46,7 +46,7 @@ test('Frühere und zurückgenommene Schichten liegen am zugehörigen Einsatz im 
     const { sql, args } = planning[0];
     assert.match(sql, /FROM selected_shifts s JOIN events/);
     const prefix = sql.slice(0, sql.indexOf('), planned AS') + 1);
-    assert.deepEqual((await pool.query(prefix + ' SELECT id FROM selected_shifts ORDER BY id', args)).rows,
+    assert.deepEqual((await pool.query(prefix + ' SELECT id FROM selected_shifts ORDER BY id', args.slice(0, 4))).rows,
       expected.map(id => ({ id })));
     assert.equal(queried.filter(({ sql }) => /FROM responses|FROM invitations|FROM placement_decisions/.test(sql)).length, 1);
     queried.length = 0;

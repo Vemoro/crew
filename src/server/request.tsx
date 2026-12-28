@@ -274,7 +274,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       return staffHome(pool, user, timezone, { formContext: context, availabilityConflict: { message, value: error.value } });
     }
     if (error instanceof UnavailableDayError && user?.role === 'staff') {
-      return staffHome(pool, user, timezone, { formContext: context, unavailableError: message });
+      return staffHome(pool, user, timezone, { formContext: context, unavailableError: { message, day: error.day } });
     }
     if (user?.role === 'staff' && form && path === '/qualifikation' && (error instanceof EvidenceInputError ||
       error instanceof QualificationEditError || error instanceof FormFieldError && error.field === 'name')) {

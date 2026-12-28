@@ -52,7 +52,11 @@ test('Personal verwaltet nur eigene Tage, die Dispo kann trotz Hinweis einteilen
   const [{ id: stale }] = await days();
   await visit('/nicht-verfuegbar', l.cookie, { formContext: l.formContext, unavailableId: stale }, 303);
   assert.equal((await days()).length, 2);
-  await removeWhileAdding(pool, mira.id, stale, () => save(m.cookie, m.formContext, '2099-07-15', 422));
+  await removeWhileAdding(pool, mira.id, stale, async () => {
+    const { body } = await save(m.cookie, m.formContext, '2099-07-15', 422);
+    assert.match(body, /name="unavailableRevision" value="2"/);
+    assert.match(body, /name="day"[^>]*value="2099-07-15"/);
+  });
   assert.deepEqual((await days()).map(row => row.day), ['2099-07-16']);
   await save(m.cookie, m.formContext, '2099-07-15', 303, 2);
   await visit('/nicht-verfuegbar', m.cookie, { formContext: m.formContext, unavailableId: stale }, 303);
@@ -76,6 +80,7 @@ test('Personal verwaltet nur eigene Tage, die Dispo kann trotz Hinweis einteilen
   await visit('/dispo/einteilen', admin.cookie, { formContext: admin.formContext, shift: 12, person: mira.id, revision: 1, placementRevision: 1 }, 303);
   assert.deepEqual(await facts(), before);
   assert.equal((await pool.query("SELECT status FROM responses WHERE shift=12 AND person=$1", [mira.id])).rows[0].status, 'assigned');
+  assert.match(card((await visit('/dispo', admin.cookie)).body, 12), /Mira Nord.*Nicht verfügbar am 15\.07\.2099/s);
   await visit('/absagen', m.cookie, { formContext: m.formContext, shift: 12, status: 'assigned', revision: 1 }, 303);
   await save(m.cookie, m.formContext, '2099-03-29', 303, 2);
   await save(m.cookie, m.formContext, '2099-10-25', 303, 2);
