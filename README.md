@@ -24,7 +24,7 @@ Deutsch · [English](README.en.md)
 > [!NOTE]
 > Diese README beschreibt den Entwicklungsstand auf `main`. Die Versionshinweise zeigen, was bereits veröffentlicht wurde. Aus dem geprüften Quellarchiv kannst du Crew selbst installieren. [Aktueller Release](https://github.com/Vemoro/crew/releases/latest) · [Quellpaket prüfen](docs/quellpaket.md) · [Schnellstart](#schnellstart)
 
-Der 34-Sekunden-Clip zeigt Aufnahme, Schichtangebot und bestätigte Einteilung in Crew 0.1.3.0 mit fiktiven Daten. [Ablauf herunterladen (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4?raw=true)
+Der 34-Sekunden-Clip zeigt Aufnahme, Schichtangebot und bestätigte Einteilung in Crew 0.1.3.0 mit fiktiven Daten. [Ablauf herunterladen (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4?raw=true) · [Beide Rollen lokal ausprobieren](docs/demo.md#lokale-probe-mit-beiden-rollen)
 
 ## Warum Crew?
 
