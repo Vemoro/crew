@@ -219,9 +219,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       render={shift => {
         const missing = [...new Set(missingNames(shift))];
         return <>{!shift.starts_in_future && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
-          {missing.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
-            {!shift.starts_in_future && <LegacyQualificationLinks shift={shift} missing={new Set(missing)}/>}
-            <a href="/#profil">Qualifikationen ansehen</a></div> : null}
+          <AssignmentProofWarning missing={missing} legacyShift={shift.starts_in_future ? undefined : shift}/>
           {shift.assignment_detail_visible && <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
           {shift.starts_in_future && <Cancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext}/>}</>;
       }}/></Box>
@@ -279,11 +277,19 @@ function LegacyQualificationLinks({ shift, missing }: { shift: Shift; missing: S
 
 type InterestFailure = { message: string; form: FormData; answerIndex?: number; invalidCount: boolean };
 
-function RunningShift({ shift, timezone }: { shift: Shift; timezone: string }) {
+function AssignmentProofWarning({ missing, legacyShift }: { missing: string[]; legacyShift?: Shift }) {
+  if (!missing.length) return null;
+  return <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
+    {legacyShift && <LegacyQualificationLinks shift={legacyShift} missing={new Set(missing)}/>}
+    <a href="/#profil">Qualifikationen ansehen</a></div>;
+}
+
+function RunningShift({ shift, timezone, missing }: { shift: Shift; timezone: string; missing: string[] }) {
   return <><a href="/#einteilungen">Zu meinen Einteilungen</a>
     <p className="eyebrow">{shift.event_title}</p><h1>{shift.title}</h1>
     <p className="muted">{shift.location} · {shiftPeriod(shift, timezone)}</p>
     <p><Status state="assigned"/> <Status state="running"/></p>
+    <AssignmentProofWarning missing={missing}/>
     {shift.instructions.trim() && <Box title="Treffpunkt und Hinweise"><p className="preserve">{shift.instructions}</p></Box>}</>;
 }
 
@@ -291,8 +297,12 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   failure?: InterestFailure, readingTime?: string) {
   const shift = await portalShiftDetail(db, id, user.id, readingTime);
   if (!shift) return null;
-  if (shift.running) return failure ? null : page({ user, formContext, title: shift.title,
-    children: <RunningShift shift={shift} timezone={timezone}/> });
+  if (shift.running) {
+    if (failure) return null;
+    const requirements = await missingRequirements(db, shift, user.id, timezone);
+    const missing = [...new Set(requirements.map(requirement => requirement.name))];
+    return page({ user, formContext, title: shift.title, children: <RunningShift shift={shift} timezone={timezone} missing={missing}/> });
+  }
   if (shift.declined) return page({ user, formContext, title: shift.title, children: <>
     <p className="eyebrow">{shift.event_title}</p><h1>{shift.title}</h1>
     <p className="muted">{shiftPeriod(shift, timezone)}</p>
