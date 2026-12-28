@@ -242,7 +242,7 @@ test('Schema 11 erhält bestehende Schichten ohne Vorgänger und kann erneut mig
   t.after(close);
   await pool.query(`ALTER TABLE shifts DROP COLUMN predecessor;
     DROP TABLE placement_decisions;
-    DROP TABLE IF EXISTS actual_shift_times; DELETE FROM crew_schema WHERE version>=11;
+    DROP TABLE IF EXISTS actual_shift_times; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=11;
     INSERT INTO events(id,title,location) VALUES(10,'Stadtfest West','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
       VALUES(11,10,'Einlass','2099-01-03T08:00:00Z','2099-01-03T12:00:00Z',3,9500,'[]','[]','pool');`);

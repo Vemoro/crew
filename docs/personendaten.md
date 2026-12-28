@@ -6,7 +6,7 @@ Die Betreiber-CLI benötigt Zugriff auf den Crew-Datenbestand. Stelle bei einer 
 
 Aufgezeichnete Einteilungen und Platzfreigaben des Profils stehen in `placement_decisions` in `profil.json`. Jeder Eintrag enthält die betroffene Schicht, die Entscheidung und den Zeitpunkt. Erfasste Ist-Zeiten stehen in `responses` als `actual_started` und `actual_ended` bei der zugehörigen Einteilung. Beide Werte sind `null`, solange die Dispo keine Ist-Zeit erfasst hat.
 
-Crew kann während des Exports weiterlaufen. Die CLI liest Profil und Nachweise aus demselben PostgreSQL-Datenstand beim ersten Lesen und beendet die Lesetransaktion vor der Dateiausgabe. Wähle einen neuen Ordner innerhalb eines geschützten, bereits vorhandenen Verzeichnisses. Begrenze den Zugriff auf das übergeordnete Verzeichnis per Dateisystemberechtigung. Der Export enthält ein lesbares JSON-Profil und vorhandene PDF-Nachweise.
+Crew kann während des Exports weiterlaufen. Die CLI liest Profil und Nachweise aus demselben PostgreSQL-Datenstand beim ersten Lesen und beendet die Lesetransaktion vor der Dateiausgabe. Wähle einen neuen Ordner innerhalb eines geschützten, bereits vorhandenen Verzeichnisses. Begrenze den Zugriff auf das übergeordnete Verzeichnis per Dateisystemberechtigung. Der Export enthält ein lesbares JSON-Profil und vorhandene PDF-Nachweise. Unter `unavailable_days` stehen die im Profil gespeicherten nicht verfügbaren Tage.
 
 ```sh
 bun run people export mira@example.test /geschuetzt/crew-export/mira
@@ -35,6 +35,6 @@ docker compose run --rm --no-deps crew bun run people inspect mira@example.test
 docker compose run --rm --no-deps crew bun run people erase mira@example.test 3
 ```
 
-Die Bereinigung entfernt das Poolprofil, Einladungen, Bewerbungen und Antworten, Einteilungen, Nachforderungen, Nachweise und Sitzungen aus dem aktiven Bestand. Für alte Schichten bleibt die Anzahl der eingeteilten Plätze erhalten. Prüfe bei einem späteren Restore, welche Bereinigungen du erneut ausführen musst, bevor der Dienst zugänglich wird. Führe dafür eine zugriffsgeschützte betriebliche Aufzeichnung mit angemessener eigener Aufbewahrung. Plane alte Sicherungen, Exportkopien und Dateisystem-Snapshots mit ein. [Sicherung und Wiederanlauf](sicherung.md)
+Die Bereinigung entfernt das Poolprofil samt nicht verfügbaren Tagen, Einladungen, Bewerbungen und Antworten, Einteilungen, Nachforderungen, Nachweise und Sitzungen aus dem aktiven Bestand. Für alte Schichten bleibt die Anzahl der eingeteilten Plätze erhalten. Prüfe bei einem späteren Restore, welche Bereinigungen du erneut ausführen musst, bevor der Dienst zugänglich wird. Führe dafür eine zugriffsgeschützte betriebliche Aufzeichnung mit angemessener eigener Aufbewahrung. Plane alte Sicherungen, Exportkopien und Dateisystem-Snapshots mit ein. [Sicherung und Wiederanlauf](sicherung.md)
 
 Starte nach Abschluss den angehaltenen Dienst wieder. Unter Compose verwende `docker compose up -d crew` mit demselben Projektnamen.
