@@ -4,6 +4,7 @@ import { first, writeTransaction, type Query } from '../src/server/db';
 import { qualificationName } from '../src/server/inputs';
 import { assign, shiftQuery, type Shift } from '../src/server/planning';
 import { createCrewHandler } from '../src/server/request';
+import { readStaffFilters } from '../src/server/staff-filters';
 import { webConfig } from '../src/server/web-config';
 import { adminHome } from '../src/views/admin';
 import { createTestDatabase, encodeForm, profileFormContext, seedPerson } from './runtime';
@@ -108,6 +109,15 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
     [derivative.id, copiedKey]);
   assert.deepEqual(await qualificationHits(oldInput), [derivative.id]);
   assert.deepEqual(await qualificationHits(copiedKey), [derivative.id]);
+  const postedFilter = await handle(new Request(origin + '/dispo', {
+    method: 'POST', headers: { Origin: origin, Cookie: admin },
+    body: encodeForm({ qualifikation: copiedKey, plaetze: 'frei' }),
+  }));
+  assert.equal(postedFilter.status, 303);
+  const preferred = postedFilter.headers.get('location')!;
+  assert.ok(preferred.length < 2700);
+  assert.equal(new URL(preferred, origin).searchParams.get('plaetze'), 'frei');
+  assert.deepEqual(hits(await (await visit(preferred)).text()), [derivative.id]);
   assert.deepEqual(await qualificationHits(oversized), []);
   const errorPage = await (await visit('/dispo?' + new URLSearchParams({ qualifikation: oversized }))).text();
   assert.match(errorPage, /Kürze die Suchangabe/);
@@ -153,7 +163,11 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
   }));
   assert.equal(legacyRevoke.status, 303);
   const legacyReview = legacyRevoke.headers.get('location')!;
-  assert.equal(new URL(legacyReview, origin).searchParams.get('personalfilter'), copiedFilter);
-  assert.ok((await (await visit(legacyReview)).text()).includes(`href="/dispo?${copiedFilter}#personal"`));
+  assert.ok(legacyReview.length < 2700);
+  const carried = new URL(legacyReview, origin).searchParams.get('personalfilter');
+  assert.ok(carried);
+  assert.match(carried, /^personalwerte=/);
+  assert.equal(readStaffFilters(new URLSearchParams(carried)).qualification, copiedKey);
+  assert.ok((await (await visit(legacyReview)).text()).includes(`href="/dispo?${carried}#personal"`));
   assert.deepEqual(await qualificationHits(copiedKey), []);
 });

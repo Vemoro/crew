@@ -1,5 +1,5 @@
 import type { OverviewShift } from '../server/planning';
-import type { readStaffFilters } from '../server/staff-filters';
+import { staffFilterPath, type readStaffFilters } from '../server/staff-filters';
 import { Field, Hidden, Submit } from './ui';
 
 export function planningPath(staffQuery: string, onlyFree = false) {
@@ -22,7 +22,7 @@ export function FreePlaceFilter({ staffQuery, onlyFree }: { staffQuery: string; 
 export function StaffFilters({ query, status, proofPending, qualification, onlyFree, qualificationError }: ReturnType<typeof readStaffFilters> & {
   onlyFree: boolean; qualificationError?: string;
 }) {
-  return <form method="get" action="/dispo#personal">
+  return <form method="post" action={staffFilterPath}>
     {onlyFree && <Hidden name="plaetze" value="frei"/>}
     <div className="form-grid">
       <Field title="Name oder E-Mail-Adresse">{control => <input {...control} type="search" name="suche" maxLength={254} defaultValue={query}/>}</Field>
