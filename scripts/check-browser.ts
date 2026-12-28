@@ -103,7 +103,7 @@ try {
   await adminNav.getByRole("group", { name: "Konto und Hilfe" }).getByRole("button", { name: "Abmelden" }).waitFor();
   assert.equal(await adminNav.getByRole("link").first().textContent(), "Übersicht");
   const qualificationFilter = admin.getByLabel("Geprüfte Qualifikation");
-  await qualificationFilter.fill("ü".repeat(670));
+  await qualificationFilter.fill("x".repeat(2001));
   await admin.getByRole("button", { name: "Personal filtern" }).click();
   await admin.locator('input[name="qualifikation"][aria-invalid="true"]').waitFor();
   await admin.waitForFunction(() => document.activeElement?.getAttribute("name") === "qualifikation", undefined, { timeout: 5000 });

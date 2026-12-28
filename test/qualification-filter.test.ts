@@ -99,7 +99,15 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
   assert.deepEqual(await qualificationHits(longLegacy), [permanent.id]);
   assert.deepEqual(await qualificationHits(longLegacy + ' bezug'), []);
   assert.deepEqual(await qualificationHits('j\u030c'), [permanent.id]);
-  const oversized = longLegacy + 'ü'.repeat(650);
+  const oversized = 'x'.repeat(2001);
+  const oldInput = '\uFDFA'.repeat(100);
+  const copiedKey = qualificationName(oldInput);
+  const copiedFilter = new URLSearchParams({qualifikation: copiedKey}).toString();
+  assert.ok(copiedFilter.length > 4000);
+  await pool.query("INSERT INTO qualifications (id,person,name,valid_until,verified) VALUES (22,$1,$2,'',1)",
+    [derivative.id, copiedKey]);
+  assert.deepEqual(await qualificationHits(oldInput), [derivative.id]);
+  assert.deepEqual(await qualificationHits(copiedKey), [derivative.id]);
   assert.deepEqual(await qualificationHits(oversized), []);
   const errorPage = await (await visit('/dispo?' + new URLSearchParams({ qualifikation: oversized }))).text();
   assert.match(errorPage, /Kürze die Suchangabe/);
@@ -139,4 +147,13 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
   assert.match(await (await visit(review)).text(),
     /href="\/dispo\?suche=nord&amp;status=active&amp;qualifikation=Staplerschein#personal">Zur gefilterten Personalliste/);
   assert.deepEqual(hits(await (await visit('/dispo?' + personalfilter)).text()), [permanent.id]);
+  const legacyRevoke = await handle(new Request(origin + '/dispo/nachweis-zuruecknehmen', {
+    method: 'POST', headers: { Origin: origin, Cookie: admin },
+    body: encodeForm({ qualification: 22, revision: 1, formContext: profileFormContext(filtered), personalfilter: copiedFilter }),
+  }));
+  assert.equal(legacyRevoke.status, 303);
+  const legacyReview = legacyRevoke.headers.get('location')!;
+  assert.equal(new URL(legacyReview, origin).searchParams.get('personalfilter'), copiedFilter);
+  assert.ok((await (await visit(legacyReview)).text()).includes(`href="/dispo?${copiedFilter}#personal"`));
+  assert.deepEqual(await qualificationHits(copiedKey), []);
 });

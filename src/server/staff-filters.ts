@@ -1,6 +1,8 @@
 import { qualificationName } from './inputs';
 
-const staffFilterLimit = 4000;
+// Ältere Eingaben wurden vor der Normalisierung begrenzt und können gespeichert deutlich länger sein.
+const qualificationSearchLimit = 2000;
+const filterTransportLimit = 21_000;
 
 export function readStaffFilters(params?: URLSearchParams) {
   const query = params?.get('suche')?.trim().slice(0,254).replace(/[\uD800-\uDBFF]$/u,'').trimEnd() ?? '';
@@ -23,7 +25,7 @@ export function prepareStaffFilters(params?: URLSearchParams) {
   const filters = readStaffFilters(params);
   const { qualification } = filters;
   const requested = staffFilterQuery(filters);
-  const qualificationError = qualification && requested.length > staffFilterLimit
+  const qualificationError = qualification.length > qualificationSearchLimit
     ? 'Die Suchangabe ist zu lang. Kürze die Suchangabe.'
     : qualification.includes('\0') ? 'Prüfe die Qualifikationsbezeichnung.' : undefined;
   const qualificationKey = qualificationError ? null : qualificationName(qualification);
@@ -34,6 +36,6 @@ export function prepareStaffFilters(params?: URLSearchParams) {
 }
 
 export function reviewStaffFilter(value: FormDataEntryValue | null | undefined) {
-  return typeof value === 'string' && value.length <= staffFilterLimit
-    ? staffFilterQuery(readStaffFilters(new URLSearchParams(value))) : '';
+  return typeof value === 'string' && value.length <= filterTransportLimit
+    ? prepareStaffFilters(new URLSearchParams(value)).listFilter : '';
 }
