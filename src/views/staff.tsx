@@ -207,8 +207,6 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const ambiguousOffers = ambiguousShiftIds(shownOffers, shift => offerLabel(shift, timezone));
   const verified = qualifications.filter(qualification => qualification.verified === 1);
   const missingNames = (shift: Shift) => missingRequirementsForShift(shift, verified, timezone).map(requirement => requirement.name);
-  const upcomingProofs = new Map(upcoming
-    .map(shift => [shift.id, [...new Set(missingNames(shift))]]));
   const tasks = responses.filter(shift => portalShiftStatus(shift) === 'interested' && shift.starts_in_future)
     .map(shift => ({ shift, missing: [...new Set(missingNames(shift))] })).filter(task => task.missing.length > 0);
   const current = shifts.filter(shift => shift.reply_status !== null || shift.closed_invitation);
@@ -219,9 +217,9 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
       <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
     <Box title="Als Nächstes" id="einteilungen" tabIndex={-1}><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
       render={shift => {
-        const missing = upcomingProofs.get(shift.id) ?? missingNames(shift).filter(isLegacyQualification);
+        const missing = [...new Set(missingNames(shift))];
         return <>{!shift.starts_in_future && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
-          {missing?.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
+          {missing.length ? <div><p>Fehlende geprüfte Nachweise: {missing.join(', ')}</p>
             {!shift.starts_in_future && <LegacyQualificationLinks shift={shift} missing={new Set(missing)}/>}
             <a href="/#profil">Qualifikationen ansehen</a></div> : null}
           {shift.assignment_detail_visible && <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
