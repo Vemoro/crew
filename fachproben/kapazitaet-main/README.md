@@ -8,7 +8,9 @@ Lege `kapazitaetsprobe-main.ts` neben einen Checkout der angegebenen Basis. Rufe
 
 ```sh
 bun ../kapazitaetsprobe-main.ts
-bun test test/shift-replacement-workflow.test.ts
+bun test test/shift-replacement.test.ts test/shift-replacement-workflow.test.ts
 ```
 
-Der Werkbanktest zum Terminwechsel bestätigt am gleichen Stand die vorhandene Alternative: Rücknahme des alten Termins und neuer verknüpfter Entwurf. Die Probe ändert die Anwendung nicht. Der öffentliche Anzeigenpfad gehört separat zum Kombinationsstand mit [PR #221](https://github.com/Vemoro/crew/pull/221).
+`shift-replacement.test.ts` bestätigt den verknüpften Nachfolgetermin. `shift-replacement-workflow.test.ts` prüft die manuelle Rücknahme und Anlage einer separaten Schicht aus einer Vorlage. Die Probe ändert die Anwendung nicht.
+
+Der öffentliche Anzeigenpfad gehört separat zum Kombinationsstand mit [PR #221](https://github.com/Vemoro/crew/pull/221). Auf dessen Head `bbec21e6eac060ff227e61b46114c1439a376641` prüft [interest-revision.test.ts](https://github.com/Vemoro/crew/blob/bbec21e6eac060ff227e61b46114c1439a376641/test/interest-revision.test.ts#L116-L127) den geschützten Nachbesetzungsweg unabhängig von der HTTP-Anzeigenprobe.
