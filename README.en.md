@@ -11,6 +11,8 @@ Vemoro Crew is self-hosted staff pool and shift scheduling for event teams, club
 
 [Product page (German)](https://vemoro.de/crew/) · [Quickstart](#quickstart) · [Releases](https://github.com/Vemoro/crew/releases) · [Contributing](CONTRIBUTING.en.md)
 
+This README describes the development version on `main`. Check the release notes for the features available in a published version.
+
 ## How a shift gets staffed
 
 1. **Build your pool.** Applicants enter their details and usual availability. The scheduler approves people for the pool and reviews qualifications and any supporting documents.

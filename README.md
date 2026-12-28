@@ -22,7 +22,7 @@ Deutsch · [English](README.en.md)
 [Warum Crew?](#warum-crew) · [Einsatzablauf](#so-läuft-ein-einsatz) · [Funktionsübersicht](#funktionen) · [Desk und Haben](#desk-und-haben) · [Schnellstart](#schnellstart) · [FAQ](#häufige-fragen)
 
 > [!NOTE]
-> Die aktuelle veröffentlichte Version enthält das Quellarchiv und `SHA256SUMS`. Aus dem geprüften Archiv kannst du Crew selbst installieren. [Aktueller Release](https://github.com/Vemoro/crew/releases/latest) · [Quellpaket prüfen](docs/quellpaket.md) · [Schnellstart](#schnellstart)
+> Diese README beschreibt den Entwicklungsstand auf `main`. Die Versionshinweise zeigen, was bereits veröffentlicht wurde. Aus dem geprüften Quellarchiv kannst du Crew selbst installieren. [Aktueller Release](https://github.com/Vemoro/crew/releases/latest) · [Quellpaket prüfen](docs/quellpaket.md) · [Schnellstart](#schnellstart)
 
 Der 34-Sekunden-Clip zeigt Aufnahme, Schichtangebot und bestätigte Einteilung in Crew 0.1.3.0 mit fiktiven Daten. [Ablauf herunterladen (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4?raw=true)
 
@@ -102,13 +102,15 @@ Die Aufzeichnung beginnt mit der ersten Einteilung oder Platzfreigabe nach dem U
 
 ## Schnellstart
 
-Du brauchst Docker Compose und für dieses Beispiel Bash und OpenSSL. Führe die Befehle im entpackten Quellstand oder Checkout aus. Für eine dauerhaft betriebene Instanz bewahrst du Datenbankpasswort und Sitzungsschlüssel in einer geschützten Umgebung auf. Wähle für das Dispo-Konto ein eigenes Passwort mit 12 bis 128 Zeichen ohne Zeilenumbruch.
+Du brauchst Docker mit Compose, Bash, OpenSSL, `curl` und `sha256sum`. Lade Quellarchiv und `SHA256SUMS` aus demselben Release herunter. Führe neben dem Archiv `sha256sum --check SHA256SUMS` aus. Entpacke das Archiv nach erfolgreicher Prüfung und öffne den Projektordner. [Aktueller Release](https://github.com/Vemoro/crew/releases/latest) · [Quellpaket prüfen](docs/quellpaket.md#paket-prüfen-und-installieren)
+
+Compose baut Crew aus dem Quellcode. Crew führt die Datenbankmigrationen beim Start aus. Für eine dauerhaft betriebene Instanz bewahrst du Datenbankpasswort und Sitzungsschlüssel in einer geschützten Umgebung auf. Wähle für das Dispo-Konto ein eigenes Passwort mit 12 bis 128 Zeichen ohne Zeilenumbruch.
 
 ```sh
 export CREW_DB_PASSWORD="$(openssl rand -hex 32)"
 export CREW_AUTH_SECRET="$(openssl rand -hex 32)"
 docker compose up --build -d
-docker compose exec crew bun run migrate
+curl --fail --retry 5 --retry-all-errors http://localhost:8080/ready
 IFS= read -r -s -p 'Passwort für die Dispo eingeben: ' CREW_ADMIN_PASSWORD
 printf '\n'
 export CREW_ADMIN_PASSWORD
@@ -142,4 +144,4 @@ Crew addiert die hinterlegten Pauschalen der bestätigten und noch nicht beendet
 
 ## Mitwirken
 
-Crew steht unter der AGPL-3.0-only. Fehlerberichte, Vorschläge und Beiträge sind willkommen. Auf der Crew Roadmap siehst du den Stand geplanter Aufgaben und der nächsten Auslieferung. [Issueboard](https://github.com/orgs/Vemoro/projects/3/views/1) · [Fehler oder Vorschlag melden](https://github.com/Vemoro/crew/issues/new/choose) · [Mitwirken](CONTRIBUTING.md) · [Entwicklungsregeln](docs/entwicklung.md) · [Sicherheitsmeldungen](SECURITY.md) · [Versionshinweise](CHANGELOG.md) · [Lizenz](LICENSE)
+Crew steht unter der AGPL-3.0-only. Fehlerberichte, Vorschläge und Beiträge sind willkommen. Auf der Crew Roadmap siehst du den Stand geplanter Aufgaben und der nächsten Auslieferung. [Issueboard](https://github.com/orgs/Vemoro/projects/3/views/1) · [Fehler oder Vorschlag melden](https://github.com/Vemoro/crew/issues/new/choose) · [Mitwirken](CONTRIBUTING.md) · [Discussions](https://github.com/Vemoro/crew/discussions) · [Entwicklungsregeln](docs/entwicklung.md) · [Sicherheitsmeldungen](SECURITY.md) · [Versionshinweise](CHANGELOG.md) · [Lizenz](LICENSE)

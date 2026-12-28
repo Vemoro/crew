@@ -8,6 +8,8 @@ You can test workflows with fictional examples, file a bug, improve the document
 
 Check the existing issues first. Use an existing issue when your report concerns the same problem. For a bug, give the version or commit, steps to reproduce it, and expected and actual behavior. For a feature request, describe the people affected, the workflow, and an example that can verify the result. Use synthetic data in reports, logs, and screenshots. [Open issues](https://github.com/Vemoro/crew/issues) · [Issue forms](https://github.com/Vemoro/crew/issues/new/choose) · [Private security reporting](SECURITY.en.md)
 
+Browse [good first issues](https://github.com/Vemoro/crew/labels/good%20first%20issue) for your first contribution or [help wanted](https://github.com/Vemoro/crew/labels/help%20wanted) for other tasks open to contributors. Ask getting-started questions in [Discussions](https://github.com/Vemoro/crew/discussions).
+
 Find an unassigned task in **Geplant** (Planned) and leave a comment asking the maintainers to assign it. Check the roadmap for the current process. The issue's acceptance criteria define the scope of the contribution. [Crew roadmap](docs/roadmap.en.md#board-status)
 
 ## Prepare a contribution
