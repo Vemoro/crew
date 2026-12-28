@@ -1,6 +1,6 @@
 import { first, rows, type Query } from './db';
 import { localCalendarDate } from './calendar';
-import { InterestAnswerCountError, InterestAnswerError, requireInput, ShiftStartedError } from './inputs';
+import { FormFieldError, InterestAnswerCountError, InterestAnswerError, requireInput, ShiftStartedError } from './inputs';
 import type { ProfileStatus } from './auth';
 
 export type Timing = 'apply' | 'assign';
@@ -161,7 +161,24 @@ export async function respond(db: Query, shiftId: number, person: number, revisi
   if (!updated.rowCount) throw new ShiftStartedError();
 }
 
-export async function assign(db: Query, shiftId: number, person: number, revision: number, timezone: string) {
+const changedPlacement = 'Die Besetzung hat sich geändert. Prüfe die aktuelle Belegung und bestätige erneut.';
+export const shiftCapacityPath = '/dispo/platzanzahl';
+
+export async function correctShiftCapacity(db: Query, shiftId: number, revision: number, slots: number) {
+  await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shiftId]);
+  const shift = await first<Shift & { started: boolean }>(db, shiftForDecision, [shiftId]);
+  requireInput(shift && !shift.cancelled_at && (shift.visibility === 'pool' || shift.visibility === 'invite'),
+    'Die Platzanzahl dieser Schicht kann nicht mehr geändert werden.');
+  if (shift.started) throw new ShiftStartedError();
+  requireInput(shift.placement_revision === revision, changedPlacement);
+  if (slots < shift.filled) throw new FormFieldError('Die Platzanzahl darf nicht unter der bestätigten Belegung liegen.', 'slots');
+  if (slots === shift.slots) return;
+  const saved = await db.query(`UPDATE shifts SET slots=$2,placement_revision=placement_revision+1
+    WHERE id=$1 AND starts::timestamptz>clock_timestamp()`, [shiftId, slots]);
+  if (!saved.rowCount) throw new ShiftStartedError();
+}
+
+export async function assign(db: Query, shiftId: number, person: number, revision: number, timezone: string, placementRevision: number | undefined) {
   await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shiftId]);
   await db.query('SELECT shift FROM responses WHERE shift=$1 AND person=$2 FOR UPDATE', [shiftId, person]);
   const shift = await first<Shift & { started: boolean }>(db, shiftForDecision, [shiftId]);
@@ -174,6 +191,7 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
   requireInput(response.status === 'interested' && response.person_status === 'active' && !response.access_suspended
     && await shiftAccess(db, shift, person), 'Es liegt keine gültige Einsatzbewerbung vor.');
   if (shift.started) throw new ShiftStartedError();
+  requireInput(shift.placement_revision === placementRevision, changedPlacement);
   requireInput(shift.filled < shift.slots, 'Alle Plätze sind bereits besetzt.');
   const missing = await missingQualifications(db, shift, person, 'assign', timezone);
   requireInput(!missing.length, 'Fehlende geprüfte Qualifikationen: ' + missing.join(', '));

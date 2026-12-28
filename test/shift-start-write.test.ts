@@ -36,8 +36,8 @@ test('Startgrenze gilt noch im INSERT, bei erneuter Bewerbung und im UPDATE zur 
   const cases: { shift: number; write: string; submit: (db: Query) => Promise<void> }[] = [
     { shift: 11, write: 'INSERT INTO responses', submit: db => respond(db, 11, mira.id, 0, ['Neue Antwort'], timezone, null) },
     { shift: 12, write: 'INSERT INTO responses', submit: db => respond(db, 12, mira.id, 3, ['Erneute Antwort'], timezone, invitation) },
-    { shift: 13, write: "UPDATE responses SET status='assigned'", submit: db => assign(db, 13, mira.id, 4, timezone) },
-    { shift: 14, write: "UPDATE responses SET status='assigned'", submit: db => assign(db, 14, mira.id, 2, timezone) },
+    { shift: 13, write: "UPDATE responses SET status='assigned'", submit: db => assign(db, 13, mira.id, 4, timezone, 1) },
+    { shift: 14, write: "UPDATE responses SET status='assigned'", submit: db => assign(db, 14, mira.id, 2, timezone, 1) },
   ];
   for (const { shift, write, submit } of cases) {
     const before = await snapshot(shift);
@@ -73,7 +73,7 @@ test('Wartende Wiederbewerbung und Einteilung prüfen den Beginn nach der Zeilen
 
   const cases = [
     { shift: 11, submit: (db: Query) => respond(db, 11, mira.id, 1, ['Erneute Antwort'], timezone, null) },
-    { shift: 13, submit: (db: Query) => assign(db, 13, mira.id, 1, timezone) },
+    { shift: 13, submit: (db: Query) => assign(db, 13, mira.id, 1, timezone, 1) },
   ];
   for (const { shift, submit } of cases) {
     await pool.query(`UPDATE shifts SET starts=to_char((clock_timestamp()+interval '2 seconds') AT TIME ZONE 'UTC',
@@ -173,7 +173,7 @@ test('Portale bestätigen nach Schichtbeginn ausschließlich gültige bereits ge
   const lateForm = await interest(14, other);
   for (const data of [poolForm, assignmentForm, withdrawnForm]) assert.equal((await visit('/interesse', staff, data)).status, 303);
   const adminContext = profileFormContext((await visit('/dispo', dispo)).html);
-  const placement = { shift: 12, person: mira.id, revision: 1, formContext: adminContext };
+  const placement = { shift: 12, person: mira.id, revision: 1, placementRevision: 1, formContext: adminContext };
   assert.equal((await visit('/dispo/einteilen', dispo, placement)).status, 303);
   assert.equal((await visit('/absagen', staff, { shift: 13, formContext: withdrawnForm.formContext, status: 'interested', revision: 1 })).status, 303);
   const reopenForm = { ...await interest(13, staff), replyRevision: 1 };

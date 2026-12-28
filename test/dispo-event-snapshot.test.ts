@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { shiftQuery } from '../src/server/planning';
 import { createCrewHandler } from '../src/server/request';
 import { webConfig } from '../src/server/web-config';
-import { createTestDatabase, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
+import { currentPlacementRevision, createTestDatabase, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
 
 test('Dispo liest Einsatzkopf, Korrekturformular und Schichten aus demselben Stand', async t => {
   const { pool, close } = await createTestDatabase();
@@ -64,7 +64,7 @@ test('Dispo liest Einsatzkopf, Korrekturformular und Schichten aus demselben Sta
     if (includesEvent && !committed) {
       try {
         await visit(correctionPath,303,writer,intended);
-        await visit('/dispo/einteilen',303,writer,{ shift:11,person:member.id,revision:1,formContext:intended.formContext });
+        await visit('/dispo/einteilen',303,writer,{ shift:11, placementRevision: await currentPlacementRevision(pool, 11),person:member.id,revision:1,formContext:intended.formContext });
         committed = true;
         stored.resolve();
       } catch (error) {

@@ -18,11 +18,12 @@ import { FreePlaceFilter, hasFreePlaces, planningPath, StaffFilters } from './ad
 import { loadProofSnapshot, proofSnapshotColumns, type ProofSnapshot } from './staff';
 import { ActualShiftTimeForm, type ActualTimeFailure } from './actual-shift-time';
 import { PlacementDecisions } from './placement-decisions';
+import { EditShiftCapacity } from './shift-capacity';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, ambiguousShiftIds, date, page, valueOf, visibleText } from './ui';
 
 export interface Failure extends ShiftFormFailure {
-  type?: 'event' | 'correction' | 'reference' | 'shift' | 'draft-edit' | 'request' | 'application' | 'request-withdrawal' | 'account-access' | 'actual-time';
+  type?: 'event' | 'correction' | 'reference' | 'shift' | 'draft-edit' | 'request' | 'application' | 'request-withdrawal' | 'account-access' | 'actual-time' | 'capacity';
   actualTime?: ActualTimeFailure;
   event?: number; shift?: number; person?: number; audienceError?: boolean; shiftStarted?: boolean;
 }
@@ -135,6 +136,7 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
         showAction={canConfirm} label={`Besetzung bestätigen: ${target}`}/>}
     {canConfirm && response.conflicting_shift === null &&
       <Form action="/dispo/einteilen"><ReplyFields shift={shift} response={response} formContext={formContext}/>
+        <Hidden name="placementRevision" value={shift.placement_revision}/>
         <Submit label={`Besetzung bestätigen: ${target}`}>Besetzung bestätigen</Submit></Form>}
     {upcoming && response.status === 'assigned' && <Confirmation id={releaseId} toggle="Platz freigeben" title="Platz freigeben?"
       toggleLabel={`Platz freigeben: ${target}`} descriptionId={`${releaseId}-ziel`}
@@ -197,6 +199,10 @@ async function planningShift(db: Query, shift: PlanningShift, staff: InvitationS
         timezone={timezone} formContext={formContext} failure={failure?.person === response.person ? failure.actualTime : undefined}/>}
     conflictBase={conflictBase} missing={await missingQualifications(db,shift,response.person,'assign',timezone)}/>));
   const editableDraft = shift.visibility === 'draft' && upcoming;
+  const editableCapacity = shift.visibility !== 'draft' && upcoming;
+  const capacityFailure = failure?.type === 'capacity' ? failure : undefined;
+  const capacityError = editableCapacity && capacityFailure?.field === 'slots'
+    && valueOf(capacityFailure.form, 'revision') === String(shift.placement_revision) ? capacityFailure.message : undefined;
   const audienceError = editableDraft && failure?.audienceError ? failure.message : undefined;
   if (failure?.type === 'draft-edit' && failure.form && valueOf(failure.form, 'revision') !== String(shift.placement_revision)) {
     failure = { type: 'draft-edit', message: 'Der Schichtentwurf hat sich geändert. Prüfe den aktuellen Stand.' };
@@ -205,7 +211,7 @@ async function planningShift(db: Query, shift: PlanningShift, staff: InvitationS
   const alert = draftFieldError && !editableDraft ? 'Der Schichtentwurf kann nicht mehr bearbeitet werden. Prüfe den aktuellen Stand.' : failure?.message;
   const cancelLabel = repeated ? shiftLabel(shift, timezone) : label;
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={-1} key={shift.id}><h3>{title}</h3>
-    <Alert message={audienceError || (draftFieldError && editableDraft) ? undefined : alert}/>
+    <Alert message={audienceError || capacityError || (draftFieldError && editableDraft) ? undefined : alert} focus={Boolean(capacityFailure)}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/>{running && <> <Status state="running"/></>}</p>
     <ShiftFacts shift={shift} timezone={timezone}/>
     {shift.cancelled_at && <p className="facts"><strong>Frühere Belegung</strong> · {shift.filled} von {shift.slots} Plätzen</p>}
@@ -217,6 +223,8 @@ async function planningShift(db: Query, shift: PlanningShift, staff: InvitationS
     {shift.visibility === 'draft' && !shift.cancelled_at && <DraftQuestions stored={shift.questions}/>}
     {editableDraft && <EditDraft shift={shift} timezone={timezone} formContext={formContext}
       failure={failure?.type === 'draft-edit' ? failure : undefined}/>}
+    {editableCapacity && <EditShiftCapacity shift={shift} formContext={formContext}
+      open={Boolean(capacityFailure)} error={capacityError} form={capacityError ? capacityFailure?.form : undefined}/>}
     {editableDraft && <Form action="/dispo/sichtbarkeit"><Hidden name="shift" value={shift.id}/>
       <Hidden name="revision" value={shift.placement_revision}/><Hidden name="formContext" value={formContext}/>
       <Field title="Veröffentlichen für" hint="Eine Einladungsschicht erscheint erst für einzeln eingeladene Personen."

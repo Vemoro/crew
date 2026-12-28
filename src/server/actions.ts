@@ -4,9 +4,9 @@ import { readDeskDraft } from './desk-projects';
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { localCalendarDate } from './calendar';
-import { eventCreationRequest, expiration, field, id, lines, multilineField, replyFormRevision, requireFormSession } from './forms';
+import { eventCreationRequest, expiration, field, id, lines, multilineField, recordId, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, requireInput, ShiftAttemptError } from './inputs';
-import { assign, cancelShift, changedInterest, correctEvent, declineInvitation, inviteToShift, releasePlace, respond, withdraw, withdrawInvitation } from './planning';
+import { assign, cancelShift, changedInterest, correctEvent, correctShiftCapacity, declineInvitation, inviteToShift, releasePlace, respond, shiftCapacityPath, withdraw, withdrawInvitation } from './planning';
 import { qualificationRequestUnavailable, qualificationReviewLocation, replaceQualification, requestQualification, requireOpenQualificationRequest,
   reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { draftRequirements, newQualificationName, requirePublishableQualifications } from './qualification-names';
@@ -111,14 +111,19 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   return `/dispo#shift-${created.id}`;
 }
 
-function draftValues(form: FormData, timezone: string, stored?: { starts: string; ends: string; requirements: string }, template?: string) {
-  const title = field(form, 'title', 120);
-  const { starts, ends } = shiftTimes(form, timezone, stored);
-  if (ends <= starts) throw new ShiftTimeInputError({ ends: 'Das Ende muss nach dem Beginn liegen.' });
+function shiftSlots(form: FormData) {
   const slots = Number(form.get('slots'));
   if (!Number.isInteger(slots) || slots < 1 || slots > 999) {
     throw new FormFieldError('Gib eine Platzanzahl von 1 bis 999 ein.', 'slots');
   }
+  return slots;
+}
+
+function draftValues(form: FormData, timezone: string, stored?: { starts: string; ends: string; requirements: string }, template?: string) {
+  const title = field(form, 'title', 120);
+  const { starts, ends } = shiftTimes(form, timezone, stored);
+  if (ends <= starts) throw new ShiftTimeInputError({ ends: 'Das Ende muss nach dem Beginn liegen.' });
+  const slots = shiftSlots(form);
   const pay = field(form, 'pay', 10).replace(',', '.');
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(pay)) {
     throw new FormFieldError('Gib die Vergütung in Euro mit höchstens zwei Nachkommastellen ein.', 'pay');
@@ -172,7 +177,7 @@ async function changeShift(db: Query, shift: number, path: string, form: FormDat
     [visibility, shift, revision]);
     requireInput(published.rowCount === 1, 'Der Schichtentwurf hat sich geändert, wurde bereits veröffentlicht oder hat begonnen.');
   } else if (path === '/dispo/einladen') await inviteToShift(db, shift, id(form, 'person'), id(form, 'revision'));
-  else await assign(db, shift, id(form, 'person'), id(form, 'revision'), timezone);
+  else await assign(db, shift, id(form, 'person'), id(form, 'revision'), timezone, recordId(form.get('placementRevision')));
   return `/dispo#shift-${shift}`;
 }
 
@@ -263,6 +268,11 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     case '/dispo/einsatz': return addEvent(db, form, creator, formContext, shiftSecret);
     case '/dispo/schicht': return addShift(db, form, creator, shiftSecret, formContext, timezone);
     case '/dispo/schicht-bearbeiten': return editDraft(db, form, timezone);
+    case shiftCapacityPath: {
+      const shift = id(form, 'shift');
+      await correctShiftCapacity(db, shift, id(form, 'revision'), shiftSlots(form));
+      return planningShiftPath(shift);
+    }
     case '/dispo/einladung-zuruecknehmen': {
       const shift = id(form, 'shift');
       await withdrawInvitation(db, shift, id(form, 'person'), form.get('invitation'));

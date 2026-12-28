@@ -5,7 +5,7 @@ import { createReadinessHandler } from '../src/server/readiness';
 import { createCrewHandler } from '../src/server/request';
 import { migrate } from '../src/server/schema';
 import { webConfig } from '../src/server/web-config';
-import { createTestDatabase, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
+import { currentPlacementRevision, createTestDatabase, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
 
 const route = '/dispo/nachfolgetermin';
 const origin = 'http://127.0.0.1:41781';
@@ -124,7 +124,7 @@ test('Nachfolgeschichten verbinden sichere Rücknahme, Bestätigung und getrennt
   assert.doesNotMatch((await visit('/schichten/11',200,oldMember)).html,/Nachfolgeschicht ansehen|04\.01\.2099/);
   await visit('/schichten/'+next.id,404,oldMember);
   assert.match((await visit('/interesse',422,other,{shift:11,replyRevision:0,formContext:otherContext})).html,/nicht verfügbar/);
-  assert.match((await visit('/dispo/einteilen',422,admin,{shift:11,person:kim.id,revision:1,formContext:context})).html,/nicht mehr zur Besetzung/);
+  assert.match((await visit('/dispo/einteilen',422,admin,{shift:11, placementRevision: await currentPlacementRevision(pool, 11),person:kim.id,revision:1,formContext:context})).html,/nicht mehr zur Besetzung/);
   await publish(next.id,'pool');
   assert.match((await visit('/schichten/11',200,oldMember)).html,/04\.01\.2099[\s\S]+Nachfolgeschicht ansehen/);
   await visit('/schichten/'+next.id,200,oldMember);
@@ -162,7 +162,7 @@ test('Nachfolgeschichten verbinden sichere Rücknahme, Bestätigung und getrennt
   assert.ok(alternatives[1 - winner].html.includes(finalDate));
 
   const beforeAssignment = inputs((await prepare(19)).html);
-  await visit('/dispo/einteilen',303,admin,{shift:19,person:kim.id,revision:1,formContext:context});
+  await visit('/dispo/einteilen',303,admin,{shift:19, placementRevision: await currentPlacementRevision(pool, 19),person:kim.id,revision:1,formContext:context});
   assert.match((await save(beforeAssignment,422)).html,/Rückmeldungen haben sich geändert[\s\S]+2 von 3 Plätzen/);
   const beforeRelease = inputs((await prepare(19)).html);
   await visit('/dispo/platz-freigeben',303,admin,{shift:19,person:kim.id,revision:1,formContext:context});

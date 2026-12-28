@@ -1,6 +1,6 @@
 # Kapazität einer veröffentlichten Schicht korrigieren
 
-Entscheidungsvorlage zu [#235](https://github.com/Vemoro/crew/issues/235). Die Dispo kann die Platzanzahl im Entwurf ändern. Für eine veröffentlichte Schicht muss sie heute auf eine zusätzliche Schicht oder bei einem neuen Termin auf einen verknüpften Nachfolgetermin ausweichen. Die Entscheidungsvorlage prüft den Anwendungsstand `1d80b23c931f749135506a7f0fe6fce9e43c6c11` und einen getrennten Anzeigenstand.
+Entscheidungsvorlage zu [#235](https://github.com/Vemoro/crew/issues/235). Auf dem geprüften Anwendungsstand `1d80b23c931f749135506a7f0fe6fce9e43c6c11` kann die Dispo die Platzanzahl nur im Entwurf ändern. Die Vorlage prüft die Korrektur an einer veröffentlichten Schicht sowie ihre Folgen auf einem getrennten Anzeigenstand. Die Umsetzung für veröffentlichte Schichten in Crew wird in [#404](https://github.com/Vemoro/crew/issues/404) verfolgt.
 
 ## Empfehlung
 

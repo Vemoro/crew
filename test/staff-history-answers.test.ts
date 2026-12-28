@@ -74,7 +74,7 @@ test('Der Verlauf unterscheidet Rücknahme, Platzfreigabe und erneutes Interesse
   await pool.query(`INSERT INTO responses(shift,person,status,answers,released_by_dispo) VALUES
     (12,$1,'withdrawn','[]',1),(13,$1,'withdrawn','[]',0)`, [person.id]);
   await writeTransaction(pool, db => respond(db, 14, person.id, 0, [], 'Europe/Berlin', null));
-  await writeTransaction(pool, db => assign(db, 14, person.id, 1, 'Europe/Berlin'));
+  await writeTransaction(pool, db => assign(db, 14, person.id, 1, 'Europe/Berlin', 1));
   await writeTransaction(pool, db => withdraw(db, 14, person.id, 1, 'assigned'));
   await writeTransaction(pool, db => respond(db, 14, person.id, 1, [], 'Europe/Berlin', null));
   const savedReplies = (await pool.query('SELECT * FROM responses ORDER BY shift')).rows;

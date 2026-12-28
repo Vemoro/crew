@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createHttpTest, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
+import { currentPlacementRevision, createHttpTest, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
 
 test('Schichtrücknahme zeigt den bestätigten Platzstand und lehnt veraltete Bestätigungen ab', async t => {
   const { pool, start } = await createHttpTest(t);
@@ -51,7 +51,7 @@ test('Schichtrücknahme zeigt den bestätigten Platzstand und lehnt veraltete Be
   assert.doesNotMatch((await visit('/dispo',303,undefined)).html,/cancel-dispo-/);
 
   const context = initial.fields.formContext;
-  await visit('/dispo/einteilen',303,admin,{ shift:11,person:kim.id,revision:1,formContext:context });
+  await visit('/dispo/einteilen',303,admin,{ shift:11, placementRevision: await currentPlacementRevision(pool, 11),person:kim.id,revision:1,formContext:context });
   const increased = await visit(cancelPath,422,admin,initial.fields);
   assert.match(increased.html,/Die Schicht hat sich geändert/);
   assert.match(increased.html,/href="#shift-11">Zur Schicht mit der Fehlermeldung/);
