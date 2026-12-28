@@ -5,10 +5,9 @@ import { CancelPlanningShift, cancelPlanningShiftPage } from './cancel-planning-
 import { planningEvents, planningTemplates, type NamedReply, type PlanningShift } from '../server/dispo-read';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
-import { readStaffFilters, reviewStaffFilter, staffFilterLimit, staffFilterQuery } from '../server/staff-filters';
+import { prepareStaffFilters, reviewStaffFilter } from '../server/staff-filters';
 import { readDatabaseTime, rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
-import { qualificationName } from '../server/inputs';
 import type { DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
 import { assignmentOverlapNotice, missingQualifications, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
@@ -296,18 +295,10 @@ function NewEvent({ open, formContext, failure, desk, existing }: {
 
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions, readingTime?: Date) {
   const now = readingTime?.toISOString() ?? await readDatabaseTime(db);
-  const staffFilters = readStaffFilters(filters);
+  const { filters: staffFilters, qualificationError, qualificationKey, originalKey, listFilter } = prepareStaffFilters(filters);
   const { query, status, proofPending, qualification } = staffFilters;
   const today = localCalendarDate(new Date(now), timezone);
-  const requestedFilter = staffFilterQuery(staffFilters);
-  const qualificationError = qualification && requestedFilter.length > staffFilterLimit
-    ? 'Die Suchangabe ist zu lang. Kürze die Suchangabe.'
-    : qualification.includes('\0') ? 'Prüfe die Qualifikationsbezeichnung.' : undefined;
-  const qualificationKey = qualificationError ? null : qualificationName(qualification);
-  // Ein kopierter Altschlüssel bleibt auch bei abweichender heutiger Normalisierung suchbar.
-  const originalKey = qualificationError ? null : qualification;
   const filterProofs = proofPending || qualificationKey !== '';
-  const listFilter = qualificationError ? staffFilterQuery({ ...staffFilters, qualification: '' }) : requestedFilter;
   const [staff,events,templates] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
       CASE WHEN ($1 OR $2::text<>'') AND (NOT $1 OR EXISTS (

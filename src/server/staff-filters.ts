@@ -1,4 +1,6 @@
-export const staffFilterLimit = 4000;
+import { qualificationName } from './inputs';
+
+const staffFilterLimit = 4000;
 
 export function readStaffFilters(params?: URLSearchParams) {
   const query = params?.get('suche')?.trim().slice(0,254).replace(/[\uD800-\uDBFF]$/u,'').trimEnd() ?? '';
@@ -15,6 +17,20 @@ export function staffFilterQuery({ query, status, proofPending, qualification }:
   if (proofPending) params.set('nachweisstatus','in-pruefung');
   if (qualification) params.set('qualifikation',qualification);
   return params.toString();
+}
+
+export function prepareStaffFilters(params?: URLSearchParams) {
+  const filters = readStaffFilters(params);
+  const { qualification } = filters;
+  const requested = staffFilterQuery(filters);
+  const qualificationError = qualification && requested.length > staffFilterLimit
+    ? 'Die Suchangabe ist zu lang. Kürze die Suchangabe.'
+    : qualification.includes('\0') ? 'Prüfe die Qualifikationsbezeichnung.' : undefined;
+  const qualificationKey = qualificationError ? null : qualificationName(qualification);
+  // Ein kopierter Altschlüssel bleibt auch bei abweichender heutiger Normalisierung suchbar.
+  const originalKey = qualificationError ? null : qualification;
+  const listFilter = qualificationError ? staffFilterQuery({ ...filters, qualification: '' }) : requested;
+  return { filters, qualificationError, qualificationKey, originalKey, listFilter };
 }
 
 export function reviewStaffFilter(value: FormDataEntryValue | null | undefined) {
