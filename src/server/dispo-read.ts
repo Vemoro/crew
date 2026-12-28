@@ -2,7 +2,9 @@ import type { ActualShiftTime } from './actual-shift-time';
 import { rows, type Query } from './db';
 import { assignmentOverlapWindow, shiftsFrom, type CrewEvent, type OverviewShift, type Reply, type Shift } from './planning';
 
-export type NamedReply = Reply & ActualShiftTime & { name: string; email: string; access_suspended: number; conflicting_shift: number | null };
+export type NamedReply = Reply & ActualShiftTime & {
+  name: string; email: string; availability: string; access_suspended: number; conflicting_shift: number | null;
+};
 type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
 export type PlacementDecision = { id: number; person: number; decision: 'assigned' | 'released'; name: string; occurred_at: string };
 export type PlanningShift = OverviewShift & {
@@ -23,7 +25,7 @@ export function planningEvents(db: Query, now: string, { event, shift, history =
     SELECT slot.*,next.id AS successor,slot.starts::timestamptz>$1::timestamptz AS starts_in_future,
       slot.ends::timestamptz>$1::timestamptz AS ends_in_future,coalesce((
     SELECT json_agg(reply ORDER BY CASE reply.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,reply.name)
-    FROM (SELECT r.*,p.name,p.email,p.access_suspended,
+    FROM (SELECT r.*,p.name,p.email,p.availability,p.access_suspended,
       a.started AS actual_started,a.ended AS actual_ended,coalesce(a.revision,1) AS actual_revision,
       CASE WHEN r.status='interested' AND slot.cancelled_at IS NULL AND slot.starts::timestamptz>$1::timestamptz THEN
         (SELECT planned.id FROM overlap_windows planned WHERE CASE WHEN
