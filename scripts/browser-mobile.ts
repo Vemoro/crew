@@ -56,11 +56,38 @@ export async function checkMobilePlanning(browser: Browser, planning: BrowserCon
         await checkWidth(page, width);
         await error.scrollIntoViewIfNeeded();
         await show(page, `dispo-fehler-${width}-${theme}`, false);
+        await checkFreePlaces(page, true);
       }
     }
   } finally {
     await context.close();
   }
+}
+
+export async function checkFreePlaces(page: Page, touch = false) {
+  const filter = page.getByRole("link", { name: "Nur Schichten mit freien Plätzen", exact: true });
+  if (touch) await filter.tap();
+  else await filter.press("Enter");
+  await page.waitForURL(target => target.searchParams.get("plaetze") === "frei");
+  await page.locator("#shift-2").waitFor();
+  assert.equal(await page.locator("#shift-1").count(), 0);
+  if (touch) {
+    await page.getByRole("searchbox", { name: "Name oder E-Mail-Adresse" }).fill("Mira");
+    await page.getByRole("button", { name: "Personal filtern", exact: true }).tap();
+    await page.waitForURL(target => target.hash === "#personal" && target.searchParams.get("suche") === "Mira");
+    const menu = page.locator(".mobile-nav");
+    await menu.locator("summary").tap();
+    await menu.getByRole("link", { name: "Einsätze", exact: true }).tap();
+    await page.waitForURL(target => target.hash === "#einsaetze" && target.searchParams.get("plaetze") === "frei");
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "einsaetze");
+    assert.equal(await menu.getAttribute("open"), null);
+    await page.reload();
+    assert.equal(await page.locator("#shift-1").count(), 0);
+  }
+  const reset = page.getByRole("link", { name: "Alle Schichten anzeigen", exact: true });
+  if (touch) await reset.tap();
+  else await reset.press("Enter");
+  await page.locator("#shift-1").waitFor();
 }
 
 async function checkWidth(page: Page, width: number) {

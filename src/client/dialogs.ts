@@ -1,9 +1,19 @@
 import './file-picker';
+import { planningShiftPath } from '../planning-links';
+
+const deskPreview = document.querySelector<HTMLButtonElement>('#neuer-einsatz button[formaction="/dispo/desk-projekt"]');
+deskPreview?.form?.addEventListener('keydown', event => {
+  const input = event.target;
+  if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || !(input instanceof HTMLInputElement)
+    || input.name === 'deskLink') return;
+  event.preventDefault();
+  input.form?.requestSubmit();
+});
 
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-open-dialog]")) {
   const dialog = document.getElementById(button.dataset.openDialog ?? '');
   if (!(dialog instanceof HTMLDialogElement)) continue;
-  button.addEventListener("click", () => dialog.showModal());
+  button.addEventListener('click', event => { dialog.showModal(); event.preventDefault(); });
   dialog.addEventListener("close", () => button.focus());
 }
 
@@ -29,6 +39,18 @@ for (const form of document.querySelectorAll<HTMLFormElement>('[data-confirm-dia
 const initialFocus = document.querySelector<HTMLElement>('[data-error-focus]')
   ?? document.querySelector<HTMLElement>('[data-entry-focus]');
 initialFocus?.focus();
+const lineField = document.querySelector<HTMLTextAreaElement>('textarea[data-error-line]');
+if (lineField) {
+  const lines = lineField.value.split('\n');
+  const index = Number(lineField.dataset.errorLine) - 1;
+  if (lines[index] !== undefined) {
+    const start = lines.slice(0, index).reduce((offset, line) => offset + line.length + 1, 0);
+    lineField.focus();
+    lineField.setSelectionRange(start, start + lines[index].length);
+    lineField.closest('.field')?.scrollIntoView({ block: 'center' });
+  }
+}
+
 
 const mobileMenu = document.querySelector<HTMLDetailsElement>('.mobile-nav');
 const confirmationCancel = document.querySelector<HTMLButtonElement>('[data-confirmation-cancel]');
@@ -74,12 +96,10 @@ function markCurrentSection() {
 }
 
 function revealLinkedShift() {
-  const target = document.getElementById(location.hash.slice(1));
-  const archive = target?.closest<HTMLDetailsElement>('details[data-shift-history]');
-  if (!target || !archive || archive.open) return;
-  archive.open = true;
-  target.focus({ preventScroll: true });
-  target.scrollIntoView();
+  const legacy = /^#shift-([1-9]\d{0,9})$/.exec(location.hash);
+  if (location.pathname === '/dispo' && legacy && !document.getElementById(legacy[0].slice(1))) {
+    location.replace(planningShiftPath(legacy[1]));
+  }
 }
 
 function updateLocation() {

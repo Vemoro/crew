@@ -131,8 +131,9 @@ test('Vorhandene Nachweise werden nur nach Bestätigung ihres aktuellen Stands e
   assert.equal(exportResult.exitCode, 0);
   assert.equal(await readFile(join(output, 'nachweis-1.pdf'), 'utf8'), winner);
   const ligatures = 'ﬃ'.repeat(34);
-  assert.equal((await visit('/qualifikation', staff, { name: ligatures, formContext })).status, 303);
-  const legacy = (await pool.query('SELECT id,name FROM qualifications WHERE name=$1', ['ffi'.repeat(34)])).rows[0];
+  assert.equal((await visit('/qualifikation', staff, { name: ligatures, formContext })).status, 422);
+  const legacy = (await pool.query(`INSERT INTO qualifications(id,person,name,valid_until)
+    VALUES ((SELECT max(id)+1 FROM qualifications),$1,$2,'') RETURNING id,name`, [mira.id, 'ffi'.repeat(34)])).rows[0];
   assert.equal(legacy.name.length, 102);
   assert.match(await (await visit(`/?nachweis=${legacy.id}`, staff)).text(), /Nachweis bearbeiten: ffi/);
   assert.equal((await visit('/qualifikation', staff, {

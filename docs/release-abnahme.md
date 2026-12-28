@@ -14,4 +14,8 @@ Halte Commit, Laufzeitversion, isolierte Prüfstände und Datum fest. Verknüpfe
 | Öffentliche Auslieferung | Git-Historie, Issues, PRs, Beispiele, Auslieferungsdateien und Prüfnachweise auf veröffentlichbare Inhalte kontrollieren. Lizenz und zugehörigen Quellstand prüfen. |
 | Freigabe | Abnahme am Kandidatenstand dokumentieren. Merge, Tag, Release und eine Änderung der Repository-Sichtbarkeit erfordern die ausdrückliche Freigabe der Maintainer. |
 
+## Freigabe eines OCI-Images
+
+Wenn zum Release ein OCI-Image veröffentlicht werden soll, ergänze den verpflichtenden [OCI-Nachweis](oci.md#oci-kandidat-und-veröffentlichung). Er ordnet Scan, vollständigen Installations- und Wiederanlauftest, Quellarchiv, Release-Commit und unveränderten Image-Digest eindeutig zu. Prüfe nach der Paketfreigabe den anonymen Pull per Digest. Der Quellpaket- und Anwendungsnachweis bleiben verpflichtend.
+
 [Entwicklung](entwicklung.md#änderungen-prüfen) · [Quellpaket](quellpaket.md) · [Versionshinweise](../CHANGELOG.md)

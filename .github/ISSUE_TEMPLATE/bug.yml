@@ -1,5 +1,5 @@
-name: Fehler melden
-description: Einen beobachteten Fehler so beschreiben, dass das Crew-Team ihn nachstellen kann.
+name: Fehler melden / Report a bug
+description: Einen beobachteten Fehler so beschreiben, dass das Crew-Team ihn nachstellen kann. Describe a bug so the Crew team can reproduce it.
 title: "[Fehler] "
 labels: ["bug"]
 body:
@@ -8,42 +8,44 @@ body:
       value: |
         Prüfe zuerst die [vorhandenen Issues](https://github.com/Vemoro/crew/issues).
         Verwende fiktive oder anonymisierte Angaben. Entferne Zugangsdaten und personenbezogene Daten auch aus Logs und Screenshots.
+
+        Check the [existing issues](https://github.com/Vemoro/crew/issues) first. Use fictional or anonymized data. Remove credentials and personal information from logs and screenshots. [Private security reporting](https://github.com/Vemoro/crew/blob/main/SECURITY.en.md)
   - type: input
     id: tested-version
     attributes:
-      label: Getesteter Stand
-      description: "Pflichtangabe. Nenne das Release oder den Commit, auf dem der Fehler auftrat."
-      placeholder: "Beispiel: Commit a1b2c3d"
+      label: Getesteter Stand / Tested version
+      description: "Pflichtangabe. Nenne das Release oder den Commit, auf dem der Fehler auftrat. Enter the affected release or commit."
+      placeholder: "Beispiel / Example: Commit a1b2c3d"
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
-      label: Schritte zum Nachstellen
-      description: "Pflichtangabe. Beschreibe die Ausgangssituation und die Schritte in ihrer Reihenfolge."
+      label: Schritte zum Nachstellen / Steps to reproduce
+      description: "Pflichtangabe. Beschreibe die Ausgangssituation und die Schritte in ihrer Reihenfolge. Describe the starting state and the steps in order."
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: Erwartetes Verhalten
-      description: "Pflichtangabe. Was hättest du nach diesen Schritten erwartet?"
+      label: Erwartetes Verhalten / Expected behavior
+      description: "Pflichtangabe. Was hättest du nach diesen Schritten erwartet? What did you expect to happen?"
     validations:
       required: true
   - type: textarea
     id: actual
     attributes:
-      label: Beobachtetes Verhalten
-      description: "Pflichtangabe. Was ist stattdessen passiert?"
+      label: Beobachtetes Verhalten / Actual behavior
+      description: "Pflichtangabe. Was ist stattdessen passiert? What happened?"
     validations:
       required: true
   - type: input
     id: environment
     attributes:
-      label: Browser und Bildschirmgröße
-      description: "Optional. Ergänze Browser, Version und Bildschirmgröße, wenn sie für den Fehler relevant sind."
+      label: Browser und Bildschirmgröße / Browser and viewport
+      description: "Optional. Ergänze Browser, Version und Bildschirmgröße, wenn sie für den Fehler relevant sind. Include the browser, version, and viewport if relevant."
   - type: textarea
     id: details
     attributes:
-      label: Weitere Angaben
-      description: "Optional. Ergänze bereinigte Fehlermeldungen, Logs oder Screenshots."
+      label: Weitere Angaben / Additional details
+      description: "Optional. Ergänze bereinigte Fehlermeldungen, Logs oder Screenshots. Add sanitized errors, logs, or screenshots."

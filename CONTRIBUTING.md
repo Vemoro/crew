@@ -1,5 +1,7 @@
 # An Crew mitwirken
 
+Deutsch · [English](CONTRIBUTING.en.md)
+
 Du kannst Abläufe mit Beispieldaten testen, Fehler melden, die Doku verbessern oder an einer Funktion mitarbeiten.
 
 ## Fehler und Vorschläge

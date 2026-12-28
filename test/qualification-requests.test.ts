@@ -77,7 +77,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   await visit("/dispo/nachforderung", admin, { ...requested, person: 3, name: "Funk", note: "Zweites synthetisches Konto" }, 303);
   const taskPage = (await visit("/", mira)).html;
   const applyName = (name: string, html = taskPage) => {
-    const links = Array.from(html.matchAll(/href="(\/\?nachforderung=[a-f0-9]{64}#qualifikation-einreichen)" aria-label="Bezeichnung übernehmen: ([^"]+)"/g));
+    const links = Array.from(html.matchAll(/href="(\/\?nachforderung=[a-f0-9]{64}#qualifikation-einreichen)" aria-label="(?:Bezeichnung übernehmen|Nachweis bearbeiten für Aufgabe): ([^"]+)"/g));
     const link = links.find(([, , label]) => label === name)?.[1];
     assert.ok(link);
     return link;
@@ -89,14 +89,21 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   const prepared = (await visit(southUrl, mira)).html;
   assert.match(prepared, /name="name" value="einweisung süd"/);
   assert.match(prepared, /name="validUntil" value=""/);
-  assert.match((await visit(requestUrl, mira)).html, /name="name" value="funk"/);
-  assert.match((await visit(requestUrl, mira)).html, /name="name" value="funk"/);
+  const taskReplacement = (await visit(requestUrl, mira)).html;
+  const taskForm = taskReplacement.split('<section id="qualifikation-einreichen"')[1]?.split('</section>')[0] ?? '';
+  assert.match(taskForm, /<form\b[^>]*action="\/qualifikation#nachweis-hinweis"/);
+  assert.match(taskReplacement, /<h3>Nachweis bearbeiten: funk<\/h3>/);
+  assert.match(taskReplacement, /name="qualification" value="1"/);
+  assert.match(taskReplacement, /name="revision" value="1"/);
+  assert.doesNotMatch(taskReplacement, /name="name" value="funk"/);
   const neutral = (html: string) => {
     assert.match(html, /Diese Nachforderung ist nicht verfügbar/);
     assert.match(html, /name="name" value=""/);
+    assert.doesNotMatch(html, /id="nachweis-formular"/);
   };
   neutral((await visit(requestUrl, other)).html);
   neutral((await visit(requestUrl, pending)).html);
+  neutral((await visit(requestUrl, await login("mira@example.test"))).html);
   neutral((await visit("/?nachforderung=funk", mira)).html);
   assert.deepEqual(await snapshot(), before);
   assert.match((await visit("/", mira)).html, /Nachweis angefordert[\s\S]+Bitte den neuen Nachweis/);
@@ -145,9 +152,10 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   assert.doesNotMatch((await visit("/", mira)).html, /Fehlende geprüfte Nachweise:/);
   await db.query("UPDATE shifts SET cancelled_at=NULL WHERE id=1");
   await db.query("UPDATE shifts SET starts=$1 WHERE id=1", [new Date(Date.now() - 3600000).toISOString()]);
-  assert.doesNotMatch((await visit("/", mira)).html, /Fehlende geprüfte Nachweise:/);
+  assert.match((await visit("/", mira)).html, /Als Nächstes<\/h2>[\s\S]+Läuft<\/span>[\s\S]+Fehlende geprüfte Nachweise: funk<\/p>/);
   assert.match((await visit("/dispo", admin)).html, /Besetzung prüfen\. Fehlende geprüfte Nachweise: funk/);
   await db.query("UPDATE shifts SET ends=$1 WHERE id=1", [new Date(Date.now() - 10000).toISOString()]);
+  assert.doesNotMatch((await visit("/", mira)).html, /Fehlende geprüfte Nachweise:/);
   assert.doesNotMatch((await visit("/dispo", admin)).html, /Besetzung prüfen\. Fehlende geprüfte Nachweise/);
   await db.query("UPDATE shifts SET starts='2099-01-01T10:00:00.000Z',ends='2099-01-01T12:00:00.000Z' WHERE id=1");
   const replacement = new FormData();
@@ -174,9 +182,10 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   const reopened = applyName("funk", (await visit("/", mira)).html);
   assert.notEqual(reopened, requestUrl);
   neutral((await visit(requestUrl, mira)).html);
-  assert.match((await visit(reopened, mira)).html, /name="name" value="funk"/);
+  assert.match((await visit(reopened, mira)).html, /<h3>Nachweis bearbeiten: funk<\/h3>/);
   const adminContext = profileFormContext((await visit("/dispo", admin)).html);
   await visit("/dispo/nachforderung-zuruecknehmen", admin, { person: 2, name: "funk", revision: 2, formContext: adminContext }, 303);
+  neutral((await visit(reopened, mira)).html);
 
   await db.query("DELETE FROM qualification_requests WHERE person=2 AND name='einweisung süd'");
   for (let index = 1; index <= 28; index++) await submitQualification(db, 2, `synthetisch ${index}`, "", null);

@@ -1,11 +1,45 @@
+import { createHash } from 'node:crypto';
 import { first, type Query } from './db';
-import { EvidenceInputError, QualificationEditError, requireInput } from './inputs';
+import { EvidenceInputError, QualificationEditError, qualificationName, requireInput } from './inputs';
+import { isLegacyQualification, newQualificationName } from './qualification-names';
+import { reviewStaffFilter } from './staff-filters';
 
 export interface Qualification {
   id: number; person: number; name: string; valid_until: string; verified: number; revision: number; has_evidence: boolean;
 }
 
-export interface QualificationRequest { name: string; note: string; state: 'open' | 'submitted' | 'done' | 'withdrawn'; revision: number }
+export interface QualificationRequest { name: string; note: string; state: 'open' | 'submitted' | 'replacement_required' | 'done' | 'withdrawn'; revision: number }
+
+export const qualificationRequestUnavailable = 'Diese Nachforderung ist nicht mehr verfügbar.';
+
+export function qualificationReviewLocation({ id, person }: Pick<Qualification, 'id' | 'person'>, filter?: FormDataEntryValue | null) {
+  const params = new URLSearchParams({ profil:String(person), nachweis:String(id) });
+  const staffFilter = reviewStaffFilter(filter);
+  if (staffFilter) params.set('personalfilter',staffFilter);
+  return `/dispo?${params}#nachweis-${id}`;
+}
+
+export function qualificationRequestKey(context: string, request: Pick<QualificationRequest, 'name' | 'revision'>) {
+  return createHash('sha256').update('crew-request-name\0').update(JSON.stringify([context, request.name, request.revision])).digest('hex');
+}
+
+export async function requireOpenQualificationRequest(db: Query, person: number, target: string | number,
+  context: FormDataEntryValue | null, key: FormDataEntryValue | null) {
+  requireInput(typeof context === 'string' && typeof key === 'string', qualificationRequestUnavailable);
+  const name = typeof target === 'number'
+    ? '(SELECT get_name.name FROM qualifications get_name WHERE id=$2 AND person=$1)'
+    : 'ANY($2::text[])';
+  const candidates = typeof target === 'number' ? target : [target, qualificationName(target)];
+  const requests = await db.query<Pick<QualificationRequest, 'name' | 'revision'>>(`SELECT name,revision
+    FROM qualification_requests WHERE person=$1 AND name=${name} AND state='open'`, [person, candidates]);
+  const request = requests.rows.find(value => qualificationRequestKey(context, value) === key);
+  requireInput(request, qualificationRequestUnavailable);
+  if (typeof target === 'string') {
+    const name = isLegacyQualification(request.name) ? target : newQualificationName(target);
+    requireInput(name === request.name, qualificationRequestUnavailable);
+  }
+  return request.name;
+}
 
 const nextId = `(SELECT greatest(coalesce((SELECT max(id) FROM qualifications),0),greatest)+1
   FROM erased_ids WHERE kind='qualifications')`;
@@ -20,7 +54,7 @@ async function requirePlace(db: Query, person: number, name: string, message: st
 }
 
 async function submitRequest(db: Query, person: number, name: string) {
-  await db.query(`UPDATE qualification_requests SET state='submitted' WHERE person=$1 AND name=$2 AND state='open'`, [person, name]);
+  await db.query(`UPDATE qualification_requests SET state='submitted' WHERE person=$1 AND name=$2 AND state IN ('open','replacement_required')`, [person, name]);
 }
 
 export async function submitQualification(db: Query, person: number, name: string, validUntil: string, evidence: Buffer | null) {
@@ -46,12 +80,16 @@ export async function replaceQualification(db: Query, person: number, id: number
   await submitRequest(db, person, changed.name);
 }
 
-export async function reviewQualification(db: Query, id: number, revision: number, verified: number) {
-  const entry = await first<Qualification>(db, `UPDATE qualifications SET verified=$1,revision=revision+1
-    WHERE id=$2 AND revision=$3 AND verified<>$1 RETURNING person,name`, [verified, id, revision]);
+export async function reviewQualification(db: Query, id: number, revision: number, verified: number, today: string) {
+  const entry = await first<Pick<Qualification, 'id' | 'person' | 'name' | 'valid_until'>>(db, `UPDATE qualifications SET verified=$1,revision=revision+1
+    WHERE id=$2 AND revision=$3 AND verified<>$1 RETURNING id,person,name,valid_until`, [verified, id, revision]);
   requireInput(entry, 'Der Nachweis hat sich geändert. Bitte öffne und prüfe den aktuellen Eintrag.');
-  if (verified) await db.query(`UPDATE qualification_requests SET state='done'
-    WHERE person=$1 AND name=$2 AND state='submitted'`, [entry.person, entry.name]);
+  if (!verified) return entry;
+  const expired = Boolean(entry.valid_until && entry.valid_until < today);
+  await db.query(`UPDATE qualification_requests SET state=$3,revision=revision+$4
+    WHERE person=$1 AND name=$2 AND state='submitted'`,
+    [entry.person, entry.name, expired ? 'replacement_required' : 'done', expired ? 1 : 0]);
+  return entry;
 }
 
 export async function requestQualification(db: Query, person: number, name: string, note: string) {
@@ -66,6 +104,6 @@ export async function requestQualification(db: Query, person: number, name: stri
 
 export async function withdrawQualificationRequest(db: Query, person: number, name: string, revision: number) {
   const updated = await db.query(`UPDATE qualification_requests SET state='withdrawn'
-    WHERE person=$1 AND name=$2 AND revision=$3 AND state='open'`, [person, name, revision]);
+    WHERE person=$1 AND name=$2 AND revision=$3 AND state IN ('open','replacement_required')`, [person, name, revision]);
   requireInput(updated.rowCount === 1, 'Die Nachforderung hat sich geändert. Prüfe den aktuellen Stand im Profil.');
 }
