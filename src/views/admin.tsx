@@ -5,7 +5,7 @@ import { CancelPlanningShift, cancelPlanningShiftPage } from './cancel-planning-
 import { planningEvents, planningTemplates, type NamedReply, type PlanningShift } from '../server/dispo-read';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
-import { readStaffFilters, reviewStaffFilter, staffFilterQuery } from '../server/staff-filters';
+import { prepareStaffFilters, reviewStaffFilter } from '../server/staff-filters';
 import { readDatabaseTime, rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import type { DeskDraft } from '../server/desk-projects';
@@ -295,27 +295,32 @@ function NewEvent({ open, formContext, failure, desk, existing }: {
 
 export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions, readingTime?: Date) {
   const now = readingTime?.toISOString() ?? await readDatabaseTime(db);
-  const staffFilters = readStaffFilters(filters);
-  const { query, status, proofPending } = staffFilters;
+  const { filters: staffFilters, qualificationError, qualificationKey, originalKey, listFilter } = prepareStaffFilters(filters);
+  const { query, status, proofPending, qualification } = staffFilters;
+  const today = localCalendarDate(new Date(now), timezone);
+  const filterProofs = proofPending || qualificationKey !== '';
   const [staff,events,templates] = await Promise.all([
     rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
-      CASE WHEN $1 AND EXISTS (
+      CASE WHEN ($1 OR $2::text<>'') AND (NOT $1 OR EXISTS (
         SELECT 1 FROM qualification_requests request WHERE request.person=people.id AND request.state='submitted'
-      ) THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
-      FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`, [proofPending]),
+      )) AND ($2='' OR EXISTS (
+        SELECT 1 FROM qualifications q WHERE q.person=people.id AND q.name IN ($2,$4) AND q.verified=1
+          AND (q.valid_until='' OR (q.valid_until >= $3 AND q.valid_until ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+            AND pg_input_is_valid(q.valid_until,'date')))
+      )) THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
+      FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`,
+      [proofPending, qualificationKey, today, originalKey]),
     planningEvents(db, now, timezone), planningTemplates(db, filters),
   ]);
   const shifts = events.flatMap(event => event.shifts);
   const needle = query.toLocaleLowerCase('de-DE');
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
-    (!proofPending || person.proofs !== null) &&
+    (!filterProofs || person.proofs !== null) &&
     (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
   const reviewTarget = filters?.get('nachweis') ?? undefined;
-  const listFilter = staffFilterQuery(staffFilters);
   const onlyFree = !failure && filters?.get('plaetze') === 'frei';
   const conflictBase = onlyFree ? planningPath(listFilter) : '';
   const reviewFilter = reviewStaffFilter(filters?.get('personalfilter'));
-  const today = localCalendarDate(new Date(now), timezone);
   const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,{
     failure: failure?.person === person.id ? failure : undefined, selected: person.id === openPerson,
     reviewTarget: person.id === openPerson ? reviewTarget : undefined,
@@ -342,7 +347,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       {!onlyFree && event.has_history && <p><a className="planning-link" href={planningHistoryPath(event.id)}>Frühere und zurückgenommene Schichten</a></p>}</article>;
   }));
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
-  return page({ user, formContext, title: 'Disposition', adminSectionPath: onlyFree ? '' : undefined, children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
+  return page({ user, formContext, title: 'Disposition', adminSectionPath: onlyFree || qualification ? '' : undefined, children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
     {failure?.event && (failure.type === 'reference'
       ? <p><a href={`#${failure.field === 'reference' ? 'reference-input' : 'event-reference'}-${failure.event}`}>Zur externen Referenz mit der Fehlermeldung</a></p>
       : <p><a href={`#event-${failure.event}`}>{failure.type === 'correction' ? 'Zur Korrektur' : 'Zum Schichtformular'} mit der Fehlermeldung</a></p>)}
@@ -351,7 +356,8 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     {newEventFailure && <p><a href="#neuer-einsatz">Zum Einsatzformular mit der Fehlermeldung</a></p>}
     <div className="overview"><div><span className="muted">Bewerbungen in Prüfung</span><strong>{staff.filter(p => p.status === 'pending').length}</strong></div>
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
-    <Box title="Personal" id="personal">{(staff.length > 0 || proofPending) && <StaffFilters {...staffFilters} onlyFree={onlyFree}/>}
+    <Box title="Personal" id="personal">{(staff.length > 0 || proofPending || qualification) &&
+      <StaffFilters {...staffFilters} onlyFree={onlyFree} qualificationError={qualificationError}/>}
       {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar.</p>}
       {people.length ? <ul className="items">{people}</ul> : <Empty>{proofPending ? 'Keine Personen mit Nachweis in Prüfung passen zu den Filtern.'
         : staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>

@@ -23,6 +23,7 @@ import { shiftCapacityPath } from './planning';
 import { submitUnavailableDay, UnavailableDayError, unavailableDayPath } from './unavailable-days';
 import { getShiftReplacement, submitShiftReplacement } from './shift-replacement-route';
 import { servePersonalHistory } from './staff-history-route';
+import { staffFilterPath, staffFilterSubmission } from './staff-filters';
 import { personalHistoryPath } from '../views/staff-responses';
 import { webConfig } from './web-config';
 
@@ -321,6 +322,10 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         return redirect(result.destination, result.cookies);
       }
       requireInput(session, 'Bitte melde dich an.');
+      if (path === staffFilterPath && user?.role === 'admin') {
+        const submitted = staffFilterSubmission(form);
+        return submitted.location ? redirect(submitted.location) : get('/dispo', user, formSessionContext(session), submitted.params);
+      }
       if (path === replacementPath) {
         const result = await submitShiftReplacement(pool, session, form, timezone, secret);
         return result.status === undefined ? redirect(result.location) : respond(result.body, result.status);
