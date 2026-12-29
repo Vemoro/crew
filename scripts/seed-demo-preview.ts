@@ -1,16 +1,17 @@
 import { createPerson } from '../src/server/auth';
 import { createPool, first, writeTransaction } from '../src/server/db';
-import { verifyPasswordLength } from '../src/server/inputs';
+import { demoDatabase, demoEmail, setupPreviewBinding } from '../src/server/demo-preview';
+import { webConfig } from '../src/server/web-config';
 
-const name = 'crew_demo_preview';
-const password = process.env.CREW_DEMO_PREVIEW_PASSWORD;
+const name = demoDatabase;
+const { demo, origin } = webConfig(process.env);
+const secret = process.env.CREW_AUTH_SECRET ?? '';
 if (process.env.PGDATABASE !== name || process.env.PGHOST !== 'postgres' || process.env.DATABASE_URL || process.env.CREW_REGISTRATION !== 'paused'
   || process.env.CREW_DEMO_SEED !== name) {
   throw new Error('Das Skript benötigt eine ausdrücklich ausgewählte, isolierte Crew-Vorschaudatenbank.');
 }
-if (!password) throw new Error('CREW_DEMO_PREVIEW_PASSWORD fehlt.');
-verifyPasswordLength(password);
-const passwordHash = await Bun.password.hash(password);
+if (!demo) throw new Error('CREW_DEMO_PREVIEW muss für die Auswahl der Vorschau gesetzt sein.');
+const passwordHash = await Bun.password.hash(demo.password);
 
 const pool = createPool();
 try {
@@ -21,8 +22,9 @@ try {
         AND NOT EXISTS(SELECT 1 FROM sqlite_import) AND NOT EXISTS(SELECT 1 FROM erased_ids WHERE greatest<>0) AS empty`);
     if (target?.name !== name || !target.empty) throw new Error('Die Crew-Vorschaudatenbank ist nicht neu und leer.');
 
-    const person = await createPerson(db, 'mira@example.test', 'Mira Beispiel', passwordHash, 'staff');
+    const person = await createPerson(db, demoEmail, 'Mira Beispiel', passwordHash, 'staff');
     await db.query("UPDATE people SET status='active' WHERE id=$1", [person.id]);
+    await setupPreviewBinding(db, secret, origin, demo.generation, person.auth_id);
     const event = await first<{ id: number }>(db, `INSERT INTO events(title,location,instructions)
       VALUES ('Stadtfest West','Musterhalle','Treffpunkt Tor 4') RETURNING id`);
     if (!event) throw new Error('Das Demo-Ereignis konnte nicht angelegt werden.');

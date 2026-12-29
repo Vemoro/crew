@@ -56,7 +56,7 @@ demo_compose up --no-build -d
 
 Setze eine eigene kleine VM oder einen separaten Container-Host mit eigener Firewall, eigener Demo-Origin, eigener PostgreSQL-Instanz und neuen Zugangs- und Sitzungsschlüsseln auf. Verwende einen eigenen Host ohne produktive Dienste, gemeinsame Volumes, Datenbankrouten zu Produktion oder fremde Zugangsdaten. Nur der HTTPS-Proxy ist öffentlich erreichbar. PostgreSQL und das Crew-Backend sind vom öffentlichen Netz aus unerreichbar. Sperre ausgehende Verbindungen des laufenden Demo-Stacks außer den ausdrücklich benötigten internen Verbindungen. Halte Desk und andere Anbindungen abgeschaltet und setze `CREW_REGISTRATION=paused`.
 
-Die folgenden Befehle und die Nginx-Beispielkonfiguration zeigen die Loopback-Variante. Für eine lokal erprobte Alternative mit internem Docker-Netz je Demo-Generation brauchst du eine eigene Compose-Ergänzung. Sie entfernt die veröffentlichten Crew-Ports, bindet Crew und PostgreSQL an das interne Netz und verbindet Nginx damit. Nginx hängt zusätzlich an einem separaten Zugangsnetz und erhält in jedem Backend-Netz eine feste Quelladresse. Vergib je Generation eine eindeutige Backend-Adresse oder einen eindeutigen Netzwerkalias, zum Beispiel `crew-demo-a` und `crew-demo-b`. Setze `proxy_pass` auf das eindeutige Ziel der gewählten Generation und `CREW_TRUSTED_PROXY` auf die Nginx-Quelladresse in deren Backend-Netz. Prüfe `/ready` innerhalb des Backend-Netzes. Prüfe am Zielhost auch IPv6 und mögliche ausgehende Verbindungen. [Interne Compose-Netze](https://docs.docker.com/reference/compose-file/networks/#internal)
+Die folgenden Befehle und die Nginx-Beispielkonfiguration zeigen die Loopback-Variante. Für eine lokal erprobte Alternative mit internem Docker-Netz je Demo-Generation brauchst du eine eigene Compose-Ergänzung. Sie entfernt die veröffentlichten Crew-Ports, bindet Crew und PostgreSQL an das interne Netz und verbindet Nginx damit. Nginx hängt zusätzlich an einem separaten Zugangsnetz und erhält in jedem Backend-Netz eine feste Quelladresse. Vergib je Generation eine eindeutige Backend-Adresse oder einen eindeutigen Netzwerkalias, zum Beispiel `crew-demo-a` und `crew-demo-b`. Setze das Ziel des Upstreams in der Nginx-Richtlinie auf die gewählte Generation und `CREW_TRUSTED_PROXY` auf die Nginx-Quelladresse in deren Backend-Netz. Prüfe `/ready` innerhalb des Backend-Netzes. Prüfe am Zielhost auch IPv6 und mögliche ausgehende Verbindungen. [Interne Compose-Netze](https://docs.docker.com/reference/compose-file/networks/#internal)
 
 Erzeuge für die öffentliche Vorschau ein **neues** Projekt mit eigenem Volume und neuen Schlüsseln. Verwende das geprüfte Crew-Quellarchiv und eine separate vertrauenswürdige Kopie des Crew-Repositorys mit der [Compose-Ergänzung](demo/compose.preview.yaml) und dem [synthetischen Startdatensatz](../scripts/seed-demo-preview.ts). Der Startdatensatz legt nur das Poolkonto `mira@example.test` an.
 
@@ -67,11 +67,13 @@ preview() {
   docker compose --env-file /dev/null -p "$demo_project" \
     -f "$PWD/compose.yaml" -f "$crew_repo/docs/demo/compose.preview.yaml" "$@"
 }
-preview up --build -d
-preview exec crew bun run migrate
-IFS= read -r -s -p 'Neues Passwort für das synthetische Poolkonto: ' CREW_DEMO_PREVIEW_PASSWORD
+
+export CREW_DEMO_GENERATION="$(openssl rand -hex 16)"
+IFS= read -r -s -p 'Privates Kennwort für das synthetische Poolkonto: ' CREW_DEMO_PREVIEW_PASSWORD
 printf '\n'
 export CREW_DEMO_PREVIEW_PASSWORD
+preview up --build -d
+preview exec crew bun run migrate
 CREW_DEMO_SEED=crew_demo_preview preview run --rm -T --no-deps \
   -e CREW_DEMO_SEED -e CREW_DEMO_PREVIEW_PASSWORD \
   -v "$crew_repo/scripts/seed-demo-preview.ts:/app/scripts/seed-demo-preview.ts:ro" \
@@ -79,17 +81,21 @@ CREW_DEMO_SEED=crew_demo_preview preview run --rm -T --no-deps \
 unset CREW_DEMO_PREVIEW_PASSWORD
 ~~~
 
-Die Ergänzung pausiert die Registrierung, deaktiviert Desk und verwendet die separate Datenbank `crew_demo_preview`. Das Skript setzt eine leere Datenbank mit diesem Namen, den vorgesehenen Compose-Datenbankdienst und die ausdrückliche Auswahl voraus. Der Befehl verweigert die Wiederholung im selben Bestand. Widerrufe nach der Vorabnahme die Testsitzungen und prüfe, dass das eine aktive Konto die Rolle `staff` hat. [Sitzungswiderruf beim Wiederanlauf](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel)
+Die Ergänzung aktiviert die Vorschau, pausiert die Registrierung, deaktiviert Desk und verwendet die separate Datenbank `crew_demo_preview`. Das Skript setzt eine leere Datenbank mit diesem Namen, den vorgesehenen Compose-Datenbankdienst und die ausdrückliche Auswahl voraus. Es bindet den neuen Bestand an Origin, Sitzungsschlüssel, Generationskennung und das synthetische Poolkonto und verweigert die Wiederholung im selben Bestand. Das Kennwort bleibt beim Crew-Dienst. Verwahre Generationskennung und Kennwort für weitere Compose-Aufrufe mit den übrigen Betriebsvariablen geschützt. Die nächste Generation erhält eigene Werte. Widerrufe nach der Vorabnahme die Testsitzungen und prüfe, dass das eine aktive Konto die Rolle `staff` hat. [Sitzungswiderruf beim Wiederanlauf](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel)
 
-Die Demo zeigt Miras bestätigten Aufbau, die offene Einladung zum Abbau und 80 € erwartete Vergütung. Weise am Demo-Einstieg auf Beispieldaten, geteilten Zugang und schreibgeschützte Vorschau hin. Crew kann im Portal weiterhin Formulare anzeigen. Ein öffentlicher Betrieb setzt voraus, dass die Abnahme den gesperrten Aktionen eine verständliche Rückmeldung gibt.
+Die Demo zeigt Miras bestätigten Aufbau, die offene Einladung zum Abbau und 80 € erwartete Vergütung. „Personalportal ausprobieren“ öffnet eine eigene Sitzung im schreibgeschützten Portal. Ein Passwortformular steht am Demo-Einstieg nicht zur Verfügung. Crew kann im Portal weiterhin Formulare anzeigen. Ein öffentlicher Betrieb setzt voraus, dass die Abnahme den gesperrten Aktionen eine verständliche Rückmeldung gibt.
 
 ### Proxy für die Vorabnahme
 
-Binde [die Nginx-Richtlinie](demo/nginx-policy.conf) im `http`-Kontext ein. Übernimm folgenden Block im ausschließlich für die Demo vorgesehenen HTTPS-vHost. Das Ziel muss der isolierte Demo-Dienst sein. Ersetze den Port in `proxy_pass` durch den für diese Generation gewählten `CREW_PORT`. Der Proxy verwendet die eigene Client-Verbindung als Adressquelle und setzt die Werte von `X-Forwarded-Proto` und `X-Forwarded-For` selbst. Konfiguriere `CREW_ORIGIN` auf die Demo-Origin und `CREW_TRUSTED_PROXY` gemäß der [Crew-Proxy-Anleitung](installation.md#https-hinter-einem-reverse-proxy).
+Binde [die Nginx-Richtlinie](demo/nginx-policy.conf) im `http`-Kontext ein. Übernimm folgenden Block im ausschließlich für die Demo vorgesehenen HTTPS-vHost. Das Ziel muss der isolierte Demo-Dienst sein. Setze in der Richtlinie die Adresse des Upstreams und ersetze `CREW_DEMO_GENERATION_ERSETZEN` mit der Generationskennung aus der vorgesehenen Betriebsumgebung. Nginx muss das Modul `auth_request` enthalten. [Nginx-Modul](https://nginx.org/en/docs/http/ngx_http_auth_request_module.html) Der Proxy verwendet die eigene Client-Verbindung als Adressquelle und setzt die Werte von `X-Forwarded-Proto` und `X-Forwarded-For` selbst. Konfiguriere `CREW_ORIGIN` auf die Demo-Origin und `CREW_TRUSTED_PROXY` gemäß der [Crew-Proxy-Anleitung](installation.md#https-hinter-einem-reverse-proxy).
 
 ~~~nginx
 location / {
     error_page 403 = @crew_demo_read_only;
+    error_page 429 = @crew_demo_busy;
+    error_page 500 502 503 504 =503 @crew_demo_unavailable;
+    auth_request /_crew_demo_check;
+    auth_request_set $crew_demo_checked_generation $upstream_http_x_crew_demo_generation;
     if ($crew_demo_allowed = 0) { return 403; }
     limit_req_status 429;
     limit_req zone=crew_demo_login_ip burst=2 nodelay;
@@ -108,7 +114,33 @@ location / {
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto https;
     proxy_set_header X-Forwarded-For $remote_addr;
-    proxy_pass http://127.0.0.1:18080;
+    proxy_set_header X-Crew-Demo-Preview 1;
+    proxy_intercept_errors on;
+    proxy_pass $crew_demo_target;
+}
+
+location = /_crew_demo_check {
+    internal;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header Cookie "";
+    proxy_set_header X-Crew-Demo-Preview 1;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 3s;
+    proxy_pass http://crew_demo_backend/demo/check;
+}
+
+location @crew_demo_unavailable {
+    default_type text/plain;
+    charset utf-8;
+    return 503 "Die Crew-Vorschau ist gerade nicht verfügbar.";
+}
+
+location @crew_demo_busy {
+    default_type text/plain;
+    charset utf-8;
+    add_header Retry-After 10 always;
+    return 429 "Die Crew-Vorschau ist ausgelastet. Versuche es gleich erneut.";
 }
 
 location @crew_demo_read_only {
@@ -118,7 +150,7 @@ location @crew_demo_read_only {
 }
 ~~~
 
-Der vHost braucht zusätzlich TLS und ein enges Verbindungs- und Protokollierungskonzept. Das Regelwerk prüft Methode und ursprünglichen Pfad vor dem Weiterleiten. An- und Abmeldung bilden die einzigen erlaubten POST-Pfade. So bleiben die fachlichen Beispieldaten unverändert, obwohl Crew beim An- und Abmelden Sitzungen schreibt. Bei zu vielen fehlgeschlagenen Anmeldungen kann Crews Limit pro Konto auch korrekte Anmeldungen des geteilten Kontos blockieren. In 0.1.3.0 gilt das nach acht Fehlversuchen für ein Zeitfenster von 15 Minuten über alle IP-Adressen. Prüfe diese Wirkung vor einer Freigabe und lege fest, wer bei anhaltender Störung den Einstieg deaktiviert.
+Der vHost braucht zusätzlich TLS und ein enges Verbindungs- und Protokollierungskonzept. Das Regelwerk prüft Methode und ursprünglichen Pfad vor dem Weiterleiten. Start und Abmeldung der Demo-Sitzung bilden die einzigen erlaubten POST-Pfade. Crew verwendet intern die reguläre Anmeldung mit ihren Kontolimits. Nginx prüft die erwartete Generation über eine interne Anfrage ohne Browsercookie und ohne Anmeldedaten. Eine fehlende oder falsche Antwort schließt den Einstieg. Das gilt auch bei einem erreichbaren Backend mit anderer Generationskennung.
 
 ### Abnahme vor Freischaltung
 
@@ -136,7 +168,7 @@ Lege das Freigabeverfahren mit Host, Origin, Eigentümer, Budget, Erneuerungszei
 
 1. Starte die nächste Generation mit eigenem Datenbestand und Sitzungsschlüssel. Prüfe `/ready` direkt am Crew-Backend. Prüfe vor der Umschaltung über einen ausschließlich für die Abnahme erreichbaren Proxy-Zugang mit der vorgesehenen HTTPS-Origin. Gleiche dessen Backend-Ziel mit dem Inventar ab, melde dich als Poolmitglied an und prüfe die Beispieldaten.
 2. Halte die bisherige Generation für den Rückweg bereit. Sperre während des Wechsels den öffentlichen Demo-Einstieg. Prüfe die Zielkonfiguration mit `nginx -t`, bevor du den Demo-Proxy neu lädst. Prüfe nach dem Wechsel die neue Anmeldung und dass eine aus der alten Generation mitgebrachte Sitzung keine Schichtdetails anzeigen kann. Gib den Einstieg nach bestandener Probe wieder frei. [Nginx-Befehle](https://nginx.org/en/docs/switches.html)
-3. Schließe bei einer Rückschaltung zuerst den öffentlichen Demo-Einstieg. Wähle die bisherige Generation über ihre eigene Compose-Projektkennung und Betriebsumgebung und gleiche sie mit der Inventarliste ab. Führe für dieses Projekt `preview exec -T crew bun run admin invalidate-sessions` aus. Lade den Proxy erst nach bestätigtem Widerruf mit der geprüften früheren Konfiguration neu. Prüfe beide mitgebrachten Sitzungen und einen frischen Login. Scheitert die Probe, bleibt der Demo-vHost deaktiviert.
+3. Schließe bei einer Rückschaltung zuerst den öffentlichen Demo-Einstieg. Wechsel jeweils Upstream und Generationskennung zusammen. Wähle die bisherige Generation über ihre eigene Compose-Projektkennung und Betriebsumgebung und gleiche sie mit der Inventarliste ab. Führe für dieses Projekt `preview exec -T crew bun run admin invalidate-sessions` aus. Lade den Proxy erst nach bestätigtem Widerruf mit der geprüften früheren Konfiguration neu. Prüfe beide mitgebrachten Sitzungen und einen frischen Login. Scheitert die Probe, bleibt der Demo-vHost deaktiviert.
 
 Entferne alte Daten ausschließlich nach Ablauf der Rückfallfrist und Abgleich von Host, Projektkennung, Volume-ID und Compose-Projektlabel mit der Demo-Inventarliste. Verwende je Generation ein eigenes Volume und lösche anhand der bestätigten Inventareinträge.
 

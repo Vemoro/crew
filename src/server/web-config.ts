@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import { deskConfig } from "./desk-projects";
+import { demoConfig } from "./demo-preview";
 
 export function canonicalAddress(value: unknown) {
   if (typeof value !== "string") return "";
@@ -35,5 +36,6 @@ export function webConfig(env: NodeJS.ProcessEnv) {
   const registration = env.CREW_REGISTRATION || "open";
   if (!["open", "paused"].includes(registration)) throw new Error("CREW_REGISTRATION muss open oder paused sein.");
   const { config: desk } = deskConfig(env);
-  return { port, host, origin: address.origin, trustedProxy, registrationOpen: registration === "open", ...(desk && { desk }) };
+  const demo = demoConfig(env, address.origin, trustedProxy, registration, Boolean(desk));
+  return { port, host, origin: address.origin, trustedProxy, registrationOpen: registration === "open", ...(desk && { desk }), ...(demo && { demo }) };
 }

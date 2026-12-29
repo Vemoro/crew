@@ -5,6 +5,7 @@ import { getSessionCookie } from 'better-auth/cookies';
 import type { Pool, PoolClient } from 'pg';
 import { createAuth, createPerson, createTransactionAuth, crewCookiePrefix, replacePassword, verifyCredential, type Person } from './auth';
 import { first, writeTransaction, type Query } from './db';
+import { demoEmail, demoIdentity, demoStartPath } from './demo-preview';
 import { field, formSessionContext, requireFormSession } from './forms';
 import { InputError, PasswordChangeInputError, normalizeEmail, requireInput, verifyPasswordLength } from './inputs';
 import { clientAddress, type webConfig } from './web-config';
@@ -59,7 +60,7 @@ function authenticationHeaders(request: Request) {
   return headers;
 }
 
-export function createAccountActions(pool: Pool, authPool: Pool, { origin, trustedProxy }: ReturnType<typeof webConfig>) {
+export function createAccountActions(pool: Pool, authPool: Pool, { origin, trustedProxy, demo }: ReturnType<typeof webConfig>) {
   const secret = process.env.CREW_AUTH_SECRET ?? '';
   const auth = createAuth(authPool, origin, secret);
   const loginLimit = createLimit();
@@ -108,8 +109,10 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
       await changePassword(pool, prior, form, clientAddress(request.headers, peer, trustedProxy), passwordLimit, loginLimit);
       return { destination: '/anmelden', cookies: [] };
     }
-    const email = normalizeEmail(field(form, 'email', 254));
-    const password = form.get('password');
+    const preview = path === demoStartPath && demo;
+    if (path === demoStartPath) requireInput(preview, 'Die Vorschau ist nicht verfügbar.');
+    const email = preview ? demoEmail : normalizeEmail(field(form, 'email', 254));
+    const password = preview ? preview.password : form.get('password');
     requireInput(typeof password === 'string' && password.length <= 128, 'Anmeldedaten prüfen.');
     const clear = loginLimit.record(clientAddress(request.headers, peer, trustedProxy), email);
     if (path === '/registrieren') {
@@ -123,7 +126,10 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
       });
     }
     try {
-      const result = await writeTransaction(pool, db => signIn(db, request, email, password, prior, form, path === '/anmelden' ? shift : undefined));
+      const result = await writeTransaction(pool, async db => {
+        if (preview) requireInput(await demoIdentity(db, secret, origin, preview.generation, true), 'Die Vorschau ist nicht verfügbar.');
+        return signIn(db, request, email, password, prior, form, path === '/anmelden' || preview ? shift : undefined);
+      });
       clear();
       return result;
     } catch (error) {
