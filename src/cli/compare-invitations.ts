@@ -8,7 +8,7 @@ type Status = 'nur im Ziel' | 'nur in der Quelle' | 'anderer Einladungsversuch' 
 class CompareInputError extends Error {}
 
 const oldestSourceVersion = 7;
-const newestSourceVersion = 14;
+const newestSourceVersion = 15;
 const oldestTargetVersion = 6;
 
 function address(value: string | undefined) {

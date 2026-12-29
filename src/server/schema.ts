@@ -140,6 +140,7 @@ const migrations = [schema,
     day date NOT NULL,
     UNIQUE (person,day)
   )`,
+  `ALTER TABLE qualification_requests ADD COLUMN pdf_required boolean NOT NULL DEFAULT false`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {

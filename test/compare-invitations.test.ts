@@ -83,7 +83,7 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   assert.deepEqual(await Promise.all([stored(source.pool),stored(target.pool)]),original);
   assert.doesNotMatch(output(success),/mira@example.test|Mira Nord|Noa West|attempt|declined_at/);
 
-  const schemaNine = 'DROP TABLE placement_decisions; ALTER TABLE shifts DROP COLUMN predecessor; DROP TABLE IF EXISTS actual_shift_times; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=10';
+  const schemaNine = 'DROP TABLE placement_decisions; ALTER TABLE shifts DROP COLUMN predecessor; DROP TABLE IF EXISTS actual_shift_times; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=10';
   await source.pool.query(schemaNine);
   const targetCurrent=command(sourceUrl,targetUrl);
   assert.equal(targetCurrent.exitCode,1);
@@ -92,7 +92,7 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   await target.pool.query(schemaNine);
   assert.equal(output(command(sourceUrl,targetUrl)),output(success));
 
-  const schemaEight = 'DROP TABLE event_desk_projects; ALTER TABLE shifts DROP COLUMN IF EXISTS predecessor; DROP TABLE IF EXISTS placement_decisions; DROP TABLE IF EXISTS actual_shift_times; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=9';
+  const schemaEight = 'DROP TABLE event_desk_projects; ALTER TABLE shifts DROP COLUMN IF EXISTS predecessor; DROP TABLE IF EXISTS placement_decisions; DROP TABLE IF EXISTS actual_shift_times; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=9';
   const schemaSeven = 'ALTER TABLE responses DROP COLUMN withdrawn_from; DELETE FROM crew_schema WHERE version=8';
   await source.pool.query(schemaEight);
   const targetNine=command(sourceUrl,targetUrl);
@@ -122,12 +122,12 @@ test('Lesender Einladungsvergleich hält Vorgangskennung, Profilbereinigung und 
   await source.pool.query(schemaEight);
   await source.pool.query(schemaSeven);
   assert.equal(output(command(sourceUrl,targetUrl)),output(success));
-  await source.pool.query('INSERT INTO crew_schema VALUES(15)');
+  await source.pool.query('INSERT INTO crew_schema VALUES(16)');
   const unknownSource=command(sourceUrl,targetUrl);
   assert.equal(unknownSource.exitCode,1);
   assert.equal(output(unknownSource),'');
-  assert.match(unknownSource.stderr.toString(),/Crew-Schema 7 bis 14/);
-  await source.pool.query('DELETE FROM crew_schema WHERE version=15');
+  assert.match(unknownSource.stderr.toString(),/Crew-Schema 7 bis 15/);
+  await source.pool.query('DELETE FROM crew_schema WHERE version=16');
 
   const duplicate=new URL(source.url);
   duplicate.searchParams.set('application_name','comparison');

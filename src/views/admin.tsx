@@ -65,6 +65,8 @@ async function staffReview(db: Query, person: Staff, formContext: string, today:
           maxLength={100} required autoFocus={Boolean(nameError)} defaultValue={valueOf(values,'name')}/>}</Field>
         <Field title="Anforderung für das Personalportal" error={noteError}>{control => <textarea {...control} name="note"
           maxLength={1000} required autoFocus={Boolean(noteError)} defaultValue={valueOf(values,'note')}/>}</Field>
+        <Field title="PDF erforderlich">{control => <input {...control} type="checkbox" name="pdfRequired" value="yes"
+          defaultChecked={values?.get('pdfRequired') === 'yes'}/>}</Field>
         <Submit>Nachweis anfordern</Submit></Form></details>}
     {person.status !== 'active' ? <Form action="/dispo/freigabe"><Hidden name="person" value={person.id}/>
       <Hidden name="revision" value={person.application_revision}/><Hidden name="formContext" value={formContext}/>

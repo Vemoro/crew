@@ -102,6 +102,10 @@ Schema 14 ergänzt nicht verfügbare Tage im Personalprofil. Die vorhandene typi
 
 Für den Rückweg auf Schema 13 sperre den Zugriff und sichere den aktuellen Schema-14-Bestand getrennt. Stelle die Vorupdate-Sicherung auf einem getrennten Ziel mit der passenden Schema-13-Anwendung wieder her. Kläre vor Freigabe mit der Dispo, wie die seit dem Update erfassten und entfernten Tage geschützt berücksichtigt werden. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 15 ergänzt die optionale PDF-Pflicht für Nachforderungen. Vorhandene Nachforderungen bleiben ohne PDF-Pflicht. Prüfe nach erfolgreichem `/ready` mit einem synthetischen Poolprofil eine neue PDF-pflichtige Nachforderung, eine Einreichung ohne Datei und die Einreichung mit einer gültigen PDF.
+
+Für den Rückweg sperre den Zugriff und sichere den aktuellen Bestand getrennt. Stelle die Vorupdate-Sicherung mit der passenden Schema-14-Anwendung wieder her. Schema 14 kennt die PDF-Pflicht nicht. Gleiche mit der Dispo vor der Freigabe ab, welche Nachforderungen und Dateien sich seit der Sicherung geändert haben. [Sicherung und Wiederherstellung](sicherung.md)
+
 ### Wechsel zwischen 0.1.2.0 und 0.1.3.0
 
 Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennung. Verwende dieselbe Kennung beim neuen Quellstand mit `-p`. Übernimm die bisherige Betriebsumgebung einschließlich `.env` oder `--env-file`, gegebenenfalls vorhandene Compose-Ergänzungen und dasselbe PostgreSQL-Volume. Der Standard-Projektname kann sich beim Entpacken in ein neues Verzeichnis ändern.

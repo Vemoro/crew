@@ -23,7 +23,7 @@ async function readinessState(pool: Pool, authPool: Pool): Promise<ReadinessStat
         AND i.indkey[0:i.indnkeyatts-1] @> ARRAY[subject.attnum,person_column.attnum]
         AND i.indkey[0:i.indnkeyatts-1] <@ ARRAY[subject.attnum,person_column.attnum]
     ) SELECT (SELECT application_revision FROM people LIMIT 1),
-      (SELECT revision FROM qualification_requests LIMIT 1), (SELECT creation_request FROM events LIMIT 1),
+      (SELECT ROW(revision,pdf_required) FROM qualification_requests LIMIT 0), (SELECT creation_request FROM events LIMIT 1),
       (SELECT creator_auth_id FROM events LIMIT 1), (SELECT ROW(draft_request,predecessor) FROM shifts LIMIT 0),
       (SELECT ROW(shift,person,status,answers,revision,released_by_dispo,withdrawn_from) FROM responses LIMIT 0),
       (SELECT ROW(${sessionFields}) FROM auth_sessions LIMIT 0),

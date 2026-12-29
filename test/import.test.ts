@@ -74,6 +74,8 @@ test('SQLite-Import erhält Konten, Freigaben, Revisionen, Links, Zähler und PD
   assert.deepEqual(await first(target.pool, 'SELECT status,revision,answers FROM responses WHERE shift=11 AND person=5'),
     { status: 'assigned', revision: 3, answers: '["Tor 4"]' });
   assert.deepEqual(await first(target.pool, 'SELECT evidence,revision FROM qualifications WHERE id=12'), { evidence: proof, revision: 7 });
+  assert.deepEqual(await first(target.pool, "SELECT state,pdf_required FROM qualification_requests WHERE person=5 AND name='funk'"),
+    { state:'done', pdf_required:false });
   assert.equal((await seedPerson(target.pool, 'neu@example.test', 'Neu', password)).id, 41);
   assert.deepEqual(await first(target.pool, "INSERT INTO events (title,location) VALUES ('Neu','Halle') RETURNING id"), { id: 11 });
 

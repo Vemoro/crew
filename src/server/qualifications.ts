@@ -9,7 +9,9 @@ export interface Qualification {
   id: number; person: number; name: string; valid_until: string; verified: number; revision: number; has_evidence: boolean;
 }
 
-export interface QualificationRequest { name: string; note: string; state: 'open' | 'submitted' | 'replacement_required' | 'done' | 'withdrawn'; revision: number }
+export interface QualificationRequest {
+  name: string; note: string; state: 'open' | 'submitted' | 'replacement_required' | 'done' | 'withdrawn'; revision: number; pdf_required: boolean;
+}
 
 export function hasInvalidQualificationExpiry(value: string) {
   return value !== '' && !isCalendarDate(value);
@@ -62,12 +64,20 @@ async function requirePlace(db: Query, person: number, name: string, message: st
   requireInput(count && (count.existing || count.total < 30), message);
 }
 
+async function requireRequestedPdf(db: Query, person: number, name: string, evidence: Buffer | null) {
+  if (!evidence && await first(db, `SELECT 1 FROM qualification_requests
+    WHERE person=$1 AND name=$2 AND pdf_required AND state IN ('open','submitted','replacement_required')`, [person, name])) {
+    throw new EvidenceInputError('Reiche für diese Nachforderung eine neue PDF ein.');
+  }
+}
+
 async function submitRequest(db: Query, person: number, name: string) {
   await db.query(`UPDATE qualification_requests SET state='submitted' WHERE person=$1 AND name=$2 AND state IN ('open','replacement_required')`, [person, name]);
 }
 
 export async function submitQualification(db: Query, person: number, name: string, validUntil: string, evidence: Buffer | null) {
   await requirePlace(db, person, name, 'Alle 30 Plätze für Qualifikationen sind belegt oder durch Nachforderungen reserviert.');
+  await requireRequestedPdf(db, person, name, evidence);
   const created = await db.query(`INSERT INTO qualifications (id,person,name,valid_until,evidence)
     VALUES (${nextId},$1,$2,$3,$4) ON CONFLICT (person,name) DO NOTHING`, [person, name, validUntil, evidence]);
   if (created.rowCount !== 1) throw new QualificationEditError('Diese Qualifikation ist vorhanden. Wähle am Eintrag „Nachweis bearbeiten“.');
@@ -77,8 +87,9 @@ export async function submitQualification(db: Query, person: number, name: strin
 export async function replaceQualification(db: Query, person: number, id: number, revision: number, {
   validUntil, evidence, keep, unlimited,
 }: { validUntil: string; evidence: Buffer | null; keep: boolean; unlimited: boolean }) {
-  const current = await first<Pick<Qualification, 'valid_until'>>(db,
-    'SELECT valid_until FROM qualifications WHERE id=$1 AND revision=$2 AND person=$3 FOR UPDATE', [id, revision, person]);
+  const current = await first<Pick<Qualification, 'name' | 'valid_until'>>(db,
+    'SELECT name,valid_until FROM qualifications WHERE id=$1 AND revision=$2 AND person=$3 FOR UPDATE', [id, revision, person]);
+  if (current) await requireRequestedPdf(db, person, current.name, evidence);
   if (current && hasInvalidQualificationExpiry(current.valid_until) && Boolean(validUntil) === unlimited) {
     throw new EvidenceInputError('Gib ein gültiges Ablaufdatum ein oder wähle ausdrücklich „Unbegrenzt“.', 'validUntil');
   }
@@ -107,13 +118,14 @@ export async function reviewQualification(db: Query, id: number, revision: numbe
   return entry;
 }
 
-export async function requestQualification(db: Query, person: number, name: string, note: string) {
+export async function requestQualification(db: Query, person: number, name: string, note: string, pdfRequired = false) {
   requireInput(await first(db, `SELECT 1 FROM people WHERE id=$1 AND role='staff' AND status='active' AND access_suspended=0`, [person]),
     'Eine Nachforderung benötigt ein aktives Poolmitglied.');
   await requirePlace(db, person, name, 'Alle 30 Plätze dieses Poolprofils sind belegt oder durch Nachforderungen reserviert.');
-  const change = await db.query(`INSERT INTO qualification_requests (person,name,note,state) VALUES ($1,$2,$3,'open')
-    ON CONFLICT (person,name) DO UPDATE SET note=excluded.note,state='open',revision=qualification_requests.revision+1
-    WHERE qualification_requests.state IN ('done','withdrawn')`, [person, name, note]);
+  const change = await db.query(`INSERT INTO qualification_requests (person,name,note,state,pdf_required) VALUES ($1,$2,$3,'open',$4)
+    ON CONFLICT (person,name) DO UPDATE SET note=excluded.note,state='open',pdf_required=excluded.pdf_required,
+      revision=qualification_requests.revision+1
+    WHERE qualification_requests.state IN ('done','withdrawn')`, [person, name, note, pdfRequired]);
   requireInput(change.rowCount === 1, 'Für diesen Nachweis läuft bereits eine Nachforderung.');
 }
 
