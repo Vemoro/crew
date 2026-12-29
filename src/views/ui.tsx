@@ -110,8 +110,8 @@ export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;
 }
 
-export function Qualifications({ entries, today, reviewContext, editable = false, focusId, staffFilter }: {
-  entries: Qualification[]; today: string; reviewContext?: string; editable?: boolean; focusId?: number; staffFilter?: string;
+export function Qualifications({ entries, today, reviewContext, editable = false, downloadable = true, focusId, staffFilter }: {
+  entries: Qualification[]; today: string; reviewContext?: string; editable?: boolean; downloadable?: boolean; focusId?: number; staffFilter?: string;
 }) {
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
   return <ul className="items">{entries.map(q => <li key={q.id} id={reviewContext !== undefined ? `nachweis-${q.id}` : undefined}
@@ -119,7 +119,7 @@ export function Qualifications({ entries, today, reviewContext, editable = false
     data-entry-focus={q.id === focusId || undefined}><strong>{q.name}</strong>
     <span className="muted"><span>{q.verified ? 'Geprüft' : 'Prüfung offen'}</span>
       <QualificationValidity value={q.valid_until} today={today} adviseStaff={reviewContext !== undefined}/></span>
-    {q.has_evidence && <>{' '}<a href={reviewContext !== undefined ? `/nachweis/${q.id}/pruefung/${q.revision}` : `/nachweis/${q.id}`}
+    {downloadable && q.has_evidence && <>{' '}<a href={reviewContext !== undefined ? `/nachweis/${q.id}/pruefung/${q.revision}` : `/nachweis/${q.id}`}
       aria-label={`PDF herunterladen: ${q.name}`}>PDF herunterladen</a></>}
     {reviewContext !== undefined && <QualificationReview qualification={q} formContext={reviewContext} staffFilter={staffFilter}/>}
     {q.id === focusId && staffFilter && <p><a href={`/dispo?${staffFilter}#personal`}>Zur gefilterten Personalliste</a></p>}
@@ -151,8 +151,8 @@ export function Requests({ entries, actions }: { entries: QualificationRequest[]
     <p className="preserve">{request.note}</p>{actions?.(request,index)}</li>)}</ul> : null;
 }
 
-export function page({ user, formContext = '', registrationOpen = true, adminSectionPath, title, children }: {
-  user?: Person; formContext?: string; registrationOpen?: boolean; adminSectionPath?: string; title: string; children: ReactNode;
+export function page({ user, formContext = '', registrationOpen = true, adminSectionPath, demo = false, title, children }: {
+  user?: Person; formContext?: string; registrationOpen?: boolean; adminSectionPath?: string; demo?: boolean; title: string; children: ReactNode;
 }) {
   const document = <html lang="de"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>{`${title} · Crew`}</title><link rel="stylesheet" href="/crew.css"/><meta name="theme-color" content="#30231d"/>
@@ -160,8 +160,8 @@ export function page({ user, formContext = '', registrationOpen = true, adminSec
     <link rel="apple-touch-icon" href="/icon-180.png"/><script src="/pwa.js" type="module"/>
     <script src="/dialogs.js" type="module"/></head><body>
     <a href="#inhalt" className="skip">Zum Inhalt</a><div className="workspace">
-      <Sidebar user={user} formContext={formContext} registrationOpen={registrationOpen} adminSectionPath={adminSectionPath}/>
-      <main id="inhalt" tabIndex={-1}>{children}</main>
+      <Sidebar user={user} formContext={formContext} registrationOpen={registrationOpen} adminSectionPath={adminSectionPath} demo={demo}/>
+      <main id="inhalt" tabIndex={-1}>{demo && <p className="muted">Schreibgeschützte Demo mit Beispieldaten</p>}{children}</main>
     </div></body></html>;
   return '<!doctype html>' + renderToStaticMarkup(document);
 }

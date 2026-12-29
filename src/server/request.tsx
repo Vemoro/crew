@@ -166,8 +166,8 @@ function createResponder(origin: string) {
 }
 
 function noticePage(message: string, registrationOpen: boolean, user?: Person, formContext?: string,
-  link = { href: user?.role === 'admin' ? '/dispo' : '/', label: 'Zur Übersicht' }) {
-  return page({ user, formContext, registrationOpen, title: 'Hinweis', children:
+  link = { href: user?.role === 'admin' ? '/dispo' : '/', label: 'Zur Übersicht' }, demo = false) {
+  return page({ user, formContext, registrationOpen, demo, title: 'Hinweis', children:
     <div className="narrow"><h1>Hinweis</h1><p role="alert">{message}</p><a href={link.href}>{link.label}</a></div> });
 }
 
@@ -236,28 +236,29 @@ async function renderPlanningFailure(pool: Pool, user: Person | undefined, path:
 }
 
 function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, timezone: string, secret: string,
-  respond: ReturnType<typeof createResponder>) {
+  respond: ReturnType<typeof createResponder>, notice: (message: string, user?: Person, context?: string) => string) {
   const { registrationOpen } = config;
+  const demo = Boolean(config.demo);
   const redirect = (location: string) => respond(null, 303, { Location: location });
   return async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams, staleSession?: string, session?: string) {
     if (path === '/konto/passwort') return user ? respond(passwordView(user, context), 200) : redirect('/anmelden');
     if (path === personalHistoryPath) {
       return await servePersonalHistory(pool, user, timezone, context, secret, session, query, respond)
-        ?? respond(noticePage('Die Seite ist nicht verfügbar.', registrationOpen, user, context), 404);
+        ?? respond(notice('Die Seite ist nicht verfügbar.', user, context), 404);
     }
     const evidence = await serveEvidence(pool, path, user, context, respond);
     if (evidence) return evidence;
-    const shift = await serveShift(pool, path, user, timezone, context, respond, query, session);
+    const shift = await serveShift(pool, path, user, timezone, context, respond, query, session, demo);
     if (shift) return shift;
     if (path === replacementPath && user?.role === 'admin') {
       const body = await getShiftReplacement(pool, user, context, timezone, recordId(query.get('schicht')));
       if (body) return respond(body, 200);
     }
-    if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(noticePage('Die Seite ist nicht verfügbar.', registrationOpen, user, context), 404);
+    if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user, context), 404);
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query, { enabled: Boolean(config.desk) }), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
     if (!user && config.demo) return respond(demoEntryView(returnShift(query.get('schicht')), staleSession), 200);
-    return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen,
+    return respond(user ? await staffHome(pool, user, timezone, { ...profileQuery(context, query), demo }) : authView(path, registrationOpen,
       { shift: path === '/anmelden' ? returnShift(query.get('schicht')) : undefined, staleSession }), 200);
   };
 }
@@ -296,9 +297,10 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
   const accounts = createAccountActions(pool, authPool, config);
   const respond = createResponder(origin);
   const readiness = createReadinessHandler(pool, authPool, respond);
-  const get = createPageHandler(pool, config, timezone, secret, respond);
+  const notice = (message: string, user?: Person, context?: string, link?: { href: string; label: string }) =>
+    noticePage(message, registrationOpen, user, context, link, Boolean(config.demo && user));
+  const get = createPageHandler(pool, config, timezone, secret, respond, notice);
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
-  const notice = (message: string, user?: Person, context?: string, link?: { href: string; label: string }) => noticePage(message, registrationOpen, user, context, link);
 
   const failure = createFailureHandler(pool, config, timezone, secret, notice);
 

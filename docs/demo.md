@@ -88,7 +88,7 @@ preview "$project" "$envfile" run --rm -T --no-deps \
   crew bun /app/scripts/seed-demo-preview.ts
 ~~~
 
-Der Seed bindet den Bestand an Origin, Sitzungsschlüssel, Generationskennung und das fiktive Poolkonto. Führe für die Vorschau keine Dispo-Anlage aus. „Personalportal ausprobieren“ öffnet eine eigene Sitzung im schreibgeschützten Portal. Die Beispieldaten zeigen einen bestätigten Aufbau, eine Einladung zum Abbau und 80 € erwartete Vergütung.
+Der Seed bindet den Bestand an Origin, Sitzungsschlüssel, Generationskennung und das fiktive Poolkonto. Führe für die Vorschau keine Dispo-Anlage aus. „Personalportal ausprobieren“ öffnet eine eigene Sitzung im schreibgeschützten Portal. Die Vorschau kennzeichnet den Lesemodus und zeigt keine Formulare oder Links für fachliche Änderungen. Besuchende können Schichten filtern, Details ansehen und sich abmelden. Die Beispieldaten zeigen einen bestätigten Aufbau, eine Einladung zum Abbau und 80 € erwartete Vergütung.
 
 ### Proxy und privaten Prüfzugang einrichten
 

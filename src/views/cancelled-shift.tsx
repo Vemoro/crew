@@ -10,7 +10,7 @@ interface CancelledShift {
   successor: { id: number; starts: string; ends: string } | null;
 }
 
-export async function cancelledShiftView(db: Query, user: Person, shift: number, timezone: string, formContext: string) {
+export async function cancelledShiftView(db: Query, user: Person, shift: number, timezone: string, formContext: string, demo = false) {
   const entry = await first<CancelledShift>(db, `SELECT e.title AS event_title,s.title,s.starts,s.ends,
     (SELECT json_build_object('id',n.id,'starts',n.starts,'ends',n.ends) FROM shifts n
       WHERE n.predecessor=s.id AND n.cancelled_at IS NULL AND n.starts::timestamptz>statement_timestamp()
@@ -24,7 +24,7 @@ export async function cancelledShiftView(db: Query, user: Person, shift: number,
       OR EXISTS (SELECT 1 FROM invitations i WHERE i.shift=s.id AND i.person=p.id)
     )`, [shift,user.id]);
   if (!entry) return null;
-  return page({ user, formContext, title: entry.title, children: <>
+  return page({ user, formContext, demo, title: entry.title, children: <>
     <a href="/#bewerbungen">Zu meinen Rückmeldungen</a>
     <p className="eyebrow">{entry.event_title}</p>
     <h1>{entry.title}</h1>
