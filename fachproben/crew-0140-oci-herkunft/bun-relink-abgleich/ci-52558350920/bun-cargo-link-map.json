@@ -1,0 +1,233 @@
+{
+  "crew_revision": "ed4b509e67527ff99d57d00265faee588f9924c3",
+  "crew_image_digest": "sha256:96de70a4c1b49407fb077edb43b43a7a5b7549621259f7fb6e6eff4527a2b4b5",
+  "bun_revision": "a7733435cf40429e3b35c36072769df2052b80f1",
+  "bun_binary_sha256": "cf5d285ddbe256785a5121a3c113191a6b577504976374c7cfd5aedca609b720",
+  "gnu_build_id": "85d6b60bfc76d39d42276dbc1e808b33d53efb1b",
+  "profile_map_sha256": "387be5ba9a1233e7939daa333dabdd7adc595922636b16417e40a4c05beb6e3b",
+  "references": [
+    {
+      "name": "allocator-api2",
+      "version_in_lockfile": "0.2.21",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 1
+    },
+    {
+      "name": "base64",
+      "version_in_lockfile": "0.22.1",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 67
+    },
+    {
+      "name": "bcrypt",
+      "version_in_lockfile": "0.19.0",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 5
+    },
+    {
+      "name": "blake2",
+      "version_in_lockfile": "0.10.6",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 2
+    },
+    {
+      "name": "blake2b_simd",
+      "version_in_lockfile": "1.0.4",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 3
+    },
+    {
+      "name": "blowfish",
+      "version_in_lockfile": "0.9.1",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 3
+    },
+    {
+      "name": "bstr",
+      "version_in_lockfile": "1.12.1",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 351
+    },
+    {
+      "name": "bytemuck",
+      "version_in_lockfile": "1.25.0",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 4
+    },
+    {
+      "name": "constant_time_eq",
+      "version_in_lockfile": "0.4.2",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 1
+    },
+    {
+      "name": "crossbeam-utils",
+      "version_in_lockfile": "0.8.21",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 5
+    },
+    {
+      "name": "cssparser",
+      "version_in_lockfile": "0.36.0",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 70
+    },
+    {
+      "name": "digest",
+      "version_in_lockfile": "0.10.7",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 22
+    },
+    {
+      "name": "encoding_rs",
+      "version_in_lockfile": "0.8.35",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 152
+    },
+    {
+      "name": "enum-map",
+      "version_in_lockfile": "2.7.3",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 14
+    },
+    {
+      "name": "foldhash",
+      "version_in_lockfile": "0.1.5",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 5
+    },
+    {
+      "name": "foldhash",
+      "version_in_lockfile": "0.2.0",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 5
+    },
+    {
+      "name": "getrandom",
+      "version_in_lockfile": "0.4.2",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 5
+    },
+    {
+      "name": "hashbrown",
+      "version_in_lockfile": "0.15.5",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 2115
+    },
+    {
+      "name": "hashbrown",
+      "version_in_lockfile": "0.16.1",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 2115
+    },
+    {
+      "name": "hashbrown",
+      "version_in_lockfile": "0.17.0",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 2115
+    },
+    {
+      "name": "itoa",
+      "version_in_lockfile": "1.0.18",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 5
+    },
+    {
+      "name": "keccak",
+      "version_in_lockfile": "0.1.6",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 1
+    },
+    {
+      "name": "libc",
+      "version_in_lockfile": "0.2.186",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 14
+    },
+    {
+      "name": "memchr",
+      "version_in_lockfile": "2.8.0",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 42
+    },
+    {
+      "name": "mime",
+      "version_in_lockfile": "0.3.17",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 8
+    },
+    {
+      "name": "phf",
+      "version_in_lockfile": "0.13.1",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 1
+    },
+    {
+      "name": "regex",
+      "version_in_lockfile": "1.12.3",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 675
+    },
+    {
+      "name": "rustc-hash",
+      "version_in_lockfile": "2.1.2",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 1239
+    },
+    {
+      "name": "scopeguard",
+      "version_in_lockfile": "1.2.0",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 28
+    },
+    {
+      "name": "selectors",
+      "version_in_lockfile": "0.33.0",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 174
+    },
+    {
+      "name": "semver",
+      "version_in_lockfile": "1.0.28",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 2
+    },
+    {
+      "name": "serde_json",
+      "version_in_lockfile": "1.0.149",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 5
+    },
+    {
+      "name": "servo_arc",
+      "version_in_lockfile": "0.4.3",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 7
+    },
+    {
+      "name": "sha3",
+      "version_in_lockfile": "0.10.9",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 16
+    },
+    {
+      "name": "smallvec",
+      "version_in_lockfile": "1.15.1",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 1190
+    },
+    {
+      "name": "subtle",
+      "version_in_lockfile": "2.6.1",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 1
+    },
+    {
+      "name": "typenum",
+      "version_in_lockfile": "1.20.0",
+      "exact_registry_path_matches": 0,
+      "matching_unversioned_namespace_count": 13
+    }
+  ],
+  "scope": "Exact Cargo registry paths and matching unversioned namespace markers in the official linker map. Namespace counts do not identify crate versions or prove that each namespace is a Cargo crate. Absence of a marker does not exclude linked code after LTO."
+}
