@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Person } from '../server/auth';
 import type { Shift } from '../server/planning';
-import type { Qualification, QualificationRequest } from '../server/qualifications';
+import { hasInvalidQualificationExpiry, type Qualification, type QualificationRequest } from '../server/qualifications';
 import { repeatedTimeOffset } from '../server/shift-time';
 import { Sidebar } from './navigation';
 
@@ -11,11 +11,11 @@ const labels = {
   assigned: 'Eingeteilt', withdrawn: 'Zurückgezogen', unassigned: 'Ohne Einteilung beendet', draft: 'Entwurf', pool: 'Im Pool sichtbar',
   invite: 'Nur auf Einladung', declined: 'Einladung abgelehnt', cancelled: 'Schicht zurückgenommen', released: 'Durch die Dispo freigegeben',
   open: 'Nachweis angefordert', submitted: 'In Prüfung', replacement_required: 'Ersatz erforderlich',
-  done: 'Erledigt', request_withdrawn: 'Nachforderung zurückgenommen', running: 'Läuft', expired: 'Abgelaufen',
+  done: 'Erledigt', request_withdrawn: 'Nachforderung zurückgenommen', running: 'Läuft', expired: 'Abgelaufen', invalid_expiry: 'Ungültiges Ablaufdatum',
 };
 const tones: Partial<Record<keyof typeof labels, string>> = {
   pending: 'warning', active: 'ok', rejected: 'danger', interested: 'info', assigned: 'ok',
-  draft: 'draft', open: 'warning', submitted: 'info', replacement_required: 'warning', done: 'ok', running: 'ok', expired: 'warning',
+  draft: 'draft', open: 'warning', submitted: 'info', replacement_required: 'warning', done: 'ok', running: 'ok', expired: 'warning', invalid_expiry: 'warning',
 };
 
 export type StatusName = keyof typeof labels;
@@ -118,13 +118,21 @@ export function Qualifications({ entries, today, reviewContext, editable = false
     tabIndex={q.id === focusId ? -1 : undefined}
     data-entry-focus={q.id === focusId || undefined}><strong>{q.name}</strong>
     <span className="muted"><span>{q.verified ? 'Geprüft' : 'Prüfung offen'}</span>
-      {' · '}{q.valid_until ? 'Gültig bis ' + q.valid_until : 'Kein Ablaufdatum angegeben'}</span>
-    {q.valid_until && q.valid_until < today && <>{' '}<Status state="expired"/></>}
+      <QualificationValidity value={q.valid_until} today={today} adviseStaff={reviewContext !== undefined}/></span>
     {q.has_evidence && <>{' '}<a href={reviewContext !== undefined ? `/nachweis/${q.id}/pruefung/${q.revision}` : `/nachweis/${q.id}`}
       aria-label={`PDF herunterladen: ${q.name}`}>PDF herunterladen</a></>}
     {reviewContext !== undefined && <QualificationReview qualification={q} formContext={reviewContext} staffFilter={staffFilter}/>}
     {q.id === focusId && staffFilter && <p><a href={`/dispo?${staffFilter}#personal`}>Zur gefilterten Personalliste</a></p>}
     {editable && <>{' '}<a href={`/?nachweis=${q.id}#nachweis-ersetzen`} aria-label={`Nachweis bearbeiten: ${q.name}`}>Nachweis bearbeiten</a></>}</li>)}</ul>;
+}
+
+function QualificationValidity({ value, today, adviseStaff }: { value: string; today: string; adviseStaff: boolean }) {
+  if (!value) return <> · Kein Ablaufdatum angegeben</>;
+  if (hasInvalidQualificationExpiry(value)) return <>
+    {' '}<Status state="invalid_expiry"/>{' '}<span className="preserve">{value}</span>
+    {adviseStaff && <span> · Das Poolmitglied kann das Datum im eigenen Profil korrigieren.</span>}
+  </>;
+  return <> · Gültig bis {value}{value < today && <>{' '}<Status state="expired"/></>}</>;
 }
 
 function QualificationReview({ qualification, formContext, staffFilter }: { qualification: Qualification; formContext: string; staffFilter?: string }) {

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
-import { localCalendarDate } from '../server/calendar';
+import { isCalendarDate, localCalendarDate } from '../server/calendar';
 import { readDatabaseTime, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
 import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, type PortalShift, type Shift, type Requirement } from '../server/planning';
@@ -8,7 +8,7 @@ import { portalShifts, hasPortalHistory } from '../server/staff-shifts';
 import { offerLabel, personalHistoryPath, portalShiftStatus, ReplyStatus, ResponseShiftLink, ShiftList } from './staff-responses';
 import { isLegacyQualification, qualificationNameLimit } from '../server/qualification-names';
 import { readShiftQualification, type ShiftQualification, type ShiftQualificationRef } from '../server/shift-qualification';
-import { qualificationRequestKey, type Qualification, type QualificationRequest } from '../server/qualifications';
+import { hasInvalidQualificationExpiry, qualificationRequestKey, type Qualification, type QualificationRequest } from '../server/qualifications';
 import { unavailableProfile } from '../server/unavailable-days';
 import { UnavailableDays } from './unavailable-days';
 import { PersonalCancellation } from './cancel-personal-shift';
@@ -109,6 +109,8 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
   const fixedName = requestName ?? legacy?.name;
   const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
   const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
+  const invalidExpiry = replacement && hasInvalidQualificationExpiry(replacement.valid_until);
+  const expiry = valueOf(evidenceFailure?.form, 'validUntil', invalidExpiry ? '' : replacement?.valid_until);
   return <section id={replacement && !fixedName ? 'nachweis-ersetzen' : 'qualifikation-einreichen'} tabIndex={-1}>
     {requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar. Du kannst eine Qualifikation im Profil einreichen."/>}
     {legacyMissing && <><Alert message="Diese Qualifikationsanforderung ist nicht mehr verfügbar."/><p><a href="/#schichten">Zu den offenen Schichten</a></p></>}
@@ -125,8 +127,13 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
         <Field title="Bezeichnung" error={nameError}>{control => <input {...control} name="name" maxLength={fixedName ? undefined : qualificationNameLimit} required
           autoFocus={Boolean(nameError || fixedName)} readOnly={Boolean(fixedName)}
           defaultValue={fixedName ?? valueOf(evidenceFailure?.form, 'name')}/>}</Field></>}
-      <Field title="Gültig bis (optional)" error={dateError}>{control => <input {...control} name="validUntil" type="date"
-        autoFocus={Boolean(dateError)} defaultValue={dateError ? '' : valueOf(evidenceFailure?.form, 'validUntil', replacement?.valid_until)}/>}</Field>
+      {invalidExpiry && <p className="preserve"><strong>Ungültiges Ablaufdatum</strong> · {replacement.valid_until}</p>}
+      <Field title={invalidExpiry ? 'Gültig bis' : 'Gültig bis (optional)'}
+        hint={invalidExpiry && !dateError ? 'Gib ein gültiges Datum ein oder wähle „Unbegrenzt“.' : undefined} error={dateError}>{control =>
+        <input {...control} name="validUntil" type="date" autoFocus={Boolean(dateError)}
+          defaultValue={isCalendarDate(expiry) ? expiry : ''}/>}</Field>
+      {invalidExpiry && <Field title="Unbegrenzt">{control => <input {...control} name="unlimitedExpiry" type="checkbox" value="yes"
+        defaultChecked={valueOf(evidenceFailure?.form, 'unlimitedExpiry') === 'yes'}/>}</Field>}
       {replacement?.has_evidence && <Field title="Vorhandene PDF behalten">{control =>
         <input {...control} type="checkbox" name="keepEvidence" value="yes"
           defaultChecked={valueOf(evidenceFailure?.form, 'keepEvidence') === 'yes'}/>}</Field>}

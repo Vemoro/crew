@@ -1,5 +1,6 @@
 import { first, rows, type Query } from './db';
 import { localCalendarDate } from './calendar';
+import { qualificationValidThrough } from './qualifications';
 import { FormFieldError, InterestAnswerCountError, InterestAnswerError, requireInput, ShiftStartedError } from './inputs';
 import type { ProfileStatus } from './auth';
 
@@ -107,7 +108,7 @@ export async function missingRequirements(db: Query, shift: Shift, person: numbe
 export function missingRequirementsForShift(shift: Shift, verified: VerifiedQualification[], timezone: string) {
   const lastDay = localCalendarDate(new Date(Date.parse(shift.ends) - 1), timezone);
   return (JSON.parse(shift.requirements) as Requirement[])
-    .filter(requirement => !verified.some(q => q.name === requirement.name && (!q.valid_until || q.valid_until >= lastDay)));
+    .filter(requirement => !verified.some(q => q.name === requirement.name && qualificationValidThrough(q.valid_until, lastDay)));
 }
 
 export async function missingQualifications(db: Query, shift: Shift, person: number, timing: Timing, timezone: string) {

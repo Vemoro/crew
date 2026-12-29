@@ -67,7 +67,9 @@ export async function submitStaff(db: Query, user: Person, path: string, form: F
       if (form.get('confirmReplacement') !== 'yes') throw new QualificationEditError('Bestätige die Änderungen am Nachweis.');
       const keep = form.get('keepEvidence') === 'yes';
       if (keep && evidence) throw new EvidenceInputError('Wähle entweder die vorhandene PDF oder eine neue Datei.');
-      await replaceQualification(db, user.id, id(form, 'qualification'), id(form, 'revision'), validUntil, evidence, keep);
+      await replaceQualification(db, user.id, id(form, 'qualification'), id(form, 'revision'), {
+        validUntil, evidence, keep, unlimited: form.get('unlimitedExpiry') === 'yes',
+      });
     } else await submitQualification(db, user.id, qualificationName, validUntil, evidence);
     return '/#profil';
   }

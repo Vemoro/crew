@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { first, type Query } from './db';
+import { isCalendarDate } from './calendar';
 import { EvidenceInputError, QualificationEditError, qualificationName, requireInput } from './inputs';
 import { isLegacyQualification, newQualificationName } from './qualification-names';
 import { reviewStaffFilter } from './staff-filters';
@@ -9,6 +10,14 @@ export interface Qualification {
 }
 
 export interface QualificationRequest { name: string; note: string; state: 'open' | 'submitted' | 'replacement_required' | 'done' | 'withdrawn'; revision: number }
+
+export function hasInvalidQualificationExpiry(value: string) {
+  return value !== '' && !isCalendarDate(value);
+}
+
+export function qualificationValidThrough(value: string, day: string) {
+  return value === '' || (value >= day && !hasInvalidQualificationExpiry(value));
+}
 
 export const qualificationRequestUnavailable = 'Diese Nachforderung ist nicht mehr verfügbar.';
 
@@ -65,8 +74,14 @@ export async function submitQualification(db: Query, person: number, name: strin
   await submitRequest(db, person, name);
 }
 
-export async function replaceQualification(db: Query, person: number, id: number, revision: number,
-  validUntil: string, evidence: Buffer | null, keep: boolean) {
+export async function replaceQualification(db: Query, person: number, id: number, revision: number, {
+  validUntil, evidence, keep, unlimited,
+}: { validUntil: string; evidence: Buffer | null; keep: boolean; unlimited: boolean }) {
+  const current = await first<Pick<Qualification, 'valid_until'>>(db,
+    'SELECT valid_until FROM qualifications WHERE id=$1 AND revision=$2 AND person=$3 FOR UPDATE', [id, revision, person]);
+  if (current && hasInvalidQualificationExpiry(current.valid_until) && Boolean(validUntil) === unlimited) {
+    throw new EvidenceInputError('Gib ein gültiges Ablaufdatum ein oder wähle ausdrücklich „Unbegrenzt“.', 'validUntil');
+  }
   const changed = await first<{ name: string }>(db, `UPDATE qualifications
     SET valid_until=$1,evidence=CASE WHEN $6 THEN evidence ELSE $2 END,verified=0,revision=revision+1
     WHERE id=$3 AND revision=$4 AND person=$5
@@ -85,10 +100,10 @@ export async function reviewQualification(db: Query, id: number, revision: numbe
     WHERE id=$2 AND revision=$3 AND verified<>$1 RETURNING id,person,name,valid_until`, [verified, id, revision]);
   requireInput(entry, 'Der Nachweis hat sich geändert. Bitte öffne und prüfe den aktuellen Eintrag.');
   if (!verified) return entry;
-  const expired = Boolean(entry.valid_until && entry.valid_until < today);
+  const requiresReplacement = !qualificationValidThrough(entry.valid_until, today);
   await db.query(`UPDATE qualification_requests SET state=$3,revision=revision+$4
     WHERE person=$1 AND name=$2 AND state='submitted'`,
-    [entry.person, entry.name, expired ? 'replacement_required' : 'done', expired ? 1 : 0]);
+    [entry.person, entry.name, requiresReplacement ? 'replacement_required' : 'done', requiresReplacement ? 1 : 0]);
   return entry;
 }
 
