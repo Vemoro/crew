@@ -1,0 +1,33 @@
+name: Crew 0.2.0.0 Upgrade von 0.1.3.0 prüfen
+on:
+  push:
+    branches: [probe/crew-0200-upgrade]
+permissions:
+  contents: read
+concurrency:
+  group: crew-0200-upgrade
+  cancel-in-progress: false
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: cb550d4bfbb6587f06c5aa338eb2e3b628c20db6
+          path: release-candidate
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Geprüfte Quellarchive installieren, aktualisieren und zurückspielen
+        run: bash scripts/probe-0200-upgrade/run-linux.sh "$GITHUB_WORKSPACE/release-candidate" "$RUNNER_TEMP/crew-upgrade"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: crew-0200-upgrade-protokoll
+          path: ${{ runner.temp }}/crew-upgrade/*.log
+          if-no-files-found: warn
