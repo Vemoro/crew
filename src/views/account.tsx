@@ -1,6 +1,21 @@
 import type { Person } from '../server/auth';
 import { PasswordChangeInputError, type InputError } from '../server/inputs';
 import { Alert, Field, Form, Hidden, Submit, page } from './ui';
+import { crewVersion } from '../../package.json';
+
+declare const __CREW_BUILD_COMMIT__: string;
+
+export function versionView(user: Person, context: string) {
+  const builtCommit = typeof __CREW_BUILD_COMMIT__ === 'string' ? __CREW_BUILD_COMMIT__ : '';
+  const title = 'Crew-Version';
+  return page({ user, formContext: context, title, children: <div className="narrow"><h1>{title}</h1>
+    <Field title="Version und Git-Commit" inputId="crew-build-info">
+      {control => <textarea {...control} readOnly rows={4} value={`Crew ${crewVersion}\nGit-Commit: ${builtCommit || 'Stand unbekannt'}`}/>}
+    </Field>
+    <button type="button" data-copy-build-info hidden>Kopieren</button>
+    <p role="status" data-copy-build-status></p>
+  </div> });
+}
 
 export function passwordView(user: Person, context: string, error?: InputError) {
   const fieldError = error instanceof PasswordChangeInputError ? error : undefined;

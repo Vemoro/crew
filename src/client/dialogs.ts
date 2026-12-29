@@ -113,6 +113,24 @@ function updateLocation() {
   markCurrentSection();
 }
 
+const buildInfo = document.querySelector<HTMLTextAreaElement>('#crew-build-info');
+const copyBuildInfo = document.querySelector<HTMLButtonElement>('[data-copy-build-info]');
+const copyStatus = document.querySelector<HTMLElement>('[data-copy-build-status]');
+if (buildInfo && copyBuildInfo && copyStatus) {
+  copyBuildInfo.hidden = false;
+  copyBuildInfo.addEventListener('click', async () => {
+    copyStatus.textContent = '';
+    try {
+      await navigator.clipboard.writeText(buildInfo.value);
+      copyStatus.textContent = 'Kopiert.';
+    } catch {
+      buildInfo.focus();
+      buildInfo.select();
+      copyStatus.textContent = 'Text markiert. Du kannst ihn manuell kopieren.';
+    }
+  });
+}
+
 window.addEventListener('hashchange', updateLocation);
 window.addEventListener('popstate', updateLocation);
 updateLocation();

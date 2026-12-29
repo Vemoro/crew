@@ -38,7 +38,8 @@ function SidebarPanel({ user, formContext, registrationOpen, adminSectionPath, d
       <a href="https://github.com/Vemoro/crew">Crew-Projekt auf GitHub</a>
       {user && <form method="post" action="/abmelden" className="sign-out">
         <input type="hidden" name="formContext" value={formContext}/><button type="submit">Abmelden</button></form>}
-      <small className="sidebar-version">Crew {crewVersion}</small>
+      {user && !demo ? <a className="sidebar-version" href="/konto/version">Crew {crewVersion}</a>
+        : <small className="sidebar-version">Crew {crewVersion}</small>}
     </div>
   </nav>;
 }

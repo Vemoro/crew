@@ -20,7 +20,9 @@ trap cleanup EXIT
 cd "$package"
 sha256sum --check --strict SHA256SUMS
 read -r checksum archive < SHA256SUMS
-test -n "$checksum"
+[[ "$archive" =~ ^crew-([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)-([0-9a-f]{40})\.tar\.gz$ ]]
+version=${BASH_REMATCH[1]}
+revision=${BASH_REMATCH[2]}
 cp -- "$archive" SHA256SUMS "$workspace"
 cd "$workspace"
 tar -xzf "$archive"
@@ -29,7 +31,7 @@ if sha256sum --check --strict SHA256SUMS >/dev/null 2>&1; then
   echo "Die veränderte Kopie hat die Prüfsummenprüfung bestanden." >&2
   exit 1
 fi
-cd crew-*/
+cd "crew-$revision"
 test -f LICENSE
 test -f CHANGELOG.md
 test -f docs/installation.md
@@ -41,6 +43,8 @@ export CREW_ORIGIN=http://localhost:8080
 export CREW_PORT=0
 export CREW_REGISTRATION=paused
 export CREW_TRUSTED_PROXY=
+export CREW_BUILD_COMMIT="$revision"
+export CREW_EXPECTED_VERSION="$version" CREW_EXPECTED_COMMIT="$revision"
 compose_file="$PWD/compose.yaml"
 docker compose -f "$compose_file" -p "$project" up --build -d
 wait_for_crew docker compose -f "$compose_file" -p "$project"

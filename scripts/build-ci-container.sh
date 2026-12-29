@@ -16,7 +16,7 @@ metadata_gateway_error() {
 }
 
 for attempt in 1 2 3; do
-  if docker build --progress=plain -t crew-ci . 2>&1 | tee "$build_log"; then
+  if docker build --progress=plain --build-arg CREW_BUILD_COMMIT -t crew-ci . 2>&1 | tee "$build_log"; then
     exit 0
   else
     build_status=$?

@@ -60,8 +60,10 @@ def package(commit: str, output: Path) -> tuple[Path, str]:
 
     metadata = json.loads(git("show", f"{commit}:package.json"))
     version = metadata.get("crewVersion") if isinstance(metadata, dict) else None
-    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", version):
+    if not isinstance(version, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){3}", version):
         raise ValueError("Im Commit fehlt eine gültige vierteilige crewVersion in package.json.")
+    if metadata.get("version") != version.rsplit(".", 1)[0]:
+        raise ValueError("crewVersion muss mit den drei Stellen von version beginnen.")
 
     package_name = f"crew-{version}-{commit}"
     prefix = f"crew-{commit}/"

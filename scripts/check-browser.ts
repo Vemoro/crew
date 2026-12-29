@@ -11,6 +11,7 @@ import { checkEvidence } from "./browser-evidence";
 import { checkFreePlaces, checkMobilePlanning } from "./browser-mobile";
 import { checkDisconnection, checkInstallability } from "./browser-pwa";
 import { checkAccessibility, checkMobileNavigation } from "./browser-accessibility";
+import { checkBuildInfo } from './browser-build-info';
 
 export type ShowScreenshot = (page: Page, name: string, fullPage?: boolean) => Promise<void>;
 
@@ -89,6 +90,8 @@ try {
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark", isMobile: true, deviceScaleFactor: 1, hasTouch: true, locale: "de-DE" });
   await mobile.addCookies(await desktop.cookies());
   const staffMobile = await mobile.newPage();
+  await staffMobile.goto(origin);
+  await checkBuildInfo(staffMobile, true);
 
   const planning = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light", locale: "de-DE" });
   const admin = await planning.newPage();
@@ -102,6 +105,8 @@ try {
   await adminNav.getByRole("group", { name: "Einsatzplanung" }).getByRole("link", { name: "Einsätze" }).waitFor();
   await adminNav.getByRole("group", { name: "Konto und Hilfe" }).getByRole("button", { name: "Abmelden" }).waitFor();
   assert.equal(await adminNav.getByRole("link").first().textContent(), "Übersicht");
+  await checkBuildInfo(admin);
+  await admin.goto(origin + '/dispo');
   const qualificationFilter = admin.getByLabel("Geprüfte Qualifikation");
   await qualificationFilter.fill("x".repeat(2001));
   await admin.getByRole("button", { name: "Personal filtern" }).click();

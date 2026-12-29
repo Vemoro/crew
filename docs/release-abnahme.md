@@ -4,7 +4,7 @@ Halte Commit, Laufzeitversion, isolierte Prüfstände und Datum fest. Verknüpfe
 
 | Prüfung | Erwartetes Ergebnis |
 | --- | --- |
-| Erstinstallation | In einem frischen Checkout starten, ein Administrationskonto anlegen und die Anmeldung prüfen. Die Probe mit dem vorgesehenen Laufzeitimage wiederholen. |
+| Erstinstallation | In einem frischen Checkout starten, ein Administrationskonto anlegen und die Anmeldung prüfen. Die Probe mit dem vorgesehenen Laufzeitimage wiederholen. Prüfe in der Versionsansicht des gebauten Quellpakets und des Images die Produktversion sowie die vollständige Git-ID des Kandidaten. |
 | Kernablauf | Bewerbung, Aufnahme, offener und eingeladener Einsatz, verbindliche Einteilung und Rückgabe eines Platzes sind mit synthetischen Daten nachvollziehbar. Das Personalportal trennt Anfrage, Einteilung und erwartete Vergütung. |
 | Rechte und Wiederholung | Fremde Personaldaten und an Einladungen gebundene Einsätze bleiben beschränkt. Gleichzeitige Zusagen führen weder zu Doppelbelegung noch zu Überbuchung. |
 | Anbindungen | Für ausgelieferte Anbindungen Schnittstellenversion, Rechte, Wiederholbarkeit und Verhalten bei Störungen mit autorisierten Testdaten prüfen. |

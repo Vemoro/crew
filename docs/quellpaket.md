@@ -2,9 +2,19 @@
 
 Der veröffentlichte Release enthält das Quellarchiv und `SHA256SUMS`. Die vierteilige Crew-Version steht als `crewVersion` in `package.json` und bildet mit dem Präfix `v` den Git-Tag. Die interne Paketversion verwendet SemVer. Das Quellpaket enthält den vollständigen Git-Stand mit [Lizenz](../LICENSE), [Installation](installation.md) und [Versionshinweisen](../CHANGELOG.md). [Aktueller Release](https://github.com/Vemoro/crew/releases/latest)
 
+## Versionsvergabe
+
+Der Release-Vorbereitungsbeitrag aktualisiert `crewVersion`, `version` und die Versionshinweise im [Changelog](../CHANGELOG.md) zusammen. `version` enthält die ersten drei Stellen der Produktversion. Build und Quellpaketierung prüfen das Paar. Der Maintainer legt die Versionsnummer in diesem Beitrag fest.
+
+Für reguläre neue Entwicklungsstände erhöht Crew nach Desk-Vorbild die zweite Stelle um eins und setzt die dritte und vierte Stelle auf null. Auf die bereits zugewiesene `0.1.4.0` würde regulär `0.2.0.0` folgen. Lege abweichende Wartungsversionen im jeweiligen Vorbereitungsbeitrag ausdrücklich fest. Frühere Crew-Versionen behalten ihre Nummern und Tags. [Desk-Referenz](https://github.com/Vemoro/desk/blob/68480daf238b4d79b4bad02dde87593736ea23a8/package.json)
+
 ## Paket prüfen und installieren
 
 Lege das Quellarchiv und `SHA256SUMS` aus demselben Release in einen Ordner. Prüfe dort mit `sha256sum --check SHA256SUMS`, dass der Inhalt zum angegebenen Hash passt. Unter PowerShell vergleichst du den Wert aus `Get-FileHash -Algorithm SHA256` für das Archiv mit dem ersten Feld der Datei. Entpacke das Archiv nach erfolgreicher Prüfung und folge der [Installationsanleitung](installation.md). Die Laufzeit benötigt Bun 1.4.5 und PostgreSQL 18. Docker Compose stellt beide über die im Paket angegebenen Images bereit.
+
+Übernimm für den Bau aus dem geprüften Quellpaket die vollständige Commit-ID zwischen der letzten Trennmarke `-` und `.tar.gz` im Dateinamen aus `SHA256SUMS`. Setze `CREW_BUILD_COMMIT` vor `docker compose up --build -d` oder `bun run build` auf diese ID. Unter PowerShell setzt du die Variable mit `$env:CREW_BUILD_COMMIT = '<vollständige-commit-id>'`. Ein vorhandenes Archiv behält den Ablauf aus seiner mitgelieferten Anleitung.
+
+Bei einem sauberen Git-Checkout nimmst du unter Bash `export CREW_BUILD_COMMIT="$(git rev-parse HEAD)"` und unter PowerShell `$env:CREW_BUILD_COMMIT = git rev-parse HEAD`. Crew speichert die Angabe beim Build. In der Seitenleiste öffnet **Crew <Version>** die installierte Produktversion mit vollständigem Git-Commit. Bei Builds ohne diese Angabe erscheint „Stand unbekannt“.
 
 ## Einen Kandidaten lokal vorbereiten
 
@@ -14,7 +24,7 @@ Erzeuge das Paket in einem Checkout mit Python 3.11 oder neuer. Ersetze `<vollst
 python3 scripts/package-release-source.py <vollständige-commit-id> build/release
 ```
 
-Prüfe die Prüfsumme wie oben. Für die automatisierte Installationsprobe brauchst du auf dem Prüfhost Bash, Bun 1.4.5, `sha256sum`, `tar`, `curl` und Docker mit Compose. Übergib den ausgegebenen Ordner mit Archiv und Prüfsumme an `bash scripts/check-release-source.sh <Paketordner>`. Die Probe startet aus dem geprüften Archiv in einem getrennten Compose-Projekt und prüft Kontoanlage und Anmeldung mit synthetischen Daten.
+Prüfe die Prüfsumme wie oben. Für die automatisierte Installationsprobe brauchst du auf dem Prüfhost Bash, Bun 1.4.5, `sha256sum`, `tar`, `curl` und Docker mit Compose. Übergib den ausgegebenen Ordner mit Archiv und Prüfsumme an `bash scripts/check-release-source.sh <Paketordner>`. Die Probe startet aus dem geprüften Archiv in einem getrennten Compose-Projekt und prüft Kontoanlage, Anmeldung, Produktversion und vollständigen Git-Commit mit synthetischen Daten.
 
 Der Workflow **Prüfungen** führt dieselbe Paket- und Installationsprobe für `$GITHUB_SHA` aus. Bei einem Pull Request kann das der von GitHub erzeugte Merge-Commit sein. Verwende den Lauf als Nachweis für einen Release-Kandidaten, wenn der geprüfte Commit mit der vorgesehenen Kandidaten-ID übereinstimmt. Die Browserartefakte dokumentieren die Bedienung auf demselben Prüfstand.
 
