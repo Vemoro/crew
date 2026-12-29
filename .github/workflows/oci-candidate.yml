@@ -12,7 +12,19 @@ on:
       - 'vite.config.ts'
       - 'tsconfig.json'
       - 'compose.release.yaml'
+      - 'docs/demo/**'
+      - 'scripts/check-oci-demo.sh'
+      - 'scripts/seed-demo-preview.ts'
       - 'scripts/check-release-oci.sh'
+      - 'scripts/check-oci-runtime.py'
+      - 'scripts/check-oci-alpine-data.py'
+      - 'scripts/check-oci-bundle-notices.py'
+      - 'scripts/inventory-oci-apk.py'
+      - 'scripts/oci-license-references.ts'
+      - 'scripts/oci-build-times.ts'
+      - 'scripts/read-oci-npm-notices.ts'
+      - 'scripts/vite-oci-license-notices.ts'
+      - 'scripts/verify-oci-distribution.py'
       - 'scripts/package-release-source.py'
       - 'scripts/container-login.sh'
   workflow_dispatch:
@@ -29,6 +41,10 @@ on:
         description: Freigegebenes Image eines bereits veröffentlichten Quellreleases als Actions-Artefakt exportieren
         type: boolean
         default: false
+      approved_image_digest:
+        description: Vollständiger Digest aus der Image-Freigabe (Pflicht beim Export)
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -50,6 +66,7 @@ jobs:
           RELEASE_COMMIT: ${{ inputs.commit }}
           RELEASE_TAG: ${{ inputs.tag }}
           EXPORT_APPROVED_IMAGE: ${{ inputs.export_approved_image }}
+          APPROVED_IMAGE_DIGEST: ${{ inputs.approved_image_digest }}
           GH_TOKEN: ${{ inputs.export_approved_image && github.token || '' }}
         run: |
           set -euo pipefail
@@ -69,18 +86,23 @@ jobs:
           if [ "$EXPORT_APPROVED_IMAGE" = true ]; then
             test "$GITHUB_EVENT_NAME" = workflow_dispatch
             test "$GITHUB_REF" = "refs/tags/$tag"
+            if [[ ! "$APPROVED_IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo 'Gib beim Export den vollständigen freigegebenen Image-Digest an.' >&2
+              exit 1
+            fi
             archive="crew-${tag#v}-$GITHUB_SHA.tar.gz"
             release=$(gh release view -R "$GITHUB_REPOSITORY" "$tag" --json isDraft,assets)
             release_sha=$(jq -er --arg name "$archive" \
               'select(.isDraft == false) | .assets[] | select(.name == $name) | .digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$release")
           fi
           unset GH_TOKEN
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$EXPORT_APPROVED_IMAGE" = true ]; then
-            if ! command -v skopeo >/dev/null; then
-              sudo apt-get update
-              sudo apt-get install -y --no-install-recommends skopeo
-            fi
-            export CREW_EXPORT_OCI_ARCHIVE=1
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
+          export CREW_CHECK_OCI_ARCHIVE=1
+          if [ "$EXPORT_APPROVED_IMAGE" = true ]; then
+            export CREW_EXPORT_OCI_ARCHIVE=1 CREW_APPROVED_OCI_DIGEST="$APPROVED_IMAGE_DIGEST"
           fi
           bash scripts/check-release-oci.sh "$GITHUB_SHA" "$tag" "$RUNNER_TEMP/crew-oci"
           if [ "$EXPORT_APPROVED_IMAGE" = true ]; then
@@ -95,6 +117,11 @@ jobs:
             ${{ runner.temp }}/crew-oci/compose.release.yaml
             ${{ runner.temp }}/crew-oci/compose.release.yaml.sha256
             ${{ runner.temp }}/crew-oci/crew-sbom.cdx.json
+            ${{ runner.temp }}/crew-oci/apk-layer-inventory.json
+            ${{ runner.temp }}/crew-oci/bundle-license-notices.json
+            ${{ runner.temp }}/crew-oci/npm-license-inventory.json
+            ${{ runner.temp }}/crew-oci/alpine-data-inventory.json
+            ${{ runner.temp }}/crew-oci/oci-demo-smoke.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7.0.2
         if: github.event_name == 'workflow_dispatch' && inputs.export_approved_image

@@ -64,20 +64,22 @@ Verwende für A und B getrennte Compose-Projektnamen und geschützte Umgebungsda
 
 Verwende je Generation einen eindeutigen `CREW_DEMO_BACKEND_ALIAS` als einzelnes DNS-Label mit Kleinbuchstaben, Ziffern und gegebenenfalls Bindestrichen. Wähle je Generation ein freies `CREW_DEMO_BACKEND_SUBNET`. Der `CREW_DEMO_BACKEND_POOL` ist der Bereich für dynamische Adressen in diesem Subnetz. Reserviere für den Proxy eine freie `CREW_TRUSTED_PROXY`-Adresse außerhalb des dynamischen Bereichs. Beispiel für ein freies Subnetz einer Generation ist `172.30.101.0/28` mit dynamischem Bereich `172.30.101.8/29` und Proxy-Adresse `172.30.101.2`. Prüfe vorab Überschneidungen mit den anderen Netzen und verwende für B ein anderes Subnetz. [Interne Compose-Netze](https://docs.docker.com/reference/compose-file/networks/#internal)
 
-Setze `crew_repo` auf den absoluten Pfad zum entpackten Quellstand. Verwende folgende Funktion, jeweils mit dem Namen und der geschützten Umgebungsdatei der gewünschten Generation.
+Setze `crew_repo` auf den absoluten Pfad zum entpackten Quellstand. Für die spätere Demo mit freigegebenem OCI-Image setze `crew_base_compose="$crew_repo/compose.release.yaml"` und trage in beide Projektdateien `CREW_IMAGE_DIGEST` mit dem SHA-256-Wert des freigegebenen Images ohne Präfix `sha256:` ein. Die Image-Referenz und die Compose-Datei gehören zum selben Release wie der Demo-Seed und die Proxy-Dateien. Verwende für eine lokale Quellprobe `crew_base_compose="$crew_repo/compose.yaml"`. [OCI-Release-Dateien](oci.md#start-aus-den-release-dateien)
+
+Verwende folgende Funktion, jeweils mit dem Namen und der geschützten Umgebungsdatei der gewünschten Generation.
 
 ~~~bash
 preview() {
   local project=$1 envfile=$2
   shift 2
   docker compose --env-file "$envfile" -p "$project" \
-    -f "$crew_repo/compose.yaml" \
+    -f "$crew_base_compose" \
     -f "$crew_repo/docs/demo/compose.preview.yaml" \
     -f "$crew_repo/docs/demo/compose.isolated.yaml" "$@"
 }
 ~~~
 
-Prüfe mit `preview "$project" "$envfile" config -q` die zusammengeführte Konfiguration ohne Ausgabe von Zugangsdaten. Gleiche die beiden Projektnamen, Netze und Adressen mit deiner Betriebsinventarliste ab. Starte mit `preview "$project" "$envfile" up --build --wait`. Prüfe danach mit `preview "$project" "$envfile" ps`, dass kein Host-Port veröffentlicht ist. Die beiden Ergänzungen verwenden `crew_demo_preview`, entfernen die vom Basis-Compose geerbte Portbindung und schließen Crew und PostgreSQL an das interne Projektnetz an. Die Volumes bleiben pro Projekt getrennt. Prüfe `/ready` in der Crew-Instanz und führe den Seed in einer neuen leeren Datenbank aus. Der folgende Aufruf übernimmt das Demo-Kennwort aus der geschützten Projektumgebung.
+Prüfe mit `preview "$project" "$envfile" config -q` die zusammengeführte Konfiguration ohne Ausgabe von Zugangsdaten. Gleiche die beiden Projektnamen, Netze und Adressen mit deiner Betriebsinventarliste ab. Lade die freigegebenen Images mit `preview "$project" "$envfile" pull` und starte mit `preview "$project" "$envfile" up --no-build --pull never --wait`. Verwende für die lokale Quellprobe `preview "$project" "$envfile" up --build --wait`. Prüfe danach mit `preview "$project" "$envfile" ps`, dass kein Host-Port veröffentlicht ist. Die beiden Ergänzungen verwenden `crew_demo_preview`, entfernen die vom Basis-Compose geerbte Portbindung und schließen Crew und PostgreSQL an das interne Projektnetz an. Die Volumes bleiben pro Projekt getrennt. Prüfe `/ready` in der Crew-Instanz und führe den Seed in einer neuen leeren Datenbank aus. Der folgende Aufruf übernimmt das Demo-Kennwort aus der geschützten Projektumgebung.
 
 ~~~bash
 preview "$project" "$envfile" exec -T crew bun -e \
