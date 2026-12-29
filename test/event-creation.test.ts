@@ -80,7 +80,12 @@ test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich
   assert.match(location ?? '', /^\/dispo#event-\d+$/);
   assert.equal(first[1].headers.get('location'), location);
   assert.equal((await post({ ...form, title: ' Stadtfest ' })).headers.get('location'), location);
-  assert.equal((await post({ ...form, instructions: 'Tor 4\nMaterial liegt bereit.' })).headers.get('location'), location);
+  const normalizedInstructions = 'Tor 4\nMaterial liegt bereit.';
+  const event = Number(location?.split('-').at(-1));
+  assert.deepEqual(await events(), [{ id: event, ...fields, instructions: normalizedInstructions, revision: 1 }]);
+  assert.equal((await post({ ...form, instructions: normalizedInstructions })).headers.get('location'), location);
+  await pool.query('UPDATE events SET instructions=$1 WHERE id=$2', [fields.instructions, event]);
+  assert.equal((await post({ ...form, instructions: normalizedInstructions })).headers.get('location'), location);
   for (const [field, label, value] of [
     ['title', /Name/, 'Andere Nutzlast'],
     ['location', /Ort/, 'Andere Nutzlast'],
@@ -110,7 +115,7 @@ test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich
   assert.doesNotMatch(foreignHtml, /Fremder Anlageversuch/);
   assert.notEqual(token(foreignHtml), form.creationRequest);
   const stored = await events();
-  assert.deepEqual(stored, [{ id: Number(location?.split('-').at(-1)), ...fields, revision: 1 }]);
+  assert.deepEqual(stored, [{ id: event, ...fields, revision: 1 }]);
 
   const separate = await open();
   assert.notEqual(separate.creationRequest, form.creationRequest);
@@ -124,6 +129,16 @@ test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich
   assert.equal(retry.status, 303);
   assert.notEqual(retry.headers.get('location'), location);
   assert.equal((await events()).length, 2);
+
+  const atLimit = 'a'.repeat(1998) + '\nX';
+  const longForm = { ...await open(), instructions: atLimit.replace('\n', '\r\n') };
+  const longFirst = await post(longForm);
+  assert.equal(longFirst.status, 303);
+  assert.equal((await events())[2].instructions, atLimit);
+  assert.equal((await post({ ...longForm, instructions: atLimit })).headers.get('location'), longFirst.headers.get('location'));
+  assert.equal((await post({ ...longForm, instructions: atLimit + 'X' })).status, 422);
+  assert.equal((await events())[2].instructions, atLimit);
+  assert.equal((await events()).length, 3);
 });
 
 test('Migration 4 erhält bestehende Einsatz- und Schichtdaten und ist wiederholbar', async t => {
