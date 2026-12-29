@@ -41,6 +41,10 @@ on:
         description: Freigegebenes Image eines bereits veröffentlichten Quellreleases als Actions-Artefakt exportieren
         type: boolean
         default: false
+      approved_image_digest:
+        description: Vollständiger Digest aus der Image-Freigabe (Pflicht beim Export)
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -62,6 +66,7 @@ jobs:
           RELEASE_COMMIT: ${{ inputs.commit }}
           RELEASE_TAG: ${{ inputs.tag }}
           EXPORT_APPROVED_IMAGE: ${{ inputs.export_approved_image }}
+          APPROVED_IMAGE_DIGEST: ${{ inputs.approved_image_digest }}
           GH_TOKEN: ${{ inputs.export_approved_image && github.token || '' }}
         run: |
           set -euo pipefail
@@ -81,6 +86,10 @@ jobs:
           if [ "$EXPORT_APPROVED_IMAGE" = true ]; then
             test "$GITHUB_EVENT_NAME" = workflow_dispatch
             test "$GITHUB_REF" = "refs/tags/$tag"
+            if [[ ! "$APPROVED_IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo 'Gib beim Export den vollständigen freigegebenen Image-Digest an.' >&2
+              exit 1
+            fi
             archive="crew-${tag#v}-$GITHUB_SHA.tar.gz"
             release=$(gh release view -R "$GITHUB_REPOSITORY" "$tag" --json isDraft,assets)
             release_sha=$(jq -er --arg name "$archive" \
@@ -93,7 +102,7 @@ jobs:
           fi
           export CREW_CHECK_OCI_ARCHIVE=1
           if [ "$EXPORT_APPROVED_IMAGE" = true ]; then
-            export CREW_EXPORT_OCI_ARCHIVE=1
+            export CREW_EXPORT_OCI_ARCHIVE=1 CREW_APPROVED_OCI_DIGEST="$APPROVED_IMAGE_DIGEST"
           fi
           bash scripts/check-release-oci.sh "$GITHUB_SHA" "$tag" "$RUNNER_TEMP/crew-oci"
           if [ "$EXPORT_APPROVED_IMAGE" = true ]; then

@@ -17,6 +17,11 @@ if [[ "v$version" != "$tag" ]]; then
   echo 'Release-Tag stimmt nicht mit crewVersion im Kandidaten überein.' >&2
   exit 1
 fi
+approved_digest=${CREW_APPROVED_OCI_DIGEST:-}
+if [[ "${CREW_EXPORT_OCI_ARCHIVE:-}" == 1 && ! "$approved_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo 'OCI-Export benötigt einen vollständigen freigegebenen Image-Digest.' >&2
+  exit 1
+fi
 mkdir -- "$output"
 output=$(cd "$output" && pwd)
 
@@ -59,6 +64,10 @@ docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
   --label 'org.opencontainers.image.licenses=AGPL-3.0-only' "$source_dir"
 digest=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["containerimage.digest"])' < "$workspace/build-metadata.json")
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+if [[ "${CREW_EXPORT_OCI_ARCHIVE:-}" == 1 && "$digest" != "$approved_digest" ]]; then
+  printf 'Der gebaute Image-Digest %s weicht vom freigegebenen Digest %s ab.\n' "$digest" "$approved_digest" >&2
+  exit 1
+fi
 crew_image="$candidate@$digest"
 export CREW_IMAGE_REPOSITORY="$candidate" CREW_IMAGE_DIGEST="${digest#sha256:}"
 

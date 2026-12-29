@@ -69,15 +69,16 @@ Wähle für eine Veröffentlichung eine neue vierteilige Crew-Version. Ein berei
 
 Vor einer Veröffentlichung gelten die vollständige [Release-Abnahme](release-abnahme.md) und die ausdrückliche Maintainer-Freigabe. Prüfe SBOM, Lizenz- und Herkunftsnachweise aller enthaltenen Bestandteile, Quellverfügbarkeit und veröffentlichbare Inhalte. Der CI-Lauf besitzt ausschließlich Leserechte für die Release-Daten. Er schiebt kein Image in eine öffentliche Registry. Pull Requests und reguläre Prüfläufe geben nur den Prüfnachweis als Artefakt aus.
 
-Nach ausdrücklicher Inhalts- und Lizenzfreigabe und Veröffentlichung des zugehörigen Quellarchivs kann ein Maintainer den exakt geprüften Digest aus demselben CI-Lauf exportieren. Setze `tag` auf den veröffentlichten Git-Tag und `commit` auf die vollständige Commit-ID des freigegebenen Quellarchivs. Wähle diesen Tag als Workflow-Referenz und aktiviere die Freigabeoption. Das Actions-Archiv ist für angemeldete Personen mit Leserechten auf das Repository abrufbar.
+Nach ausdrücklicher Inhalts- und Lizenzfreigabe und Veröffentlichung des zugehörigen Quellarchivs kann ein Maintainer den exakt geprüften Digest aus demselben CI-Lauf exportieren. Setze `tag` auf den veröffentlichten Git-Tag und `commit` auf die vollständige Commit-ID des freigegebenen Quellarchivs. Setze `approved_digest` auf den vollständigen Digest in der Maintainer-Freigabe. Wähle diesen Tag als Workflow-Referenz und aktiviere die Freigabeoption. Das Actions-Archiv ist für angemeldete Personen mit Leserechten auf das Repository abrufbar.
 
 ```sh
-gh workflow run oci-candidate.yml --ref "$tag" -f tag="$tag" -f commit="$commit" -F export_approved_image=true
+gh workflow run oci-candidate.yml --ref "$tag" -f tag="$tag" -f commit="$commit" \
+  -F export_approved_image=true -f approved_image_digest="$approved_digest"
 ```
 
-Der Kandidatenlauf überprüft den Archivexport per Digest im temporären Arbeitsverzeichnis. Beim freigegebenen Export prüft der Workflow zusätzlich, dass Referenz, Commit und Prüfsumme zum veröffentlichten Quellarchiv gehören. Er stellt dann `crew-oci-freigabearchiv` samt Prüfsumme bereit. Lade dieses Archiv und `crew-oci-nachweis` aus demselben erfolgreichen Lauf in einen lokalen Ordner herunter und setze `output` auf dessen absoluten Pfad.
+Der Kandidatenlauf überprüft den Archivexport per Digest im temporären Arbeitsverzeichnis. Beim freigegebenen Export prüft der Workflow zusätzlich, dass Referenz, Commit und Prüfsumme zum veröffentlichten Quellarchiv gehören. Weicht der neue Build vom eingegebenen Freigabe-Digest ab, bricht der Workflow vor dem Archivexport ab. Bei Übereinstimmung stellt er nach den Prüfungen `crew-oci-freigabearchiv` samt Prüfsumme bereit. Lade dieses Archiv und `crew-oci-nachweis` aus demselben erfolgreichen Lauf in einen lokalen Ordner herunter und setze `output` auf dessen absoluten Pfad.
 
-Gleiche vor dem Registry-Transfer den Image-Digest dieses Laufs mit der dokumentierten Quellen- und Lizenzfreigabe ab. Weicht er ab, muss der Digest aus dem Exportlauf erneut abgenommen werden. Setze `approved_digest` auf den vollständigen Digest in der Maintainer-Freigabe. Führe die Prüfung aus dem freigegebenen Crew-Quellstand mit Python 3 aus.
+Prüfe das heruntergeladene Archiv vor dem Registry-Transfer gegen denselben `approved_digest`. Führe die Prüfung aus dem freigegebenen Crew-Quellstand mit Python 3 aus.
 
 ```sh
 python3 scripts/verify-oci-distribution.py "$output" "$approved_digest"
