@@ -1,0 +1,7 @@
+--- a/Source/JavaScriptCore/runtime/JSONObject.cpp
++++ b/Source/JavaScriptCore/runtime/JSONObject.cpp
+@@ -422,3 +422,3 @@
+     if (value.isBigInt()) {
+-        throwTypeError(m_globalObject, scope, "JSON.stringify cannot serialize BigInt."_s);
++        throwTypeError(m_globalObject, scope, "JSON.stringify cannot serialize BigInt (Crew relink probe)."_s);
+         return StringifyFailed;

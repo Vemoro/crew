@@ -1,0 +1,18 @@
+{
+  "crew_revision": "ed4b509e67527ff99d57d00265faee588f9924c3",
+  "crew_image_digest": "sha256:96de70a4c1b49407fb077edb43b43a7a5b7549621259f7fb6e6eff4527a2b4b5",
+  "crew_source_sha256": "cc38bbaa451371e6b6ffe1b1c35c3e450e8948750b90b6104e69c05759db68ba",
+  "webkit_revision": "d6375c72affe0f70222cdcb45012b10f0bf3a9d5",
+  "source": "https://raw.githubusercontent.com/oven-sh/WebKit/d6375c72affe0f70222cdcb45012b10f0bf3a9d5/Source/JavaScriptCore/runtime/JSONObject.cpp",
+  "source_blob": "e0febcaff7874d76fb08d78d6318b049f5209cfa",
+  "patch_sha256": "005b84307ae224eb268348c545747ec788377022039b9c8fdf686fcd20f5698b",
+  "test_sha256": "2712b96e972807fa45a638de4f9ab3eb5334631bf216796af482cbef16c4fb29",
+  "baseline": {
+    "name": "TypeError",
+    "message": "JSON.stringify cannot serialize BigInt.",
+    "binary": "cf5d285ddbe256785a5121a3c113191a6b577504976374c7cfd5aedca609b720"
+  },
+  "stock_binary_accepts_control": true,
+  "stock_binary_rejects_modified_marker": true,
+  "rebuild_with_modified_webkit_tested": false
+}
