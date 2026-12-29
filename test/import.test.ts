@@ -89,6 +89,9 @@ test('SQLite-Import erhält Konten, Freigaben, Revisionen, Links, Zähler und PD
   const mira = await login('mira=abend@example.test');
   assert.equal(mira.status, 303);
   const cookie = mira.headers.getSetCookie()[0].split(';')[0];
+  const shift = await fetch(origin + '/schichten/11', { proxy: false, headers: { cookie } });
+  assert.equal(shift.status,200);
+  assert.match(await shift.text(), /Stadtfest/);
   const result = await fetch(origin + '/nachweis/12', { proxy: false, headers: { cookie } });
   assert.deepEqual(Buffer.from(await result.arrayBuffer()), proof);
   const admin = await login('dispo@example.test');

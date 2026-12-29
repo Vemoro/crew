@@ -139,6 +139,16 @@ test('Ein wiederholter Anlageversuch erzeugt genau einen Einsatz und lässt sich
   assert.equal((await post({ ...longForm, instructions: atLimit + 'X' })).status, 422);
   assert.equal((await events())[2].instructions, atLimit);
   assert.equal((await events()).length, 3);
+
+  const correctedTitle = 'Stadtfest Nord';
+  assert.equal((await request('/dispo/einsatz-korrigieren', actor, {
+    ...form, event, revision: 1, title: correctedTitle,
+  })).status, 303);
+  const oldName = await post(form);
+  assert.equal(oldName.status,422);
+  assert.match(await oldName.text(), /Abweichend vom aktuell gespeicherten Einsatz: Name/);
+  assert.equal((await post({ ...form, title: correctedTitle })).headers.get('location'), location);
+  assert.deepEqual((await events())[0], { id:event, ...fields, title:correctedTitle, instructions:normalizedInstructions, revision:2 });
 });
 
 test('Migration 4 erhält bestehende Einsatz- und Schichtdaten und ist wiederholbar', async t => {
@@ -174,7 +184,7 @@ test('Migration 4 erhält bestehende Einsatz- und Schichtdaten und ist wiederhol
   assert.equal((await ready('GET')).status, 200);
   assert.equal((await ready('HEAD')).status, 200);
   const migrated = (await pool.query('SELECT * FROM events JOIN shifts ON shifts.event=events.id')).rows;
-  assert.deepEqual(migrated, before.map(event => ({ ...event, creation_request: null, creator_auth_id: null, draft_request: null, predecessor: null })));
+  assert.deepEqual(migrated, before.map(event => ({ ...event, creation_request: null, creator_auth_id: null, draft_request: null, predecessor: null, locked_event_title: null })));
   assert.deepEqual((await pool.query('SELECT version FROM crew_schema ORDER BY version')).rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
   await pool.query('ALTER TABLE events DROP COLUMN creator_auth_id');
   assert.equal((await ready('GET')).status, 500);

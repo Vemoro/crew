@@ -12,7 +12,9 @@ Ergänze die bestehende Rücknahme und Vorlagenübernahme um eine ausdrücklich 
 | Verknüpfte Nachfolgeschicht | Gleiche Grenzen für Zusagen. Crew kann der Dispo den Vorgänger und den neuen Entwurf dauerhaft zeigen. Berechtigtes Personal kann beide Termine auseinanderhalten. Bei Einladungsschichten entscheidet die Dispo erneut über jede Einladung. |
 | Korrektur des bestehenden Angebots | Könnte bei einem unberührten Angebot Aufwand sparen. Crew müsste unter der gemeinsamen Schreibsperre sicherstellen, dass keine Einladungen, Rückmeldungen, Belegungen oder relevante Anzeigenfreigaben vorliegen. Eine eigene Angebotsrevision müsste alte Interessen- und Einteilungsformulare abweisen. Ein gespeicherter Link würde danach einen anderen Termin zeigen. |
 
-Die Schichtanlage speichert Beginn und Ende. Der Veröffentlichungsdialog zeigt den Termin. In der Einsatzkorrektur lassen sich Name, Ort und Hinweise ändern. Begonnene und zurückgenommene Schichten zeigen den damaligen Stand. Rücknahme ist bis zum Schichtbeginn möglich. Nach Beginn bleibt der Solltermin erhalten. Tatsächlich geleistete Zeiten sind eine eigene Aufgabe. [Schichtvorlage](https://github.com/Vemoro/crew/pull/327) · [Termin im Veröffentlichungsdialog](https://github.com/Vemoro/crew/pull/322) · [Ist-Zeiten](https://github.com/Vemoro/crew/issues/166)
+Die Schichtanlage speichert Beginn und Ende. Der Veröffentlichungsdialog zeigt den Termin. Die Einsatzkorrektur ändert Ort und Hinweise. Rücknahme ist bis zum Schichtbeginn möglich. Nach Beginn bleibt der Solltermin erhalten. Tatsächlich geleistete Zeiten sind eine eigene Aufgabe. [Schichtvorlage](https://github.com/Vemoro/crew/pull/327) · [Termin im Veröffentlichungsdialog](https://github.com/Vemoro/crew/pull/322) · [Ist-Zeiten](https://github.com/Vemoro/crew/issues/166)
+
+Ab Schema 16 lässt sich auch der Einsatzname korrigieren. Crew zeigt bei bereits begonnenen oder zurückgenommenen Schichten den Namen, der vor der Änderung galt. [Namenskorrektur #89](https://github.com/Vemoro/crew/issues/89)
 
 ## Geprüfter Ablauf für Personal und Dispo
 

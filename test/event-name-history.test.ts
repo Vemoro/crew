@@ -57,6 +57,7 @@ test('Zwei Einsatzkorrekturen erhalten die früheren Namen in Dispo, Personalpor
   const labels = async () => (await pool.query(`${shiftQuery} ORDER BY s.id`)).rows
     .map(row => [row.id, row.event_title, row.location, row.instructions]);
   const before = await labels();
+  const originalAssignments = (await pool.query('SELECT * FROM responses ORDER BY shift,person')).rows;
 
   assert.equal((await visit(path, dispo, form)).status,303);
   assert.deepEqual(await labels(), [
@@ -83,7 +84,8 @@ test('Zwei Einsatzkorrekturen erhalten die früheren Namen in Dispo, Personalpor
   assert.deepEqual((await pool.query('SELECT id,title,cents FROM shifts ORDER BY id')).rows, [
     {id:11,title:'Vorbereitung',cents:8000},{id:12,title:'Aufbau',cents:8100},
     {id:13,title:'Infostand',cents:8200},{id:14,title:'Abbau',cents:8300}]);
-  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM responses WHERE status=\'assigned\'')).rows[0].n,3);
+  assert.deepEqual((await pool.query('SELECT * FROM responses ORDER BY shift,person')).rows,originalAssignments);
+  assert.equal(beforeFailures[0].reference,'MUSTER-001');
 
   handler = startHandler();
   assert.deepEqual(await labels(),corrected);
