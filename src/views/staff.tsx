@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
-import { localCalendarDate } from '../server/calendar';
+import { isCalendarDate, localCalendarDate } from '../server/calendar';
 import { readDatabaseTime, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
 import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, type PortalShift, type Shift, type Requirement } from '../server/planning';
@@ -110,6 +110,7 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
   const dateError = evidenceFailure?.field === 'validUntil' ? evidenceFailure.message : undefined;
   const fileError = evidenceFailure?.field === 'evidence' ? evidenceFailure.message : undefined;
   const invalidExpiry = replacement && hasInvalidQualificationExpiry(replacement.valid_until);
+  const expiry = valueOf(evidenceFailure?.form, 'validUntil', invalidExpiry ? '' : replacement?.valid_until);
   return <section id={replacement && !fixedName ? 'nachweis-ersetzen' : 'qualifikation-einreichen'} tabIndex={-1}>
     {requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar. Du kannst eine Qualifikation im Profil einreichen."/>}
     {legacyMissing && <><Alert message="Diese Qualifikationsanforderung ist nicht mehr verfügbar."/><p><a href="/#schichten">Zu den offenen Schichten</a></p></>}
@@ -128,9 +129,9 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
           defaultValue={fixedName ?? valueOf(evidenceFailure?.form, 'name')}/>}</Field></>}
       {invalidExpiry && <p className="preserve"><strong>Ungültiges Ablaufdatum</strong> · {replacement.valid_until}</p>}
       <Field title={invalidExpiry ? 'Gültig bis' : 'Gültig bis (optional)'}
-        hint={invalidExpiry ? 'Gib ein gültiges Datum ein oder wähle „Unbegrenzt“.' : undefined} error={dateError}>{control =>
+        hint={invalidExpiry && !dateError ? 'Gib ein gültiges Datum ein oder wähle „Unbegrenzt“.' : undefined} error={dateError}>{control =>
         <input {...control} name="validUntil" type="date" autoFocus={Boolean(dateError)}
-          defaultValue={dateError ? '' : valueOf(evidenceFailure?.form, 'validUntil', invalidExpiry ? '' : replacement?.valid_until)}/>}</Field>
+          defaultValue={isCalendarDate(expiry) ? expiry : ''}/>}</Field>
       {invalidExpiry && <Field title="Unbegrenzt">{control => <input {...control} name="unlimitedExpiry" type="checkbox" value="yes"
         defaultChecked={valueOf(evidenceFailure?.form, 'unlimitedExpiry') === 'yes'}/>}</Field>}
       {replacement?.has_evidence && <Field title="Vorhandene PDF behalten">{control =>
