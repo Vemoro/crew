@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { demoAllows, demoCheckPath, demoEmail, demoIdentity, demoProxyHeader, demoStartPath, previewBinding } from '../src/server/demo-preview';
 import { createCrewHandler } from '../src/server/request';
+import { createAccountActions } from '../src/server/accounts';
 import { webConfig } from '../src/server/web-config';
 import { Pool } from 'pg';
 
@@ -81,4 +82,44 @@ test('Ein falsches Ziel und direkter Zugriff auf die Vorschau senden keine Sitzu
     assert.equal(response.headers.get('location'), null);
     assert.equal(await response.text(), '');
   }
+});
+
+test('Abgewiesene alte Demo-Formulare verbrauchen das Kontolimit für neue Besucher nicht', async t => {
+  const previous = process.env.CREW_AUTH_SECRET;
+  process.env.CREW_AUTH_SECRET = secret;
+  t.after(() => {
+    if (previous === undefined) delete process.env.CREW_AUTH_SECRET;
+    else process.env.CREW_AUTH_SECRET = previous;
+  });
+  const authPool = new Pool({ host: '127.0.0.1', port: 1 });
+  t.after(() => authPool.end());
+  const authId = 'synthetic-staff-auth-id';
+  let credentialLookups = 0;
+  const connection = {
+    release() {},
+    async query(sql: string) {
+      if (sql.includes('current_database()')) return { rows: [{ valid: true }] };
+      if (sql.includes('crew_demo_preview_binding')) {
+        return { rows: [{ auth_id: authId, proof: previewBinding(secret, origin, generation, authId) }] };
+      }
+      if (sql.includes('u.email AS auth_email')) {
+        credentialLookups++;
+        throw new Error('Zugangsprüfung erreicht');
+      }
+      return { rows: [] };
+    },
+  };
+  const db = { async connect() { return connection; } } as unknown as Pool;
+  const actions = createAccountActions(db, authPool, webConfig(env));
+  function start(ip: string, cookie?: string) {
+    const headers = { origin, 'x-forwarded-for': ip, ...(cookie ? { cookie } : {}) };
+    return actions.submit(new Request(origin + demoStartPath, { method: 'POST', headers }),
+      demoStartPath, new FormData(), undefined, env.CREW_TRUSTED_PROXY);
+  }
+  for (let attempt = 0; attempt < 8; attempt++) {
+    await assert.rejects(start('198.51.100.2', '__Secure-crew-auth.session_token=synthetic-expired'),
+      /Die bisherige Sitzung wurde inzwischen beendet/);
+  }
+  await assert.rejects(start('198.51.100.3'), /Zugangsprüfung erreicht/);
+  assert.equal(credentialLookups, 1);
 });
