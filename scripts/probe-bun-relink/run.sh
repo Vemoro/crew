@@ -61,6 +61,7 @@ checkout_sources() {
   git -C "$directory" config remote.origin.promisor true
   git -C "$directory" config remote.origin.partialclonefilter blob:none
   git -c protocol.version=2 -C "$directory" fetch --filter=blob:none --no-tags --depth=1 origin "$ref"
+  check_media_objects "$directory"
 
   {
     printf '%s\n' '/*' "$@"
@@ -76,32 +77,35 @@ checkout_sources() {
         printf "\n"
       }'
   } | git -C "$directory" sparse-checkout set --no-cone --stdin
+  python3 /probe/fetch-selected-blobs.py "$directory" "$commit" /probe/webkit-layout-media-blobs.txt
+  check_media_objects "$directory"
   git -C "$directory" checkout --quiet --detach FETCH_HEAD
+  check_media_objects "$directory"
   test "$(git -C "$directory" rev-parse HEAD)" = "$commit"
 }
 
-check_media_absent() {
-  test ! -e vendor/WebKit/LayoutTests
-  git -C vendor/WebKit cat-file --batch-all-objects --unordered --batch-check='%(objectname)' \
-    > /work/webkit-local-objects.txt
-  awk 'NR == FNR { media[$1] = 1; next } $1 in media { found = 1 }
-    END { if (found) exit 1; print "Audited WebKit layout media blobs absent from the local object store" }' \
-    /probe/webkit-layout-media-blobs.txt /work/webkit-local-objects.txt
+check_media_objects() {
+  git -C "$1" cat-file --batch-all-objects --unordered --batch-check='%(objectname)' \
+    > /work/local-objects.txt
+  awk -v repository="$1" 'NR == FNR { media[$1] = 1; next } $1 in media { found++ }
+    END { printf "%s: %d audited layout media blobs in local storage\n", repository, found; exit (found > 0) }' \
+    /probe/webkit-layout-media-blobs.txt /work/local-objects.txt
 }
 
+test "$(wc -l < /probe/webkit-layout-media-blobs.txt)" -eq 107
+export GIT_NO_LAZY_FETCH=1
 checkout_sources bun-source https://github.com/oven-sh/bun.git "$bun_commit" "$bun_commit" '!/test/'
 cd bun-source
 webkit_tag="refs/tags/autobuild-$webkit_commit"
 checkout_sources vendor/WebKit https://github.com/oven-sh/WebKit.git "$webkit_tag" "$webkit_commit" \
   '!/LayoutTests/' '!/ManualTests/' '!/PerformanceTests/' '!/WebDriverTests/'
 git -C vendor/WebKit update-ref "$webkit_tag" "$webkit_commit"
-export GIT_NO_LAZY_FETCH=1
 git -C vendor/WebKit fsck --connectivity-only --no-dangling
 test "$(git -C vendor/WebKit rev-parse 'HEAD^{tree}')" = "$webkit_tree"
 printf 'WebKit Git tree: %s\n' "$webkit_tree"
 bun run sync-webkit-source
-test "$(wc -l < /probe/webkit-layout-media-blobs.txt)" -eq 107
-check_media_absent
+test ! -e vendor/WebKit/LayoutTests
+check_media_objects vendor/WebKit
 git -C vendor/WebKit apply --check /probe/marker.patch
 git -C vendor/WebKit apply /probe/marker.patch
 git -C vendor/WebKit diff --check
@@ -114,7 +118,8 @@ bun scripts/build.ts --profile=release-local --os=linux --arch=x64 --abi=musl \
   --build-dir="$build_dir" --configure-only
 bun scripts/build.ts --profile=release-local --os=linux --arch=x64 --abi=musl \
   --build-dir="$build_dir" -j2
-check_media_absent
+test ! -e vendor/WebKit/LayoutTests
+check_media_objects vendor/WebKit
 
 binary="$build_dir/bun"
 test -x "$binary"
