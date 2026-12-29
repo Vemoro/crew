@@ -1,0 +1,96 @@
+{
+  "crew_revision": "3c96b4152617938a99ddcc574e7ba1ba66a7cecb",
+  "crew_image_digest": "sha256:1d4a163aea13e223a0b90c42062e773601ce2f7131ebc324ca45beb4eddfe1a7",
+  "bun_release": "https://github.com/oven-sh/bun/releases/tag/bun-v1.4.5",
+  "bun_revision": "a7733435cf40429e3b35c36072769df2052b80f1",
+  "published_release_asset_names": [
+    "bun-darwin-aarch64-profile.zip",
+    "bun-darwin-aarch64.zip",
+    "bun-darwin-x64-baseline-profile.zip",
+    "bun-darwin-x64-baseline.zip",
+    "bun-darwin-x64-profile.zip",
+    "bun-darwin-x64.zip",
+    "bun-freebsd-aarch64-profile.zip",
+    "bun-freebsd-aarch64.zip",
+    "bun-freebsd-x64-baseline-profile.zip",
+    "bun-freebsd-x64-baseline.zip",
+    "bun-freebsd-x64-profile.zip",
+    "bun-freebsd-x64.zip",
+    "bun-linux-aarch64-android-profile.zip",
+    "bun-linux-aarch64-android.zip",
+    "bun-linux-aarch64-musl-profile.zip",
+    "bun-linux-aarch64-musl.zip",
+    "bun-linux-aarch64-profile.zip",
+    "bun-linux-aarch64.zip",
+    "bun-linux-x64-android-baseline-profile.zip",
+    "bun-linux-x64-android-baseline.zip",
+    "bun-linux-x64-android-profile.zip",
+    "bun-linux-x64-android.zip",
+    "bun-linux-x64-baseline-profile.zip",
+    "bun-linux-x64-baseline.zip",
+    "bun-linux-x64-musl-baseline-profile.zip",
+    "bun-linux-x64-musl-baseline.zip",
+    "bun-linux-x64-musl-profile.zip",
+    "bun-linux-x64-musl.zip",
+    "bun-linux-x64-profile.zip",
+    "bun-linux-x64.zip",
+    "bun-windows-aarch64-profile.zip",
+    "bun-windows-aarch64.zip",
+    "bun-windows-x64-baseline-profile.zip",
+    "bun-windows-x64-baseline.zip",
+    "bun-windows-x64-profile.zip",
+    "bun-windows-x64.zip",
+    "SHASUMS256.txt",
+    "SHASUMS256.txt.asc"
+  ],
+  "linux_x64_musl_zip_directories": [
+    {
+      "name": "bun-linux-x64-musl.zip",
+      "published_archive_digest": "sha256:9b6bdba1fa0914b6adfe48e4438212e2c106d9199b77ba642a9b8a3968a49a59",
+      "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64-musl.zip",
+      "entries_in_central_directory": [
+        "bun-linux-x64-musl/bun"
+      ],
+      "bytes_examined": 65536
+    },
+    {
+      "name": "bun-linux-x64-musl-profile.zip",
+      "published_archive_digest": "sha256:6032278d4cdce182cc023bca31e5e784b35cf6a47c4f9fc9454207e3033b6584",
+      "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64-musl-profile.zip",
+      "entries_in_central_directory": [
+        "bun-linux-x64-musl-profile/bun-profile",
+        "bun-linux-x64-musl-profile/testFFI",
+        "bun-linux-x64-musl-profile/features.json",
+        "bun-linux-x64-musl-profile/bun-profile.linker-map"
+      ],
+      "bytes_examined": 65536
+    },
+    {
+      "name": "bun-linux-x64-musl-baseline.zip",
+      "published_archive_digest": "sha256:96fb94108eed872ff623ed39007d6b5699a83a5d0086fcfba84921c18145e3e6",
+      "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64-musl-baseline.zip",
+      "entries_in_central_directory": [
+        "bun-linux-x64-musl-baseline/bun"
+      ],
+      "bytes_examined": 65536
+    },
+    {
+      "name": "bun-linux-x64-musl-baseline-profile.zip",
+      "published_archive_digest": "sha256:312f29a5b7a5da87346ad07967aacfb0a7068debbab6d7241a0c770883906054",
+      "url": "https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64-musl-baseline-profile.zip",
+      "entries_in_central_directory": [
+        "bun-linux-x64-musl-baseline-profile/bun-profile",
+        "bun-linux-x64-musl-baseline-profile/testFFI",
+        "bun-linux-x64-musl-baseline-profile/features.json",
+        "bun-linux-x64-musl-baseline-profile/bun-profile.linker-map"
+      ],
+      "bytes_examined": 65536
+    }
+  ],
+  "upstream_release_profile": "ci-build",
+  "upstream_release_target": "linux/x64/musl",
+  "upstream_release_webkit": "prebuilt",
+  "local_rebuild_profile_from_bun_license": "debug-local",
+  "local_rebuild_webkit": "local",
+  "local_rebuild_completed": false
+}
