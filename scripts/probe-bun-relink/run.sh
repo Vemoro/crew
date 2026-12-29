@@ -9,24 +9,28 @@ modified_message='JSON.stringify cannot serialize BigInt (Crew relink probe).'
 stock_sha=cf5d285ddbe256785a5121a3c113191a6b577504976374c7cfd5aedca609b720
 
 cd /work
-export HOME=/work/home CARGO_HOME=/work/home/.cargo RUSTUP_HOME=/work/home/.rustup
-mkdir -p "$HOME" bin
+export CARGO_HOME=/work/cargo RUSTUP_HOME=/work/rustup
+mkdir -p bin
 export PATH="/work/bin:/usr/lib/llvm23/bin:$CARGO_HOME/bin:$PATH"
 
-# The upstream Alpine toolchain uses the LLVM 23.1.x series from a tagged edge
-# repository and keeps the remaining packages on Alpine 3.23.
+# As in upstream's Alpine toolchain, LLVM comes from a tagged edge repository.
+# The 3.24 branch supplies libgcc-static at the same GCC version as libstdc++.
 printf '%s\n' '@edge https://dl-cdn.alpinelinux.org/alpine/edge/main' >> /etc/apk/repositories
 apk add --no-cache ca-certificates curl git bash build-base cmake ninja clang23@edge \
-  llvm23@edge lld23@edge scudo-malloc icu-dev linux-headers rustup go libtool \
+  llvm23@edge lld23@edge libgcc-static scudo-malloc icu-dev linux-headers rustup go libtool \
   autoconf automake pkgconf perl ruby ruby-getoptlong python3 nasm openssl-dev \
   unzip xz file binutils
 apk info -v | sort
+clang --version
+cmake --version
+crtend=$(gcc -print-file-name=crtend.o)
+test -f "$crtend"
+printf '%s\n' 'int main(void) { return 0; }' | clang -x c -fno-pie -no-pie -fuse-ld=lld -o bin/compiler-probe -
+bin/compiler-probe
 rustup-init -y --no-modify-path --default-host x86_64-unknown-linux-musl --default-toolchain none
 rustup toolchain install "$toolchain" --profile minimal --component rust-src --target x86_64-unknown-linux-musl
 export RUSTUP_TOOLCHAIN="$toolchain"
 rustc -vV
-clang --version
-cmake --version
 
 curl --fail --silent --show-error --location --retry 3 \
   https://github.com/oven-sh/bun/releases/download/bun-v1.4.5/bun-linux-x64-musl.zip \

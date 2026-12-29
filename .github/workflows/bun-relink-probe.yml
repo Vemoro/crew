@@ -24,5 +24,5 @@ jobs:
           docker run --rm --cpus=3 --memory=12g --memory-swap=12g \
             --mount "type=bind,src=$scratch,dst=/work" \
             --mount "type=bind,src=$GITHUB_WORKSPACE/scripts/probe-bun-relink,dst=/probe,readonly" \
-            alpine:3.23@sha256:644c1ad8fc45cc581ab1b5ea7ec1bebc9b037fd4801ad697ca124deb3f9c9332 \
+            alpine:3.24.4@sha256:0f49f331d9212aff11b932863be4eb01cdf962969aa86dab7d1ee21ac6f5f52b \
             /bin/sh /probe/run.sh
