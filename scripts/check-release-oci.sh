@@ -77,6 +77,7 @@ export CREW_TRUSTED_PROXY= CREW_DESK_ORIGIN= CREW_DESK_READ_TOKEN=
 compose=(docker compose --env-file /dev/null -f "$install" -p "$project")
 restore=(docker compose --env-file /dev/null -f "$install" -p "$project-restore")
 "${compose[@]}" pull
+python3 "$root/scripts/check-oci-runtime.py" "$source_dir/Dockerfile" "$crew_image" > "$workspace/runtime.json"
 test "$(docker image inspect "$crew_image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$revision"
 test "$(docker image inspect "$crew_image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" = "$version"
 export CREW_EXPECTED_VERSION="$version" CREW_EXPECTED_COMMIT="$revision"
@@ -107,18 +108,21 @@ fi
 cp "$workspace/scan/crew-sbom.cdx.json" "$output/"
 cp "$install" "$output/compose.release.yaml"
 (cd "$output" && sha256sum compose.release.yaml > compose.release.yaml.sha256)
-python3 - "$revision" "$tag" "$digest" "$package/SHA256SUMS" > "$output/candidate.json" <<'PYTHON'
+python3 - "$revision" "$tag" "$digest" "$package/SHA256SUMS" "$workspace/runtime.json" "$output/crew-sbom.cdx.json" > "$output/candidate.json" <<'PYTHON'
+import hashlib
 import json
 from pathlib import Path
 import sys
 
-revision, tag, digest, checksums = sys.argv[1:]
+revision, tag, digest, checksums, runtime, sbom = sys.argv[1:]
 print(json.dumps({
     "revision": revision,
     "tag": tag,
     "platform": "linux/amd64",
     "digest": digest,
     "source_sha256": Path(checksums).read_text().split()[0],
+    "sbom_sha256": hashlib.sha256(Path(sbom).read_bytes()).hexdigest(),
+    "runtime": json.loads(Path(runtime).read_text()),
 }, indent=2))
 PYTHON
 cat "$output/candidate.json"
