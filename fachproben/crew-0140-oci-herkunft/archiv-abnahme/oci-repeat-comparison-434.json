@@ -1,0 +1,33 @@
+{
+  "revision": "3c96b4152617938a99ddcc574e7ba1ba66a7cecb",
+  "source_sha256": "b57a98dcda9b688b1c882a20f3b2a19d3d4d8be7bc355345640a9b9b05f0a718",
+  "runs": [
+    {
+      "id": "52548507002",
+      "digest": "sha256:1d4a163aea13e223a0b90c42062e773601ce2f7131ebc324ca45beb4eddfe1a7"
+    },
+    {
+      "id": "52551926577",
+      "digest": "sha256:27ab4f00afa308e1234c280c8e44c9b3617772e468356c1eaec5570ac90cdb4f"
+    }
+  ],
+  "layer_count": 14,
+  "base_layers_unchanged": 6,
+  "different_layer_positions": [
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14
+  ],
+  "equal_evidence": [
+    "base and installed APK package lists",
+    "Bun runtime and binary checksum",
+    "Vite notices and checksums",
+    "npm package records and lockfile checksum",
+    "Alpine data file checksums"
+  ]
+}
