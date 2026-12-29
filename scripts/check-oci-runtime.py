@@ -37,9 +37,13 @@ def read_runtime(dockerfile, image):
     if not base_layers or candidate["RootFS"]["Layers"][:len(base_layers)] != base_layers:
         raise ValueError("Die Schichten des Kandidaten stimmen nicht mit dem gepinnten Bun-Basisimage überein.")
 
-    run = ("run", "--rm", "--pull", "never", "--network", "none", "--read-only", "--entrypoint", "bun", image)
-    version = docker(*run, "--version")
-    reported_revision = docker(*run, "--revision")
+    run = ("run", "--rm", "--pull", "never", "--network", "none", "--read-only")
+    version = docker(*run, "--entrypoint", "bun", image, "--version")
+    reported_revision = docker(*run, "--entrypoint", "bun", image, "--revision")
+    checksum = docker(*run, "--entrypoint", "sh", image, "-c", 'sha256sum "$(command -v bun)"')
+    binary = re.fullmatch(r"([0-9a-f]{64})[ \t]+(/[^\n]+)", checksum)
+    if not binary:
+        raise ValueError("Die SHA-256-Prüfsumme der ausgeführten Bun-Datei fehlt.")
     expected_version = base.split(":", 1)[1].split("@", 1)[0].split("-", 1)[0]
     labels = upstream["Config"]["Labels"] or {}
     source = "https://github.com/oven-sh/bun"
@@ -57,6 +61,8 @@ def read_runtime(dockerfile, image):
         "version": version,
         "revision": upstream_revision,
         "base_image": base,
+        "binary_path": binary[2],
+        "binary_sha256": binary[1],
         "source_url": f"{source}/tree/{upstream_revision}",
         "license_url": f"{source}/blob/{upstream_revision}/LICENSE.md",
     }
