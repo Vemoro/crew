@@ -11,7 +11,7 @@ const viteEnvironments = new Set(['client', 'ssr', 'nitro']);
 
 const readmeLicenses = new Map([
   ['pg-types@2.2.0', {
-    sha256: 'ecda9bca71d3f0cee4e600d1dd2bef336213f39ef2e8fca6a1a1c8723f643a',
+    sha256: 'ecda9bca71d3f0cee4e600d1dd2bef336213f39ef2e8fca6a1a1c1c8723f643a',
     source: 'https://github.com/brianc/node-pg-types/blob/d9d9dfb87eb50914043cbc178c301b7dd3b0c50d/README.md',
   }],
   ['pgpass@1.0.5', {
