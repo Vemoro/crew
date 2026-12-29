@@ -72,7 +72,7 @@ test("Widerruf und Nachforderung schützen neue Einteilungen und zeigen bestehen
   assert.match(duplicate?.reason.message ?? "", /Für diesen Nachweis läuft bereits eine Nachforderung/);
   await visit(requestPath, admin, { ...requested, note: "Darf die offene Aufgabe nicht ändern" }, 422);
   assert.deepEqual((await requestSnapshot()).requests.filter(request => request.person === 2),
-    [{ person: 2, name: "funk", note: requestInput.note, state: "open", revision: 1 }]);
+    [{ person: 2, name: "funk", note: requestInput.note, state: "open", revision: 1, pdf_required: false }]);
   await visit("/dispo/nachforderung", admin, { ...requested, name: "Einweisung Süd" }, 303);
   await visit("/dispo/nachforderung", admin, { ...requested, person: 3, name: "Funk", note: "Zweites synthetisches Konto" }, 303);
   const taskPage = (await visit("/", mira)).html;

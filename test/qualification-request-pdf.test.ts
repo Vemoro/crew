@@ -100,6 +100,12 @@ test('Eine neue PDF ist bis zur Prüfung verpflichtend und die Auswahl gilt je N
   assert.equal(submitted.requests.find(row => row.name === 'funk').state,'submitted');
   assert.equal((await visit('/qualifikation', staff, form({...draft, revision:2,keepEvidence:'yes'}))).status,422);
   assert.deepEqual(await readState(),submitted);
+  const stale = await visit('/qualifikation', staff, form(draft, 'Keine PDF'));
+  assert.equal(stale.status,422);
+  const fallback = await stale.text();
+  assert.match(fallback,/Der Nachweis hat sich geändert/);
+  assert.doesNotMatch(fallback,/Für diese Nachforderung ist eine neue PDF bis 2 MB erforderlich/);
+  assert.deepEqual(await readState(),submitted);
 
   const foreignContext = profileFormContext(await (await visit('/', foreign)).text());
   assert.equal((await visit('/qualifikation', foreign, form({name:'erstversorgung',formContext:foreignContext}))).status,303);

@@ -497,6 +497,7 @@ try {
   await staff.reload();
   await staff.getByText("Nachweis angefordert", { exact: true }).waitFor();
   await staff.setViewportSize({ width: 390, height: 844 });
+  await staff.emulateMedia({ colorScheme: "light" });
   await show(staff, "nachforderung-personal-handy-hell");
   await staff.emulateMedia({ colorScheme: "dark" });
   await show(staff, "nachforderung-personal-handy-dunkel");

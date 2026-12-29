@@ -100,7 +100,9 @@ function Profile({ user, qualifications, today, formContext, evidenceFailure, qu
     <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
     {user.status === 'rejected' && requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar."/>}
     {!demo && user.status !== 'rejected' && <QualificationForm formContext={formContext} evidenceFailure={stale ? undefined : evidenceFailure}
-      replacement={replacement} requestName={requestName} requestKey={requestKey} requestMissing={requestMissing} legacy={legacy} legacyMissing={legacyMissing} pdfRequired={pdfRequired}/>}
+      replacement={replacement} requestName={requestName} requestKey={requestKey} requestMissing={requestMissing}
+      legacy={legacy} legacyMissing={legacyMissing}
+      pdfRequired={pdfRequired && !requestMissing && !legacyMissing && (!stale || Boolean(requestName || legacy))}/>}
   </Box>;
 }
 
