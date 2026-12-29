@@ -61,6 +61,12 @@ Für den fiktiven Einsatz „Stadtfest West“ verbessert ein PR die Personalsuc
 
 [Habens Selbstprüfung](https://github.com/Speicherstadt/haben/blob/4dd9603df8ecc2f08ac790897b627afe5a0619cd/.claude/skills/beitrag-pruefen/references/selbstpruefung.md) · [Habens Code-Review im PR](https://github.com/Speicherstadt/haben/pull/1945) · [Habens Doku-Prüfung im PR](https://github.com/Speicherstadt/haben/pull/1942)
 
+### Aktuellen Test-Merge vor dem Merge zuordnen
+
+Lies die aktuelle Commit-Kennung des Zielbranches und den aktuellen PR-Head unmittelbar vor dem Merge. Gleiche beide mit den Eltern des von der vollständigen PR-CI tatsächlich ausgecheckten Test-Merge-Commits ab. Verwende dafür das Checkout-Protokoll und die Git-Eltern des ausgecheckten Commits. Die am PR sichtbare grüne Prüfung kann weiterhin zu einer früheren Basis gehören. Das gilt auch, wenn der neue Zielstand bereits im unveränderten PR-Head enthalten ist und GitHub den Branch deshalb als aktuell bewertet. [Crew-Prüfnachweis #316](https://github.com/Vemoro/crew/issues/316) · [GitHub-Pflichtchecks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#conflicts-between-head-commit-and-test-merge-commit)
+
+Fehlt der vollständige erfolgreiche Lauf für das aktuelle Paar, aktualisiere den Branch bei Bedarf und löse einen neuen regulären PR-Lauf aus. Ordne Ergebnis und Git-Stand vor dem Merge erneut zu. Für gestapelte PRs gilt die tatsächliche Zielbasis des jeweiligen PR. Die Freigabe zur Prüfung und die Pflichtprüfungen richten sich weiterhin nach den bestehenden Workflow-Regeln.
+
 ### Überlappende Änderungen
 
 Prüfe bekannte Überschneidungen zunächst mit Git, etwa mit `git merge-tree --write-tree <Head-A> <Head-B>`. Prüfe das gemeinsame Verhalten in einem getrennten Worktree. Bei einem Wechsel der Zielbasis müssen Diff, Review und CI zum neuen Stand passen. Nenne die tatsächliche Abhängigkeit und die Prüfreihenfolge in der PR-Beschreibung.
