@@ -54,6 +54,9 @@ git -C vendor/WebKit remote add origin https://github.com/oven-sh/WebKit.git
 git -C vendor/WebKit fetch --no-tags --depth=1 origin "refs/tags/autobuild-$webkit_commit"
 git -C vendor/WebKit checkout --quiet --detach FETCH_HEAD
 test "$(git -C vendor/WebKit rev-parse HEAD)" = "$webkit_commit"
+git -C vendor/WebKit fsck --connectivity-only --no-dangling
+printf 'WebKit source tree: '
+git -C vendor/WebKit rev-parse 'HEAD^{tree}'
 bun run sync-webkit-source
 git -C vendor/WebKit apply --check /probe/marker.patch
 git -C vendor/WebKit apply /probe/marker.patch
@@ -62,12 +65,13 @@ git -C vendor/WebKit diff --stat
 df -h /work
 
 export CC=clang CXX=clang++ CMAKE_BUILD_PARALLEL_LEVEL=2
+build_dir=build/crew-webkit-relink
 bun scripts/build.ts --profile=release-local --os=linux --arch=x64 --abi=musl \
-  --build-dir=/work/bun-build --configure-only
+  --build-dir="$build_dir" --configure-only
 bun scripts/build.ts --profile=release-local --os=linux --arch=x64 --abi=musl \
-  --build-dir=/work/bun-build -j2
+  --build-dir="$build_dir" -j2
 
-binary=/work/bun-build/bun
+binary="$build_dir/bun"
 test -x "$binary"
 file "$binary"
 readelf -h "$binary" | grep 'Advanced Micro Devices X86-64'
