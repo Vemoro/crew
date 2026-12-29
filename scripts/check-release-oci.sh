@@ -130,6 +130,9 @@ docker run --rm --pull never --network none --read-only --entrypoint bun \
   /probe/read-oci-npm-notices.ts /evidence/candidate.json /evidence/crew-sbom.cdx.json "$crew_image" \
   > "$workspace/npm-license-inventory.json"
 mv "$workspace/npm-license-inventory.json" "$output/"
+python3 "$root/scripts/check-oci-alpine-data.py" "$output/candidate.json" "$crew_image" \
+  > "$workspace/alpine-data-inventory.json"
+mv "$workspace/alpine-data-inventory.json" "$output/"
 if [[ "${CREW_EXPORT_OCI_ARCHIVE:-}" == 1 ]]; then
   skopeo copy --src-tls-verify=false --preserve-digests --digestfile "$workspace/exported-digest" \
     "docker://$crew_image" "oci-archive:$output/crew.oci.tar"

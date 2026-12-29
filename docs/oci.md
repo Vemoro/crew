@@ -59,6 +59,8 @@ Für einen Rückweg über eine Schemaänderung stelle die Vorupdate-Sicherung in
 
 `npm-license-inventory.json` verknüpft die npm-Einträge aus der SBOM mit den installierten Paketmanifesten, dem Integritätswert aus `bun.lock` und den Prüfsummen der Lizenzdateien im geprüften Image. Die README-Texte für `pg-types` und `pgpass` werden gegen die zugeordneten Quellrevisionen geprüft. Beim nativen Rolldown-Paket verweist der Nachweis auf die Lizenzdateien des mitgelieferten Rolldown-Pakets und enthält die verifizierte Prüfsumme der nativen Datei. Fehlende oder widersprüchliche Nachweise lassen die Prüfung fehlschlagen.
 
+`alpine-data-inventory.json` enthält Prüfsummen für das CA-Bundle, die darin enthaltenen Zertifikate, die Netzwerktabellen und ausgewählte IANA-Zeitzonendateien im geprüften Image. Damit lassen sich auch erzeugte Datenpakete ihren konkreten Quellen zuordnen. Der Nachweis erfasst zusätzlich, ob die Zeitzonenprogramme `posixtz`, `zic` oder `zdump` im ausführbaren Suchpfad des Kandidaten liegen.
+
 Wähle für eine Veröffentlichung eine neue vierteilige Crew-Version. Ein bereits veröffentlichter Git- oder Registry-Tag wird nicht wiederverwendet. Der PR-Lauf dient allein der Prüfung seines zusammengeführten Stands.
 
 Vor einer Veröffentlichung gelten die vollständige [Release-Abnahme](release-abnahme.md) und die ausdrückliche Maintainer-Freigabe. Prüfe SBOM, Lizenz- und Herkunftsnachweise aller enthaltenen Bestandteile, Quellverfügbarkeit und veröffentlichbare Inhalte. Der CI-Lauf besitzt ausschließlich Leserechte für die Release-Daten. Er schiebt kein Image in eine öffentliche Registry. Pull Requests und reguläre Prüfläufe geben nur den Prüfnachweis als Artefakt aus.

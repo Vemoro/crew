@@ -14,6 +14,7 @@ on:
       - 'compose.release.yaml'
       - 'scripts/check-release-oci.sh'
       - 'scripts/check-oci-runtime.py'
+      - 'scripts/check-oci-alpine-data.py'
       - 'scripts/check-oci-bundle-notices.py'
       - 'scripts/inventory-oci-apk.py'
       - 'scripts/oci-license-references.ts'
@@ -104,6 +105,7 @@ jobs:
             ${{ runner.temp }}/crew-oci/apk-layer-inventory.json
             ${{ runner.temp }}/crew-oci/bundle-license-notices.json
             ${{ runner.temp }}/crew-oci/npm-license-inventory.json
+            ${{ runner.temp }}/crew-oci/alpine-data-inventory.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7.0.2
         if: github.event_name == 'workflow_dispatch' && inputs.export_approved_image
