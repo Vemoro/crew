@@ -12,7 +12,9 @@ test('Das Demo-Personalportal zeigt Fachinformationen ohne Bearbeitungsaktionen'
     VALUES (11,10,'Aufbau','2099-01-03T11:00:00Z','2099-01-03T13:00:00Z',1,8000,'[]','[]','pool'),
       (12,10,'Abbau','2099-01-03T13:00:00Z','2099-01-03T15:00:00Z',1,4500,'[]','[]','invite'),
       (13,10,'Einlass','2099-01-04T11:00:00Z','2099-01-04T13:00:00Z',2,0,'[]','[]','pool'),
-      (14,10,'Technik','2099-01-04T13:00:00Z','2099-01-04T15:00:00Z',2,0,'[]','[]','pool')`);
+      (14,10,'Technik','2099-01-04T13:00:00Z','2099-01-04T15:00:00Z',2,0,'[]','[]','pool'),
+      (15,10,'Funkdienst','2099-01-05T13:00:00Z','2099-01-05T15:00:00Z',2,0,
+        '[{"name":"FUNK ALT","timing":"apply"}]','[]','pool')`);
   await pool.query("INSERT INTO invitations (shift,person) VALUES (12,$1)", [person.id]);
   await pool.query(`INSERT INTO responses (shift,person,status,answers)
     VALUES (11,$1,'assigned','[]'),(14,$1,'interested','[]')`, [person.id]);
@@ -25,11 +27,13 @@ test('Das Demo-Personalportal zeigt Fachinformationen ohne Bearbeitungsaktionen'
   const now = new Date('2099-01-01T10:00:00Z');
   const overview = await staffHome(pool, staff, timezone, { formContext: context, demo: true }, now);
   const detail = await shiftView(pool, staff, 12, timezone, context, undefined, now.toISOString(), true);
+  const legacy = await shiftView(pool, staff, 15, timezone, context, undefined, now.toISOString(), true);
   assert.ok(detail);
+  assert.ok(legacy);
 
-  for (const html of [overview, detail]) {
+  for (const html of [overview, detail, legacy]) {
     assert.match(html, /Schreibgeschützte Demo mit Beispieldaten/);
-    assert.doesNotMatch(html, /href="(?:\/konto\/passwort|\/nachweis\/|\/schichten\/\d+\/absage|\/\?nachforderung=|\/\?nachweis=)/);
+    assert.doesNotMatch(html, /href="(?:\/konto\/passwort|\/nachweis\/|\/schichten\/\d+\/absage|\/\?nachforderung=|\/\?nachweis(?:-schicht)?=)/);
     const writes = [...html.matchAll(/<form\b[^>]*method="post"[^>]*>/g)].map(([form]) => form);
     assert.equal(writes.length, 2);
     assert.ok(writes.every(form => form.includes('action="/abmelden"')));
@@ -40,6 +44,7 @@ test('Das Demo-Personalportal zeigt Fachinformationen ohne Bearbeitungsaktionen'
   assert.match(overview, /name="schichttag"/);
   assert.match(detail, /Persönliche Einladung/);
   assert.doesNotMatch(detail, /Interesse melden|Einladung ablehnen/);
+  assert.match(legacy, /FUNK ALT/);
 
   const origin = await start();
   const login = await fetch(origin + '/anmelden', {
@@ -55,6 +60,9 @@ test('Das Demo-Personalportal zeigt Fachinformationen ohne Bearbeitungsaktionen'
   assert.match(offerHtml, /Interesse melden/);
   assert.match(offerHtml, /Passwort ändern/);
   assert.doesNotMatch(offerHtml, /Schreibgeschützte Demo/);
+  const regularLegacy = await fetch(origin + '/schichten/15', { headers, proxy: false });
+  assert.equal(regularLegacy.status, 200);
+  assert.match(await regularLegacy.text(), /Bezeichnung aus Schichtanforderung übernehmen/);
   const submitted = await fetch(origin + '/interesse', {
     method: 'POST', headers, redirect: 'manual', proxy: false,
     body: encodeForm({ shift: 13, replyRevision: 0, formContext: profileFormContext(offerHtml) }),
