@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { nitro } from 'nitro/vite';
 import { defineConfig } from 'vite';
 import { crewVersion, version } from './package.json';
+import { ociLicenseNotices } from './scripts/vite-oci-license-notices';
 
 const buildCommit = process.env.CREW_BUILD_COMMIT?.trim() ?? '';
 if (buildCommit && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(buildCommit)) {
@@ -28,5 +29,5 @@ export default defineConfig({
       '/dialogs.js': { headers: assetHeaders },
       '/pwa.js': { headers: assetHeaders },
     },
-  })],
+  }), ...(process.env.CREW_OCI_BUNDLE_NOTICES === '1' ? [ociLicenseNotices()] : [])],
 });

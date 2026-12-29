@@ -122,6 +122,9 @@ PYTHON
 python3 "$root/scripts/inventory-oci-apk.py" "http://$registry_address/v2/crew" \
   "$output/candidate.json" "$output/crew-sbom.cdx.json" > "$workspace/apk-layer-inventory.json"
 mv "$workspace/apk-layer-inventory.json" "$output/"
+python3 "$root/scripts/check-oci-bundle-notices.py" "$output/candidate.json" "$crew_image" \
+  > "$workspace/bundle-license-notices.json"
+mv "$workspace/bundle-license-notices.json" "$output/"
 if [[ "${CREW_EXPORT_OCI_ARCHIVE:-}" == 1 ]]; then
   skopeo copy --src-tls-verify=false --preserve-digests --digestfile "$workspace/exported-digest" \
     "docker://$crew_image" "oci-archive:$output/crew.oci.tar"

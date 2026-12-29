@@ -55,6 +55,8 @@ Für einen Rückweg über eine Schemaänderung stelle die Vorupdate-Sicherung in
 
 `apk-layer-inventory.json` aus demselben Lauf enthält die Reihenfolge der Layer, die APK-Datenbankstände aus ihren Änderungen sowie die Paketlisten des Basisimages und des installierten Kandidaten. Der Lauf prüft Manifest und Layer per Digest, gleicht die Basis-Layer mit dem gepinnten Bun-Image ab und vergleicht die finale Paketliste mit der SBOM. `only_in_earlier_layers` listet Paketversionen, die nur in vorherigen Layern enthalten sind. Nutze das Inventar bei der Abnahme der zugehörigen Quellen und Lizenztexte.
 
+`bundle-license-notices.json` enthält die Lizenztexte der Vite-Bundles aus Client, SSR und Nitro. Der Container-Build legt diese Texte unter `/usr/share/licenses/crew/bundles/` im Image ab. Der Prüflauf liest sie aus dem gescannten Image per Digest, prüft die Vollständigkeit der Einträge und erfasst die Prüfsummen der drei Dateien. Nutze das Artefakt zusammen mit dem APK-Inventar, der Laufzeitangabe und der SBOM für die separate Herkunfts- und Lizenzabnahme.
+
 Wähle für eine Veröffentlichung eine neue vierteilige Crew-Version. Ein bereits veröffentlichter Git- oder Registry-Tag wird nicht wiederverwendet. Der PR-Lauf dient allein der Prüfung seines zusammengeführten Stands.
 
 Vor einer Veröffentlichung gelten die vollständige [Release-Abnahme](release-abnahme.md) und die ausdrückliche Maintainer-Freigabe. Prüfe SBOM, Lizenz- und Herkunftsnachweise aller enthaltenen Bestandteile, Quellverfügbarkeit und veröffentlichbare Inhalte. Der CI-Lauf besitzt ausschließlich Leserechte für die Release-Daten. Er schiebt kein Image in eine öffentliche Registry. Pull Requests und reguläre Prüfläufe geben nur den Prüfnachweis als Artefakt aus.

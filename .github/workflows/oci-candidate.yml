@@ -14,7 +14,9 @@ on:
       - 'compose.release.yaml'
       - 'scripts/check-release-oci.sh'
       - 'scripts/check-oci-runtime.py'
+      - 'scripts/check-oci-bundle-notices.py'
       - 'scripts/inventory-oci-apk.py'
+      - 'scripts/vite-oci-license-notices.ts'
       - 'scripts/package-release-source.py'
       - 'scripts/container-login.sh'
   workflow_dispatch:
@@ -98,6 +100,7 @@ jobs:
             ${{ runner.temp }}/crew-oci/compose.release.yaml.sha256
             ${{ runner.temp }}/crew-oci/crew-sbom.cdx.json
             ${{ runner.temp }}/crew-oci/apk-layer-inventory.json
+            ${{ runner.temp }}/crew-oci/bundle-license-notices.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7.0.2
         if: github.event_name == 'workflow_dispatch' && inputs.export_approved_image
