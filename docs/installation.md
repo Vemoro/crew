@@ -102,9 +102,9 @@ Schema 14 ergänzt nicht verfügbare Tage im Personalprofil. Die vorhandene typi
 
 Für den Rückweg auf Schema 13 sperre den Zugriff und sichere den aktuellen Schema-14-Bestand getrennt. Stelle die Vorupdate-Sicherung auf einem getrennten Ziel mit der passenden Schema-13-Anwendung wieder her. Kläre vor Freigabe mit der Dispo, wie die seit dem Update erfassten und entfernten Tage geschützt berücksichtigt werden. [Sicherung und Wiederherstellung](sicherung.md)
 
-Schema 15 ergänzt die optionale PDF-Pflicht für Nachforderungen. Vorhandene Nachforderungen bleiben ohne PDF-Pflicht. Prüfe nach erfolgreichem `/ready` mit einem synthetischen Poolprofil eine neue PDF-pflichtige Nachforderung, eine Einreichung ohne Datei und die Einreichung mit einer gültigen PDF.
+Schema 15 ergänzt die optionale PDF-Pflicht für Nachforderungen. Vorhandene Nachforderungen bleiben ohne PDF-Pflicht. Wähle nach erfolgreichem `/ready` in der Dispo für ein synthetisches Poolprofil **PDF erforderlich**. Sende die Einreichung im Personalportal ohne Datei ab. Der Feldfehler erscheint und die Aufgabe bleibt auf **Nachweis angefordert**. Nach dem Absenden mit einer gültigen PDF wechselt sie auf **In Prüfung**.
 
-Für den Rückweg sperre den Zugriff und sichere den aktuellen Bestand getrennt. Stelle die Vorupdate-Sicherung mit der passenden Schema-14-Anwendung wieder her. Schema 14 kennt die PDF-Pflicht nicht. Gleiche mit der Dispo vor der Freigabe ab, welche Nachforderungen und Dateien sich seit der Sicherung geändert haben. [Sicherung und Wiederherstellung](sicherung.md)
+Für den Rückweg sperre den Zugriff und sichere den aktuellen Bestand getrennt. Stelle auf einem getrennten Ziel die Vorupdate-Sicherung mit dem dazugehörenden älteren Crew-Stand wieder her. Nach einem Update von Schema 14 gehört dazu der gesicherte Schema-14-Stand. Bei einem direkten Update von Crew 0.1.3.0 gehört dazu der gesicherte Schema-10-Stand. Ältere Stände kennen die PDF-Pflicht nicht. Gleiche mit der Dispo vor der Freigabe ab, welche Nachforderungen und Dateien sich seit der Sicherung geändert haben. Verwende für einen Einladungsvergleich mit der Schema-15-Quelle das Werkzeug aus einem Schema-15-Stand. [Sicherung und Wiederherstellung](sicherung.md)
 
 ### Wechsel zwischen 0.1.2.0 und 0.1.3.0
 
@@ -116,7 +116,7 @@ Beide Versionen verwenden PostgreSQL-Schema 10. Für die Rückkehr auf 0.1.2.0 s
 
 ### Wechsel von 0.1.3.0 auf 0.1.4.0
 
-Crew 0.1.3.0 verwendet PostgreSQL-Schema 10. Das Update auf 0.1.4.0 führt die Migrationen bis Schema 14 aus. Stoppe vor der Vorupdate-Sicherung den Webdienst und halte den externen Zugang geschlossen. Sichere auch die verwendeten Compose-Dateien, die geschützte Betriebsumgebung und den bisherigen Quellstand. Verwende für das Update dieselbe Compose-Projektkennung und das vorhandene PostgreSQL-Volume.
+Crew 0.1.3.0 verwendet PostgreSQL-Schema 10. Der [geprüfte Kandidat für 0.1.4.0](https://github.com/Vemoro/crew/tree/a9f07f5731c6979439fe49349d332327b64a095c) führt die Migrationen bis Schema 14 aus. Für neuere Quellstände mit Schema 15 gilt zusätzlich der oben beschriebene Ablauf für PDF-pflichtige Nachforderungen. Stoppe vor der Vorupdate-Sicherung den Webdienst und halte den externen Zugang geschlossen. Sichere auch die verwendeten Compose-Dateien, die geschützte Betriebsumgebung und den bisherigen Quellstand. Verwende für das Update dieselbe Compose-Projektkennung und das vorhandene PostgreSQL-Volume.
 
 Führe Build, Migration und Start wie oben mit dem neuen Quellstand aus. Wenn dein geprüftes Release ein OCI-Image enthält, verwende stattdessen den [Updateablauf für OCI](oci.md#update-und-rückweg). Prüfe `/ready`, die Anmeldung beider Rollen, eine vorhandene Einteilung und ihren persönlichen Schichtlink sowie einen vorhandenen PDF-Nachweis. Gleiche in der Versionsansicht die angezeigte Crew-Version und den vollständigen Git-Commit mit dem neuen Quellpaket oder OCI-Kandidaten ab. Prüfe schon vor dem Betriebsupdate die Migration und die neuen Abläufe für Nachfolgetermine, Besetzungsentscheidungen, Ist-Zeiten und nicht verfügbare Tage in einem getrennten Prüfprojekt mit eigenem PostgreSQL-Volume und synthetischen Daten.
 

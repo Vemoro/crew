@@ -3,6 +3,7 @@ import type { Person } from '../server/auth';
 import { isCalendarDate, localCalendarDate } from '../server/calendar';
 import { readDatabaseTime, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
+import { qualificationName } from '../server/inputs';
 import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, type PortalShift, type Shift, type Requirement } from '../server/planning';
 import { portalShifts, hasPortalHistory } from '../server/staff-shifts';
 import { offerLabel, personalHistoryPath, portalShiftStatus, ReplyStatus, ResponseShiftLink, ShiftList } from './staff-responses';
@@ -126,7 +127,7 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
         <Hidden name="qualification" value={replacement.id}/><Hidden name="revision" value={replacement.revision}/></> : <>
         <h3>Qualifikation einreichen</h3>
         <Field title="Bezeichnung" error={nameError}>{control => <input {...control} name="name" maxLength={fixedName ? undefined : qualificationNameLimit} required
-          autoFocus={Boolean(nameError || fixedName)} readOnly={Boolean(fixedName)}
+          autoFocus={Boolean(nameError || (fixedName && !dateError && !fileError))} readOnly={Boolean(fixedName)}
           defaultValue={fixedName ?? valueOf(evidenceFailure?.form, 'name')}/>}</Field></>}
       {invalidExpiry && <p className="preserve"><strong>Ungültiges Ablaufdatum</strong> · {replacement.valid_until}</p>}
       <Field title={invalidExpiry ? 'Gültig bis' : 'Gültig bis (optional)'}
@@ -147,7 +148,8 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
             <span className="muted" role="status">Keine Datei ausgewählt</span>
           </div>
         </div>}</Field>
-      {dateError && <p className="muted">Wenn du eine PDF einreichen möchtest, wähle sie vor dem erneuten Absenden aus.</p>}
+      {dateError && <p className="muted">{pdfRequired ? 'Wähle die erforderliche PDF vor dem erneuten Absenden aus.'
+        : 'Wenn du eine PDF einreichen möchtest, wähle sie vor dem erneuten Absenden aus.'}</p>}
       {replacement && <div data-confirm-fallback><Field title="Ich bestätige die Änderungen am Nachweis.">{control =>
         <input {...control} type="checkbox" name="confirmReplacement" value="yes" required/>}</Field></div>}
       {replacement && <p><a href="/#profil">Zurück zum Profil</a></p>}
@@ -209,7 +211,8 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const legacyMissing = legacyRef !== undefined && !legacy;
   const selectedName = requestName ?? legacy?.name;
   const requestedProof = selectedName ? qualifications.find(entry => entry.name === selectedName) : undefined;
-  const proofName = selectedName ?? qualifications.find(entry => entry.id === profileOptions.replacementId)?.name;
+  const proofName = selectedName ?? qualifications.find(entry => entry.id === profileOptions.replacementId)?.name
+    ?? qualificationName(valueOf(profileOptions.evidenceFailure?.form, 'name'));
   const pdfRequired = requests.some(request => request.name === proofName && request.pdf_required
     && (request.state === 'open' || request.state === 'submitted' || request.state === 'replacement_required'));
   const currentAssignments = responses.filter(shift => shift.ends_in_future && portalShiftStatus(shift) === 'assigned');

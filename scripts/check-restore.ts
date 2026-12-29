@@ -66,12 +66,12 @@ async function login(base: string, email: string) {
 
 function requestSnapshot(project: string) {
   return JSON.parse(sql(project, `SELECT row_to_json(entry) FROM (
-    SELECT r.person,r.name,r.state,r.revision AS request_revision,
+    SELECT r.person,r.name,r.state,r.pdf_required,r.revision AS request_revision,
       q.id AS proof_id,q.revision AS proof_revision,q.verified,q.valid_until
     FROM qualification_requests r JOIN qualifications q USING (person,name)
     WHERE r.person=2 AND r.name='staplerschein'
   ) entry;`, "--tuples-only", "--no-align")) as {
-    person: number; name: string; state: string; request_revision: number;
+    person: number; name: string; state: string; request_revision: number; pdf_required: boolean;
     proof_id: number; proof_revision: number; verified: number; valid_until: string;
   };
 }
@@ -99,9 +99,9 @@ async function view(base: string, path: string, cookie: string) {
   return response.text();
 }
 
-async function submit(base: string, path: string, cookie: string, fields: Record<string, string>) {
+async function submit(base: string, path: string, cookie: string, fields: Record<string, string> | FormData) {
   const response = await fetch(base + path, { method: "POST", redirect: "manual",
-    headers: { Cookie: cookie, Origin: origin }, body: new URLSearchParams(fields) });
+    headers: { Cookie: cookie, Origin: origin }, body: fields instanceof FormData ? fields : new URLSearchParams(fields) });
   assert.equal(response.status, 303, path);
 }
 
@@ -254,10 +254,12 @@ async function finishRestoredRequest(base: string, original: ReturnType<typeof r
   const editor = await view(base, edit, staff);
   assert.match(editor, /Nachweis bearbeiten: staplerschein/);
   const validUntil = "2099-12-31";
-  await submit(base, "/qualifikation", staff, {
-    formContext: formContext(editor), qualification: String(original.proof_id),
-    revision: String(original.proof_revision), validUntil, keepEvidence: "yes", confirmReplacement: "yes",
-  });
+  const fields = { formContext: formContext(editor), qualification: String(original.proof_id),
+    revision: String(original.proof_revision), validUntil, confirmReplacement: "yes" };
+  const upload = new FormData();
+  for (const [key, value] of Object.entries(fields)) upload.set(key, value);
+  upload.set("evidence", new Blob([evidence], { type: "application/pdf" }), "staplerschein.pdf");
+  await submit(base, "/qualifikation", staff, upload);
   const submitted = { ...original, state: "submitted", proof_revision: original.proof_revision + 1,
     verified: 0, valid_until: validUntil };
   assert.deepEqual(requestSnapshot(target), submitted);
@@ -285,8 +287,8 @@ try {
     INSERT INTO unavailable_days (person,day) VALUES (2,'2099-01-01');
     INSERT INTO qualifications (id,person,name,verified,evidence,valid_until,revision)
       VALUES (1,2,'staplerschein',1,decode('${Buffer.from(evidence).toString("hex")}','hex'),'2000-01-01',4);
-    INSERT INTO qualification_requests (person,name,note,state,revision)
-      VALUES (2,'staplerschein','${requestNote}','replacement_required',3);
+    INSERT INTO qualification_requests (person,name,note,state,revision,pdf_required)
+      VALUES (2,'staplerschein','${requestNote}','replacement_required',3,true);
     INSERT INTO events (title,location) VALUES ('Stadtfest West','Musterhalle');
     INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
       (1,'Aufbau','2099-01-01T10:00:00.000Z','2099-01-01T14:00:00.000Z',2,8000,'[]','["Welcher Treffpunkt?"]','invite'),
@@ -309,7 +311,7 @@ try {
   await verifyDecline(sourceBase, "Quelle vor der Sicherung", false);
   const original = requestSnapshot(source);
   assert.deepEqual(original, { person: 2, name: "staplerschein", state: "replacement_required",
-    request_revision: 3, proof_id: 1, proof_revision: 4, verified: 1, valid_until: "2000-01-01" });
+    request_revision: 3, pdf_required: true, proof_id: 1, proof_revision: 4, verified: 1, valid_until: "2000-01-01" });
   compose(source, ["stop", "crew"]);
   const backup = dump(source);
   assert.match(backup, /PostgreSQL database dump/);

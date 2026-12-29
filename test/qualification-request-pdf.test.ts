@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fixturePdf } from '../scripts/browser-evidence';
 import { createCrewHandler } from '../src/server/request';
 import { migrate, schemaStatus } from '../src/server/schema';
 import { webConfig } from '../src/server/web-config';
@@ -84,12 +85,17 @@ test('Eine neue PDF ist bis zur Prüfung verpflichtend und die Auswahl gilt je N
   const invalid = await visit('/qualifikation', staff, form(draft, 'Keine PDF'));
   assert.equal(invalid.status, 422);
   assert.match(await invalid.text(), /Die Datei ist keine PDF-Datei/);
-  assert.equal((await visit('/qualifikation', staff, form({ name:'erstversorgung', formContext:staffContext }))).status,422);
+  const manual = await visit('/qualifikation', staff, form({ name:'Erstversorgung', formContext:staffContext }));
+  assert.equal(manual.status,422);
+  const retry = await manual.text();
+  assert.match(retry,/Für diese Nachforderung ist eine neue PDF bis 2 MB erforderlich/);
+  assert.doesNotMatch(retry,/Optional, bis 2 MB/);
   assert.deepEqual(await readState(), original);
 
-  assert.equal((await visit('/qualifikation', staff, form(draft,'%PDF-1.7 Ersatz'))).status, 303);
+  const newPdf = fixturePdf().toString();
+  assert.equal((await visit('/qualifikation', staff, form(draft,newPdf))).status, 303);
   const submitted = await readState();
-  assert.equal(submitted.data[0].evidence.toString(),'%PDF-1.7 Ersatz');
+  assert.equal(submitted.data[0].evidence.toString(),newPdf);
   assert.equal(submitted.data[0].revision,2);
   assert.equal(submitted.requests.find(row => row.name === 'funk').state,'submitted');
   assert.equal((await visit('/qualifikation', staff, form({...draft, revision:2,keepEvidence:'yes'}))).status,422);
@@ -98,16 +104,23 @@ test('Eine neue PDF ist bis zur Prüfung verpflichtend und die Auswahl gilt je N
   const foreignContext = profileFormContext(await (await visit('/', foreign)).text());
   assert.equal((await visit('/qualifikation', foreign, form({name:'erstversorgung',formContext:foreignContext}))).status,303);
   assert.deepEqual(await readState(),submitted);
-  assert.equal((await visit('/qualifikation',staff,form({name:'erstversorgung',formContext:staffContext},'%PDF-1.7 Neu'))).status,303);
+  assert.equal((await visit('/qualifikation',staff,form({name:'erstversorgung',formContext:staffContext},newPdf))).status,303);
   assert.equal((await visit('/qualifikation',staff,form({name:'alt',formContext:staffContext}))).status,303);
   assert.equal((await visit('/qualifikation',staff,form({name:'unabhängig',formContext:staffContext}))).status,303);
 
-  assert.equal((await visit('/dispo/nachweis',dispo,{qualification:1,revision:2,formContext:adminContext})).status,303);
+  assert.equal((await visit('/qualifikation',staff,form({...draft,revision:2,validUntil:'2000-09-01'},newPdf))).status,303);
+  assert.equal((await visit('/dispo/nachweis',dispo,{qualification:1,revision:3,formContext:adminContext})).status,303);
+  const expired = await readState();
+  assert.equal(expired.requests.find(row => row.name === 'funk').state,'replacement_required');
+  assert.equal((await visit('/qualifikation',staff,form({...draft,revision:4,keepEvidence:'yes'}))).status,422);
+  assert.deepEqual(await readState(),expired);
+  assert.equal((await visit('/qualifikation',staff,form({...draft,revision:4},newPdf))).status,303);
+  assert.equal((await visit('/dispo/nachweis',dispo,{qualification:1,revision:5,formContext:adminContext})).status,303);
   assert.equal((await request('funk')).status,303);
   const reopened = await readState();
   assert.equal(reopened.requests.find(row => row.name === 'funk').pdf_required,false);
   assert.equal(reopened.requests.find(row => row.name === 'funk').state,'open');
-  assert.equal((await visit('/qualifikation',staff,form({...draft,revision:3,keepEvidence:'yes'}))).status,303);
+  assert.equal((await visit('/qualifikation',staff,form({...draft,revision:6,keepEvidence:'yes'}))).status,303);
 
   assert.equal((await request('einweisung', 'yes')).status,303);
   const withdrawal = { person:owner.id, name:'einweisung', revision:1, formContext:adminContext };
