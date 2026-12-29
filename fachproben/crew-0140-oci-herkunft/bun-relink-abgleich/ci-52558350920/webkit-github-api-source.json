@@ -1,0 +1,27 @@
+{
+  "repository": "https://github.com/oven-sh/WebKit",
+  "revision": "d6375c72affe0f70222cdcb45012b10f0bf3a9d5",
+  "tree": "26b64acb953715409b4b484443baec30789eee75",
+  "verified_members": {
+    "CMakeLists.txt": {
+      "git_blob": "2d27e6460d8281f6c781ffca49f88fd15bc69c2d",
+      "sha256": "95f5a87e9572f7efca4dc4b456c8180b5a03dd13295b1ca8440af4feeddc237e",
+      "bytes": 6679
+    },
+    "Source/JavaScriptCore/CMakeLists.txt": {
+      "git_blob": "47251a0e430e2bd32f447a5ae43146c5810a60f8",
+      "sha256": "f9899a7939def67e3cde4e500e96ea13cfc877737e85ee792ee760a5253beb19",
+      "bytes": 93875
+    },
+    "Source/JavaScriptCore/COPYING.LIB": {
+      "git_blob": "87c4a33dd850415a33a816146eaf09a07912c4d6",
+      "sha256": "5094ecb9c9dcd0eadc34f3c11511d9b5535063032bc150164ecd1a5d5a445547",
+      "bytes": 25584
+    },
+    "Source/WebCore/LICENSE-LGPL-2": {
+      "git_blob": "0e1187b9cd2c3e4e6da3226f3b2242e1ffcbe4d4",
+      "sha256": "7555fa34bc131a75ca56d65c40cc1ea8f9515d23e353d4c15d58573a042f7805",
+      "bytes": 25378
+    }
+  }
+}

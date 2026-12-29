@@ -1,0 +1,80 @@
+{
+  "crew_revision": "ed4b509e67527ff99d57d00265faee588f9924c3",
+  "crew_image_digest": "sha256:96de70a4c1b49407fb077edb43b43a7a5b7549621259f7fb6e6eff4527a2b4b5",
+  "crew_source_sha256": "cc38bbaa451371e6b6ffe1b1c35c3e450e8948750b90b6104e69c05759db68ba",
+  "bun_binary_sha256": "cf5d285ddbe256785a5121a3c113191a6b577504976374c7cfd5aedca609b720",
+  "source_archives": [
+    {
+      "repository": "oven-sh/bun",
+      "revision": "a7733435cf40429e3b35c36072769df2052b80f1",
+      "tree": "07b8065b8d89d64ac30b2bb326b3a18b43450efc",
+      "archive": "https://codeload.github.com/oven-sh/bun/tar.gz/a7733435cf40429e3b35c36072769df2052b80f1",
+      "archive_sha256": "f9815b6fbf8459d39936cf42cfd1f632b0e90eb5cd56af7437cac4b540bb6cf8",
+      "compressed_bytes": 93028760,
+      "regular_files": 24729,
+      "git_archive_comment": "a7733435cf40429e3b35c36072769df2052b80f1",
+      "verified_members": {
+        "LICENSE.md": {
+          "git_blob": "3e1b37f1c940c9f37da76d82a38b1246b9952061",
+          "sha256": "362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd",
+          "bytes": 14778,
+          "source": "https://github.com/oven-sh/bun/blob/a7733435cf40429e3b35c36072769df2052b80f1/LICENSE.md"
+        },
+        "package.json": {
+          "git_blob": "a4fae4adc83f173bd4c93f0c5553b676fa48164e",
+          "sha256": "88f72d98f6ee0973245cc094389dae99b6e284506bfbaf47b38608167f44fe26",
+          "bytes": 4840,
+          "source": "https://github.com/oven-sh/bun/blob/a7733435cf40429e3b35c36072769df2052b80f1/package.json"
+        },
+        "patches/tinycc/tcc.h.patch": {
+          "git_blob": "d31eeceb30835e7bb2ed49915bb09243521b5833",
+          "sha256": "5233fc1dd66f8738a8656b220d4bc3713a83594124dac6a12837ed5a9c277254",
+          "bytes": 191,
+          "source": "https://github.com/oven-sh/bun/blob/a7733435cf40429e3b35c36072769df2052b80f1/patches/tinycc/tcc.h.patch"
+        },
+        "scripts/build/deps/webkit.ts": {
+          "git_blob": "4e2fd93dbf45d8aa3f210cf5ed5797da750c701a",
+          "sha256": "e801ac2b2c0b83767a10e4bf673addda60ff1c4e64d1246c0e442ce22b3c5059",
+          "bytes": 22073,
+          "source": "https://github.com/oven-sh/bun/blob/a7733435cf40429e3b35c36072769df2052b80f1/scripts/build/deps/webkit.ts"
+        },
+        "scripts/sync-webkit-source.ts": {
+          "git_blob": "0d9eae4ea1cd838f6b6e8f2b4521f9b9a061c8c4",
+          "sha256": "fa87ad684f06b3fc6f4b917bbd729b83eddf1aa9ab1d6b3359253e5141ce6b43",
+          "bytes": 1877,
+          "source": "https://github.com/oven-sh/bun/blob/a7733435cf40429e3b35c36072769df2052b80f1/scripts/sync-webkit-source.ts"
+        }
+      }
+    },
+    {
+      "repository": "oven-sh/tinycc",
+      "revision": "05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
+      "tree": "a04dd2cfd0f9d9ad96c3bd4e20db3f0bedbcb8e1",
+      "archive": "https://codeload.github.com/oven-sh/tinycc/tar.gz/05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
+      "archive_sha256": "50750680312923a59fdd36ae41f7091d8e35e51909d0e0b25b0b33ea9534bc08",
+      "compressed_bytes": 1036641,
+      "regular_files": 542,
+      "git_archive_comment": "05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
+      "verified_members": {
+        "COPYING": {
+          "git_blob": "223ede7de3ec74eb86253f9ce9ed7ba3c5aa9130",
+          "sha256": "512d2d21b6b3384ba64781abb0208a1b87740bc31e2df48e2b206ddb7e4d5779",
+          "bytes": 26428,
+          "source": "https://github.com/oven-sh/tinycc/blob/05f0fafaa3be31e31d7b4b5c17dc60f62c991171/COPYING"
+        },
+        "libtcc.c": {
+          "git_blob": "6f10ac410804e4b1a8364681f59c0247afd759b5",
+          "sha256": "b6b19c5eb735adb196ba8fdb2e3b5da0bfff5e52a634e37463c4cc5540f260af",
+          "bytes": 67735,
+          "source": "https://github.com/oven-sh/tinycc/blob/05f0fafaa3be31e31d7b4b5c17dc60f62c991171/libtcc.c"
+        },
+        "tcc.h": {
+          "git_blob": "575eb42fd0a76bffd0f0ae69264270172bb8b183",
+          "sha256": "4d5629c34bc1c41334bbe54747bfea4a087068b5647c1564c07a4f742ddb70f0",
+          "bytes": 70318,
+          "source": "https://github.com/oven-sh/tinycc/blob/05f0fafaa3be31e31d7b4b5c17dc60f62c991171/tcc.h"
+        }
+      }
+    }
+  ]
+}
