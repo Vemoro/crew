@@ -99,5 +99,9 @@ test('Ortsfilter nutzt nur offene eigene Angebote und beschränkt weder Portal n
   const renamed = await get(cookie, `/schichten/2?schichttag=${day}&ort=Musterhalle`);
   assert.match(renamed, /href="\/\?schichttag=2099-01-03&amp;ort=Musterhalle#schichten">/);
   assert.match(open(await get(cookie, `/?schichttag=${day}&ort=Musterhalle`)), /Dieser Einsatzort ist für offene Schichten nicht mehr verfügbar/);
+  await pool.query('UPDATE events SET location=$1 WHERE id=1', ['Marktplatz  Tor 2']);
+  const sameLocation = open(await get(cookie, '/?ort=Marktplatz++Tor+2'));
+  assert.equal((sameLocation.match(/<option value="Marktplatz Tor 2"/g) ?? []).length, 1);
+  assert.match(sameLocation, /Stadtfest · Aufbau.*Ufermarkt · Abbau/s);
   assert.equal(Number((await pool.query('SELECT count(*) FROM responses')).rows[0].count), 3);
 });

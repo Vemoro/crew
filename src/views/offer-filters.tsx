@@ -9,7 +9,7 @@ export function readOfferFilters(query: URLSearchParams) {
 }
 
 export function locationFilterValue(location: string) {
-  return location.replace(/\r\n?/g, '\n');
+  return location.replace(/[\t\n\f\r ]+/g, ' ').replace(/^ | $/g, '');
 }
 
 export function offerFilterQuery(day?: string, location?: string) {
