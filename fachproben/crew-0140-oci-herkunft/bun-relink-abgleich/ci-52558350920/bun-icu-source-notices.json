@@ -1,0 +1,62 @@
+{
+  "crew_revision": "ed4b509e67527ff99d57d00265faee588f9924c3",
+  "crew_image_digest": "sha256:96de70a4c1b49407fb077edb43b43a7a5b7549621259f7fb6e6eff4527a2b4b5",
+  "crew_source_sha256": "cc38bbaa451371e6b6ffe1b1c35c3e450e8948750b90b6104e69c05759db68ba",
+  "bun_revision": "a7733435cf40429e3b35c36072769df2052b80f1",
+  "bun_binary_sha256": "cf5d285ddbe256785a5121a3c113191a6b577504976374c7cfd5aedca609b720",
+  "link_map_sha256": "387be5ba9a1233e7939daa333dabdd7adc595922636b16417e40a4c05beb6e3b",
+  "webkit_revision": "d6375c72affe0f70222cdcb45012b10f0bf3a9d5",
+  "icu_version": "78.3",
+  "webkit_icu_recipe": {
+    "url": "https://raw.githubusercontent.com/oven-sh/WebKit/d6375c72affe0f70222cdcb45012b10f0bf3a9d5/icu/source.json",
+    "git_blob": "8e1ab322493d43333d6a81acea1ae255959df490"
+  },
+  "icu_source_archive": {
+    "asset": "https://github.com/unicode-org/icu/releases/download/release-78.3/icu4c-78.3-sources.tgz",
+    "sha256": "3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0",
+    "bytes": 27977255,
+    "regular_files": 2476,
+    "verified_members": {
+      "icu/source/common/unicode/uvernum.h": {
+        "sha256": "13cd24940babf5c6c1016131c9917742fc6cf198228689904d88116bb7d04118",
+        "size": 6480
+      },
+      "icu/LICENSE": {
+        "sha256": "e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af",
+        "size": 27718
+      }
+    }
+  },
+  "webkit_prebuilt_archive": {
+    "asset": "https://github.com/oven-sh/WebKit/releases/download/autobuild-d6375c72affe0f70222cdcb45012b10f0bf3a9d5/bun-webkit-linux-amd64-musl-lto.tar.gz",
+    "sha256": "5715395309fef5b6d28dd50cc3f0f6c76146fcb40df47c6710bcec33c689096d",
+    "bytes": 223613832,
+    "regular_files": 2767,
+    "verified_members": {
+      "bun-webkit/lib/libicui18n.a": {
+        "sha256": "e311ce9a204cc80e722a90062422a1d61c702ecb7c61c2bae8f3a69c6065d638",
+        "size": 14789336
+      },
+      "bun-webkit/lib/libicudata.a": {
+        "sha256": "2d061b8594076b04a6d3383f86cf73cf03c5699279df0718a05964df2205078d",
+        "size": 12282118
+      },
+      "bun-webkit/lib/libicuuc.a": {
+        "sha256": "9979cfc215c7890eeb0f4b45ea570808f8a86837b68e6262c0d4e07b2adc7741",
+        "size": 7535190
+      },
+      "bun-webkit/include/unicode/uvernum.h": {
+        "sha256": "13cd24940babf5c6c1016131c9917742fc6cf198228689904d88116bb7d04118",
+        "size": 6480
+      }
+    }
+  },
+  "notices": [
+    {
+      "path": "icu/LICENSE",
+      "file": "e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af.txt",
+      "sha256": "e55522d81edc687a341a4411e0776e54ca654e90147f354a90458aaced4116af"
+    }
+  ],
+  "scope": "Release tarballs read in full. Versions agree in pinned recipe and headers. Link map identifies ICU archive names, not object-by-object equality."
+}

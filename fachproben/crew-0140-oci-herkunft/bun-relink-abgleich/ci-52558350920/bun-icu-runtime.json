@@ -1,0 +1,13 @@
+{
+  "crew_revision": "ed4b509e67527ff99d57d00265faee588f9924c3",
+  "crew_image_digest": "sha256:96de70a4c1b49407fb077edb43b43a7a5b7549621259f7fb6e6eff4527a2b4b5",
+  "crew_source_sha256": "cc38bbaa451371e6b6ffe1b1c35c3e450e8948750b90b6104e69c05759db68ba",
+  "independent_local_image": "crew-demo-candidate-a9f07f5@sha256:109467e989867881eb8ddb6165e601a09c03ee08f8c7b57ccaf62b9024c138ec",
+  "runtime": {
+    "bun": "1.4.5",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "locale": "de-DE",
+    "binary_sha256": "cf5d285ddbe256785a5121a3c113191a6b577504976374c7cfd5aedca609b720"
+  }
+}
