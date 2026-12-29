@@ -238,6 +238,7 @@ async function renderPlanningFailure(pool: Pool, user: Person | undefined, path:
 function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, timezone: string, secret: string,
   respond: ReturnType<typeof createResponder>) {
   const { registrationOpen } = config;
+  const demo = Boolean(config.demo);
   const redirect = (location: string) => respond(null, 303, { Location: location });
   return async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams, staleSession?: string, session?: string) {
     if (path === '/konto/passwort') return user ? respond(passwordView(user, context), 200) : redirect('/anmelden');
@@ -247,7 +248,7 @@ function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, tim
     }
     const evidence = await serveEvidence(pool, path, user, context, respond);
     if (evidence) return evidence;
-    const shift = await serveShift(pool, path, user, timezone, context, respond, query, session);
+    const shift = await serveShift(pool, path, user, timezone, context, respond, query, session, demo);
     if (shift) return shift;
     if (path === replacementPath && user?.role === 'admin') {
       const body = await getShiftReplacement(pool, user, context, timezone, recordId(query.get('schicht')));
@@ -257,7 +258,7 @@ function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, tim
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query, { enabled: Boolean(config.desk) }), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
     if (!user && config.demo) return respond(demoEntryView(returnShift(query.get('schicht')), staleSession), 200);
-    return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen,
+    return respond(user ? await staffHome(pool, user, timezone, { ...profileQuery(context, query), demo }) : authView(path, registrationOpen,
       { shift: path === '/anmelden' ? returnShift(query.get('schicht')) : undefined, staleSession }), 200);
   };
 }

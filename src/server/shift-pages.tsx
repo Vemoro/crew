@@ -11,7 +11,7 @@ import { personalCancellationShift } from './staff-shifts';
 type Respond = (body: string | null, status: number, headers?: Record<string, string>) => Response;
 
 export async function serveShift(db: Pool, path: string, user: Person | undefined, timezone: string,
-  context: string, respond: Respond, query: URLSearchParams, session?: string) {
+  context: string, respond: Respond, query: URLSearchParams, session?: string, demo = false) {
   const detail = /^\/dispo\/schichten\/([^/]+)(\/ruecknahme)?$/.exec(path);
   const history = /^\/dispo\/verlauf\/([^/]+)$/.exec(path);
   if (detail || history) {
@@ -36,8 +36,8 @@ export async function serveShift(db: Pool, path: string, user: Person | undefine
   }
   if (!user) return respond(null, 303, { Location: `/anmelden?schicht=${shift}` });
   if (user.role === 'staff' && user.status === 'active') {
-    const body = await shiftView(db, user, shift, timezone, context)
-      ?? await cancelledShiftView(db, user, shift, timezone, context);
+    const body = await shiftView(db, user, shift, timezone, context, undefined, undefined, demo)
+      ?? await cancelledShiftView(db, user, shift, timezone, context, demo);
     if (body) return respond(body, 200);
   }
 }

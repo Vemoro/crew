@@ -75,6 +75,7 @@ test('Ein falsches Ziel und direkter Zugriff auf die Vorschau senden keine Sitzu
     await normal(new Request(origin + '/anmelden', { headers: { [demoProxyHeader]: '1' } }), '192.0.2.10'),
     await demo(new Request(origin + demoCheckPath), '192.0.2.11'),
     await demo(new Request(origin + '/anmelden', { method: 'POST' }), '192.0.2.10'),
+    await demo(new Request(origin + '/interesse', { method: 'POST' }), '192.0.2.10'),
     await demo(new Request(origin + '/dispo'), '192.0.2.10'),
   ]) {
     assert.equal(response.status, 404);

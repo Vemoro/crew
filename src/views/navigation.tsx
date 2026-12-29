@@ -18,8 +18,8 @@ function groups(user: Person | undefined, registrationOpen: boolean, adminSectio
     ? [['/anmelden', 'Anmelden'], ['/registrieren', 'Registrieren']] : [['/anmelden', 'Anmelden']] }];
 }
 
-function SidebarPanel({ user, formContext, registrationOpen, adminSectionPath, compact }: {
-  user?: Person; formContext: string; registrationOpen: boolean; adminSectionPath: string; compact?: boolean;
+function SidebarPanel({ user, formContext, registrationOpen, adminSectionPath, demo, compact }: {
+  user?: Person; formContext: string; registrationOpen: boolean; adminSectionPath: string; demo: boolean; compact?: boolean;
 }) {
   return <nav className={`sidebar-panel ${compact ? 'mobile-nav-panel' : 'desktop-nav'}`} aria-label="Hauptnavigation">
     <div className="sidebar-work">
@@ -33,7 +33,7 @@ function SidebarPanel({ user, formContext, registrationOpen, adminSectionPath, c
       {user && <><div className="sidebar-account"><strong>{user.name}</strong>
         <small>{user.role === 'admin' ? 'Disposition' : 'Personal'}</small></div>
         {user.role === 'staff' && <a href="/#profil">Profil</a>}
-        <a href="/konto/passwort">Passwort ändern</a></>}
+        {!demo && <a href="/konto/passwort">Passwort ändern</a>}</>}
       <a href="https://github.com/Vemoro/crew/blob/main/docs/installation.md#crew-als-app-installieren">Dokumentation</a>
       <a href="https://github.com/Vemoro/crew">Crew-Projekt auf GitHub</a>
       {user && <form method="post" action="/abmelden" className="sign-out">
@@ -43,15 +43,15 @@ function SidebarPanel({ user, formContext, registrationOpen, adminSectionPath, c
   </nav>;
 }
 
-export function Sidebar({ user, formContext, registrationOpen, adminSectionPath = '/dispo' }: {
-  user?: Person; formContext: string; registrationOpen: boolean; adminSectionPath?: string;
+export function Sidebar({ user, formContext, registrationOpen, adminSectionPath = '/dispo', demo = false }: {
+  user?: Person; formContext: string; registrationOpen: boolean; adminSectionPath?: string; demo?: boolean;
 }) {
   const home = user?.role === 'admin' ? '/dispo' : '/';
   return <aside className="sidebar">
     <a className="brand" href={home}><img src="/icon.svg" alt="" width="28" height="28"/>Crew<span aria-hidden="true">.</span></a>
-    <SidebarPanel user={user} formContext={formContext} registrationOpen={registrationOpen} adminSectionPath={adminSectionPath}/>
+    <SidebarPanel user={user} formContext={formContext} registrationOpen={registrationOpen} adminSectionPath={adminSectionPath} demo={demo}/>
     <details className="mobile-nav"><summary>Menü</summary>
-      <SidebarPanel user={user} formContext={formContext} registrationOpen={registrationOpen} adminSectionPath={adminSectionPath} compact/>
+      <SidebarPanel user={user} formContext={formContext} registrationOpen={registrationOpen} adminSectionPath={adminSectionPath} demo={demo} compact/>
     </details>
   </aside>;
 }
