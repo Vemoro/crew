@@ -21,6 +21,7 @@ apk add --no-cache ca-certificates curl git bash build-base cmake ninja clang23@
   autoconf automake pkgconf perl ruby ruby-getoptlong python3 nasm openssl-dev \
   unzip xz file binutils
 apk info -v | sort
+rustup-init -y --no-modify-path --default-host x86_64-unknown-linux-musl --default-toolchain none
 rustup toolchain install "$toolchain" --profile minimal --component rust-src --target x86_64-unknown-linux-musl
 export RUSTUP_TOOLCHAIN="$toolchain"
 rustc -vV
