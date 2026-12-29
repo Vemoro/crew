@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createHttpTest, encodeForm, seedPerson } from './runtime';
+import { createHttpTest, encodeForm, profileFormContext, seedPerson } from './runtime';
 
 test('Ortsfilter nutzt nur offene eigene Angebote und beschränkt weder Portal noch Detailrechte', async t => {
   const { pool, start } = await createHttpTest(t);
@@ -15,7 +15,7 @@ test('Ortsfilter nutzt nur offene eigene Angebote und beschränkt weder Portal n
     (7,'Alt','Früherer Ort'),(8,'Zurückgenommen','Zurückgenommener Ort');
     INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility,cancelled_at) VALUES
     (1,1,'Aufbau','2099-01-03T08:00:00.000Z','2099-01-03T12:00:00.000Z',4,8000,'[]','[]','pool',NULL),
-    (2,1,'Einlass','2099-01-03T12:00:00.000Z','2099-01-03T14:00:00.000Z',4,8000,'[]','[]','invite',NULL),
+    (2,1,'Einlass','2099-01-03T12:00:00.000Z','2099-01-03T14:00:00.000Z',4,8000,'[]','["Wo ist der Treffpunkt?"]','invite',NULL),
     (3,2,'Abbau','2099-01-03T14:00:00.000Z','2099-01-03T18:00:00.000Z',4,8000,'[]','[]','pool',NULL),
     (4,3,'Fremd','2099-01-03T12:00:00.000Z','2099-01-03T14:00:00.000Z',4,8000,'[]','[]','invite',NULL),
     (5,4,'Entwurf','2099-01-03T12:00:00.000Z','2099-01-03T14:00:00.000Z',4,8000,'[]','[]','draft',NULL),
@@ -69,11 +69,26 @@ test('Ortsfilter nutzt nur offene eigene Angebote und beschränkt weder Portal n
   assert.match(both, /<option value="Marktplatz">Marktplatz<\/option>/);
   const detail = await get(cookie, `/schichten/2?schichttag=${day}&ort=Musterhalle`);
   assert.match(detail, /href="\/\?schichttag=2099-01-03&amp;ort=Musterhalle#schichten">\s*Zur gefilterten Schichtliste/);
+  const invalidAnswer = await fetch(origin + `/interesse?schichttag=${day}&ort=Musterhalle`, {
+    method: 'POST', headers: { origin, Cookie: cookie }, redirect: 'manual', proxy: false,
+    body: encodeForm({
+      shift: 2, formContext: profileFormContext(detail), replyRevision: 0,
+      invitation: /name="invitation" value="([^"]+)"/.exec(detail)?.[1] ?? '', answer: ' ',
+    }),
+  });
+  assert.equal(invalidAnswer.status, 422);
+  const retry = await invalidAnswer.text();
+  assert.match(retry, /aria-invalid="true"/);
+  assert.match(retry, /href="\/\?schichttag=2099-01-03&amp;ort=Musterhalle#schichten">\s*Zur gefilterten Schichtliste/);
+  assert.match(retry, /action="\/interesse\?schichttag=2099-01-03&amp;ort=Musterhalle"/);
+  assert.match(detail, /action="\/interesse\?schichttag=2099-01-03&amp;ort=Musterhalle"/);
   assert.match(open(await get(cookie, '/?schichttag=2099-01-04&ort=Musterhalle')),
     /Keine offenen Schichtangebote für diesen Tag an diesem Einsatzort/);
   const invalidDetail = await get(cookie, '/schichten/3?schichttag=2099-02-29');
   assert.match(invalidDetail, /href="\/#schichten">\s*Alle offenen Schichten/);
   assert.match(invalidDetail, /Ufermarkt/);
+  const locationOnly = await get(cookie, '/schichten/3?schichttag=2099-02-29&ort=Marktplatz');
+  assert.match(locationOnly, /href="\/\?ort=Marktplatz#schichten">\s*Zur gefilterten Schichtliste/);
   await get(cookie, '/schichten/4?ort=Fremder+Ort', 404);
   assert.doesNotMatch(await get(await login(noa.email), '/?ort=Musterhalle'), /name="ort"|Offene Schichten/);
   await pool.query('UPDATE events SET location=$1 WHERE id=2', ['Marktplatz\nTor 2']);

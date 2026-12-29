@@ -365,10 +365,10 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
         {answeredQuestions.map((question, index) => <div key={index}><dt>{question}</dt>
           <dd className="preserve">{savedAnswers[index]}</dd></div>)}
       </dl></Box>}</>}
-    {reopen ? <p><a href={`/schichten/${id}`}>Schichtdetails neu öffnen</a></p>
+    {reopen ? <p><a href={`/schichten/${id}${query}`}>Schichtdetails neu öffnen</a></p>
       : !demo && !hasActiveReply && !beforeApplication.size && <Box title={full ? 'Für die Nachbesetzung vormerken' : 'Für die Schicht bewerben'}>
         {full && <p>Alle Plätze sind belegt. Mit deiner Rückmeldung meldest du Interesse. Die Dispo bestätigt eine mögliche Einteilung später.</p>}
-        <Form action="/interesse"><Hidden name="shift" value={id}/>
+        <Form action={`/interesse${query}`}><Hidden name="shift" value={id}/>
         <Hidden name="formContext" value={formContext}/><Hidden name="replyRevision" value={revision}/>
         {invitation && <Hidden name="invitation" value={invitation}/>}
         {questions.map((question, index) => <Field title={question} key={index} error={answerIndex === index ? failure?.message : undefined}>{control => <textarea {...control} name="answer" maxLength={2000} required autoFocus={answerIndex === index}
