@@ -1,0 +1,39 @@
+{
+  "revision": "b916ad86317c422eeaa5681bc123ba73ede24b74",
+  "source_sha256": "3591e373b60fcf3f4be935767776b9d4a89dbc74adc5535ac20c760201c064d3",
+  "source_date_epoch": 1798559119,
+  "image_created": "2026-12-29T15:45:19Z",
+  "runs": [
+    {
+      "id": "52555773376",
+      "digest": "sha256:06bb3da78c9ebfe33631e728598be6c33083f30d27aa11356bcea313088b15c3",
+      "nitro_output": {
+        "date": "2026-12-29T15:45:19.000Z",
+        "server_sha256": "216ddce42ef3cedccacdf6171acbc80847e08e7512fc7ab77976d2a40f938f55"
+      }
+    },
+    {
+      "id": "52556189795",
+      "digest": "sha256:06bb3da78c9ebfe33631e728598be6c33083f30d27aa11356bcea313088b15c3",
+      "nitro_output": {
+        "date": "2026-12-29T15:45:19.000Z",
+        "server_sha256": "216ddce42ef3cedccacdf6171acbc80847e08e7512fc7ab77976d2a40f938f55"
+      }
+    }
+  ],
+  "layer_count": 14,
+  "changed_layer_positions": [],
+  "identical_apk_and_bun": true,
+  "identical_vite_notices": true,
+  "apk_upgrade_comparison": [
+    {
+      "position": 8,
+      "archive_order_identical": true,
+      "before_entries": 679,
+      "after_entries": 679,
+      "paths_only_before": [],
+      "paths_only_after": [],
+      "changed_entries": []
+    }
+  ]
+}
