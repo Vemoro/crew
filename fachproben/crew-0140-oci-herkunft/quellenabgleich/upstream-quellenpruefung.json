@@ -1,0 +1,114 @@
+[
+  {
+    "name": "apk-tools-v3.0.15.tar.gz",
+    "sha512": "e9e386d41107cd06a4e43e5c5506f4b481a13a6fafbd41156c76e642a010bd8ebb50bfe2968261f9daf5dfd9bde9d2805382e422f48e759cbc1cf581b832b429",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/apk-tools-v3.0.15.tar.gz",
+    "bytes": 419582,
+    "result": "verified"
+  },
+  {
+    "name": "apk-tools-v3.0.9.tar.gz",
+    "sha512": "933f9a3645e225a8e433951e57fce979d68a933b5cc066591f5da35c561c07ea476c0ada184fa81ab8eea1431f9b475735ad68c598072e26c0a74debf65a680f",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/apk-tools-v3.0.9.tar.gz",
+    "bytes": 392363,
+    "result": "verified"
+  },
+  {
+    "name": "busybox-1.37.0.tar.bz2",
+    "sha512": "ad8fd06f082699774f990a53d7a73b189ed404fe0a2166aff13eae4d9d8ee5c9239493befe949c98801fe7897520dbff3ed0224faa7205854ce4fa975e18467e",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/busybox-1.37.0.tar.bz2",
+    "bytes": 2565764,
+    "result": "verified"
+  },
+  {
+    "name": "ca-certificates-20261020.tar.bz2",
+    "sha512": "d28eb01751b1a914ffb5d8cb99e662f0a35a95148c21dcf98de1ab3108b54db9714a99472d07715023867f4f76a21f2a79a2bc1c7e9876ce5167fdd865ad2dd7",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/ca-certificates-20261020.tar.bz2",
+    "bytes": 230531,
+    "result": "verified"
+  },
+  {
+    "name": "gcc-15.2.0.tar.xz",
+    "sha512": "89047a2e07bd9da265b507b516ed3635adb17491c7f4f67cf090f0bd5b3fc7f2ee6e4cc4008beef7ca884b6b71dffe2bb652b21f01a702e17b468cca2d10b2de",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/gcc-15.2.0.tar.xz",
+    "bytes": 101056276,
+    "result": "verified"
+  },
+  {
+    "name": "musl-1.2.6.tar.gz",
+    "sha512": "1adad96eddb3a2eb0cacb3e363b0046568925fcdd75cf8b0503f2139df1f693d64730779ca0ce8131b7624ab2d37f4247bb1d3393c523de6e30d2b1d7732555c",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/musl-1.2.6.tar.gz",
+    "bytes": 1082499,
+    "result": "verified"
+  },
+  {
+    "name": "openssl-3.5.10.tar.gz",
+    "sha512": "49493c3a39e46275140dba404d6f0130a5c9a55523284ac2982954fb4797eeb04ae5bccd01efc86f97444cff2416b3a1f684a664be8d7ca098455d9a741987dd",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/openssl-3.5.10.tar.gz",
+    "bytes": 53337293,
+    "result": "verified"
+  },
+  {
+    "name": "openssl-3.5.9.tar.gz",
+    "sha512": "c4c8136fd2c98d13bb85a57bfb0def25c906f47f1fe97675cd114594944eab957b5b81a3e0f48826e1a0f093afff5e83766b539d49768f6db68310fd678d7de6",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/openssl-3.5.9.tar.gz",
+    "bytes": 53279637,
+    "result": "verified"
+  },
+  {
+    "name": "pax-utils-1.3.9.tar.xz",
+    "sha512": "96caf7f2087bedc7949db828d966835f7d691e29ef8177dee00605c10d433d4c5b5770a3d7f2e25e3c0218f5b9a6c6967669a3dea18cf138d6f0111d2bb5288b",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/pax-utils-1.3.9.tar.xz",
+    "bytes": 123560,
+    "result": "verified"
+  },
+  {
+    "name": "posixtz-0.5.tar.xz",
+    "sha512": "68dbaab9f4aef166ac2f2d40b49366527b840bebe17a47599fe38345835e4adb8a767910745ece9c384b57af815a871243c3e261a29f41d71f8054df3061b3fd",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/posixtz-0.5.tar.xz",
+    "bytes": 3976,
+    "result": "verified"
+  },
+  {
+    "name": "protocols-6.4",
+    "sha512": "3a00083bcdf5a9e884c9d07877d52311e3d99e79cbee656e236ba06e08ba0dddb7ba76494fdc9dd1a826c48e197a790a69e6bb458e9df64832d6b5e904e9fd15",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/protocols-6.4",
+    "bytes": 3144,
+    "result": "verified"
+  },
+  {
+    "name": "services-6.4",
+    "sha512": "47b0f3ee73af2d259bd206a026204be0ea25531a895a0b035a904b38fe5407bc3dd2beab7f8fcb3d760587e6159702ebdb9cbc4f508942befdf7f10c10c87888",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/services-6.4",
+    "bytes": 12813,
+    "result": "verified"
+  },
+  {
+    "name": "tzcode2026f.tar.gz",
+    "sha512": "eefcea60c37857214e1eba768d1bbd096de2a8f5afc9a776555552922cc174b32892d7442097b699b77efcba4d85649ed7d13e752ffdbcaad1050749c6c7b5aa",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/tzcode2026f.tar.gz",
+    "bytes": 329832,
+    "result": "verified"
+  },
+  {
+    "name": "tzdata2026f.tar.gz",
+    "sha512": "26189803c8b3e903dcc467404e2feefb7d190cb1870249a23577ce31e9dcbf187e4704e0b45c8d1366d1c501bb5b53a2e80f8e2828b2163be15e532f6acab52d",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/tzdata2026f.tar.gz",
+    "bytes": 483310,
+    "result": "verified"
+  },
+  {
+    "name": "zlib-1.3.2.tar.gz",
+    "sha512": "70963771ea5d763614278a69b474f09b7d237ef8f53b675a10fe31d9923aeef601504b35d7ebd1b1e7f347e9ebb048e6b3b47fffdf137e7bdc7e8d5eb4ec4692",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/zlib-1.3.2.tar.gz",
+    "bytes": 1502830,
+    "result": "verified"
+  },
+  {
+    "name": "zlib-1.4.tar.gz",
+    "sha512": "13f02285da85956ff722d814695b96807aff7a511ebf4b6d98cf708c353920666093cc18b6653cd7992c8e75c103f7b4baf2de3a105c2db9dcd62bab2c940859",
+    "downloaded_from": "https://distfiles.alpinelinux.org/distfiles/v3.24/zlib-1.4.tar.gz",
+    "bytes": 1507140,
+    "result": "verified"
+  }
+]

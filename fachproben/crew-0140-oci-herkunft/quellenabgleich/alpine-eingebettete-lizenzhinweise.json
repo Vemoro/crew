@@ -1,0 +1,22 @@
+[
+  {
+    "archive": "ca-certificates-20261020.tar.bz2",
+    "archive_sha512": "d28eb01751b1a914ffb5d8cb99e662f0a35a95148c21dcf98de1ab3108b54db9714a99472d07715023867f4f76a21f2a79a2bc1c7e9876ce5167fdd865ad2dd7",
+    "file_count": 13,
+    "markers_in_files": [
+      {
+        "path": "ca-certificates-20261020/mk-ca-bundle.pl",
+        "sha256": "8e278f4982210b37e4f9a048bd6ed23df41e4a054085bd73f8242628f03d09ca",
+        "markers": [
+          "SPDX"
+        ]
+      }
+    ]
+  },
+  {
+    "archive": "posixtz-0.5.tar.xz",
+    "archive_sha512": "68dbaab9f4aef166ac2f2d40b49366527b840bebe17a47599fe38345835e4adb8a767910745ece9c384b57af815a871243c3e261a29f41d71f8054df3061b3fd",
+    "file_count": 8,
+    "markers_in_files": []
+  }
+]

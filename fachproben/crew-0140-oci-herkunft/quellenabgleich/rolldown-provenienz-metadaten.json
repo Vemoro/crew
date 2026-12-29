@@ -1,0 +1,26 @@
+{
+  "statementType": "https://in-toto.io/Statement/v1",
+  "predicateType": "https://slsa.dev/provenance/v1",
+  "subject": [
+    {
+      "name": "pkg:npm/%40rolldown/binding-linux-x64-musl@1.2.19",
+      "digest": {
+        "sha512": "8ab87fe3e89814ce06033a65b8312b823cfcf5b8fa343b6aa8c006ffa3b52c6dfc11ddcda7279bcc2a5c54d9055bcba1cbeff7fc1a1c52f9d70d1df709759ef4"
+      }
+    }
+  ],
+  "workflow": {
+    "ref": "refs/heads/v1.2",
+    "repository": "https://github.com/rolldown/rolldown",
+    "path": ".github/workflows/publish-to-npm.yml"
+  },
+  "resolvedDependencies": [
+    {
+      "uri": "git+https://github.com/rolldown/rolldown@refs/heads/v1.2",
+      "digest": {
+        "gitCommit": "b9c75ddc8bd50f2c1a4c7be0b548bdab5cba85ab"
+      }
+    }
+  ],
+  "buildId": "https://github.com/rolldown/rolldown/actions/runs/42972149626/attempts/1"
+}

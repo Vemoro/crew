@@ -1,0 +1,55 @@
+[
+  {
+    "name": "@rolldown/binding-linux-x64-musl",
+    "version": "1.2.19",
+    "metadata_url": "https://registry.npmjs.org/%40rolldown%2Fbinding-linux-x64-musl/1.2.19",
+    "tarball_url": "https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.2.19.tgz",
+    "integrity": "sha512-irh/4+iYFM4GAzpluDErgjz89bj6NDtqqMAG/6O1LG38Ed3NpyebzCpcVNkFW8uhy+/3/BocUvnXDR33CXWe9A==",
+    "license": "MIT",
+    "repository": {
+      "url": "git+https://github.com/rolldown/rolldown.git",
+      "type": "git",
+      "directory": "packages/rolldown"
+    },
+    "upstream_commit_from_registry": null,
+    "notice_files": [],
+    "inline_notice_matches": [],
+    "package_file_count": 3
+  },
+  {
+    "name": "pg-types",
+    "version": "2.2.0",
+    "metadata_url": "https://registry.npmjs.org/pg-types/2.2.0",
+    "tarball_url": "https://registry.npmjs.org/pg-types/-/pg-types-2.2.0.tgz",
+    "integrity": "sha512-qTAAlrEsl8s4OiEQY69wDvcMIdQN6wdz5ojQiOy6YRMuynxenON0O5oCpJI6lshc6scgAY8qvJ2On/p+CXY0GA==",
+    "license": "MIT",
+    "repository": {
+      "url": "git://github.com/brianc/node-pg-types.git",
+      "type": "git"
+    },
+    "upstream_commit_from_registry": "d9d9dfb87eb50914043cbc178c301b7dd3b0c50d",
+    "notice_files": [],
+    "inline_notice_matches": [
+      "package/README.md"
+    ],
+    "package_file_count": 13
+  },
+  {
+    "name": "pgpass",
+    "version": "1.0.5",
+    "metadata_url": "https://registry.npmjs.org/pgpass/1.0.5",
+    "tarball_url": "https://registry.npmjs.org/pgpass/-/pgpass-1.0.5.tgz",
+    "integrity": "sha512-FdW9r/jQZhSeohs1Z3sI1yxFQNFvMcnmfuj4WBMUTxOrAyLMaTcE1aAMBiTlbMNaXvBCQuVi0R7hd8udDSP7ug==",
+    "license": "MIT",
+    "repository": {
+      "url": "git+https://github.com/hoegaarden/pgpass.git",
+      "type": "git"
+    },
+    "upstream_commit_from_registry": "4230ed5e417ba6044ea7eb80b7c33db9ec301398",
+    "notice_files": [],
+    "inline_notice_matches": [
+      "package/README.md"
+    ],
+    "package_file_count": 4
+  }
+]

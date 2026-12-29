@@ -1,0 +1,35 @@
+[
+  {
+    "package": "rolldown",
+    "file": "LICENSE",
+    "url": "https://github.com/rolldown/rolldown/blob/b9c75ddc8bd50f2c1a4c7be0b548bdab5cba85ab/LICENSE",
+    "commit": "b9c75ddc8bd50f2c1a4c7be0b548bdab5cba85ab",
+    "github_blob": "afc0cdbabfb99ed4030bf9be2b852977f1ed72a0",
+    "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+    "contains_mit_notice": true,
+    "contains_mit_permission_text": true,
+    "contains_mit_warranty_text": true
+  },
+  {
+    "package": "pg-types",
+    "file": "README.md",
+    "url": "https://github.com/brianc/node-pg-types/blob/d9d9dfb87eb50914043cbc178c301b7dd3b0c50d/README.md",
+    "commit": "d9d9dfb87eb50914043cbc178c301b7dd3b0c50d",
+    "github_blob": "54a3f2c6b9335154c5c64520f46b7a88dc4675dc",
+    "sha256": "ecda9bca71d3f0cee4e600d1dd2bef336213f39ef2e8fca6a1a1c1c8723f643a",
+    "contains_mit_notice": true,
+    "contains_mit_permission_text": true,
+    "contains_mit_warranty_text": true
+  },
+  {
+    "package": "pgpass",
+    "file": "README.md",
+    "url": "https://github.com/hoegaarden/pgpass/blob/4230ed5e417ba6044ea7eb80b7c33db9ec301398/README.md",
+    "commit": "4230ed5e417ba6044ea7eb80b7c33db9ec301398",
+    "github_blob": "bbc51939e148beac32d537bd6a74b7382bd7a5b4",
+    "sha256": "62549909404b5a0dcb2b4b74c9a930baf8095dbcfa1543c4ffc79378acd22b57",
+    "contains_mit_notice": false,
+    "contains_mit_permission_text": true,
+    "contains_mit_warranty_text": true
+  }
+]

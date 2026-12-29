@@ -1,0 +1,8 @@
+{
+  "npm": "11.12.1",
+  "package": "@rolldown/binding-linux-x64-musl@1.2.19",
+  "missing": [],
+  "node": "24.24.0",
+  "invalid": [],
+  "platform": "linux/amd64 musl"
+}
