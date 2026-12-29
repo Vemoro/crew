@@ -17,6 +17,9 @@ test "$(git -C "$upstream" rev-parse refs/heads/pinned)" = "$webkit_commit"
 test "$(git -C "$upstream" rev-parse 'refs/heads/pinned^{tree}')" = "$webkit_tree"
 git -C "$upstream" fsck --connectivity-only --no-dangling refs/heads/pinned
 
+# Preserve every tree entry and its original blob bytes over archive-specific attributes.
+printf '%s\n' '* -export-ignore -export-subst -text !eol -ident !filter !working-tree-encoding' > "$upstream/.git/info/attributes"
+
 git -C "$upstream" -c core.autocrlf=false -c core.eol=lf -c tar.umask=0022 archive --format=tar --prefix="webkit-$webkit_commit/" "$webkit_commit" |
   gzip -n -3 > "$output/$archive"
 python3 "$script_dir/verify.py" "$upstream" "$webkit_commit" "$output/$archive" > "$output/evidence.json"

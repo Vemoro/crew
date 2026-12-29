@@ -1,4 +1,4 @@
-name: Crew #434 WebKit-Quellarchiv prüfen
+name: 'Crew #434 WebKit-Quellarchiv prüfen'
 on:
   push:
     branches: [probe/crew-434-webkit-source-archive]

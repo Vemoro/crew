@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare every archived file and symlink with the pinned Git object and mode."""
 
+import gzip
 import hashlib
 import json
 import subprocess
@@ -27,12 +28,16 @@ def tracked_entries(repo, commit):
 
 def archived_blob(archive, member):
     if member.issym():
+        if member.mode != 0o777 or member.size != 0:
+            raise ValueError(f"Unexpected archived symlink mode: {member.name}")
         target = member.linkname.encode("utf-8", "surrogateescape")
         blob = hashlib.sha1(f"blob {len(target)}\0".encode() + target).hexdigest()
         return "120000", blob
     if not member.isfile():
         raise ValueError(f"Unsupported archived entry: {member.name}")
-    mode = "100755" if member.mode & 0o111 else "100644"
+    if member.mode not in (0o644, 0o755):
+        raise ValueError(f"Unexpected archived file mode: {member.name}")
+    mode = "100755" if member.mode == 0o755 else "100644"
     hasher = hashlib.sha1(f"blob {member.size}\0".encode())
     with archive.extractfile(member) as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
@@ -50,23 +55,41 @@ def verify(repo, commit, path):
     mismatches = []
     symlinks = 0
     file_bytes = 0
-    with tarfile.open(path, mode="r|gz", encoding="utf-8", errors="surrogateescape") as archive:
-        for member in archive:
-            pure_path = PurePosixPath(member.name)
-            if pure_path.is_absolute() or ".." in pure_path.parts:
-                raise ValueError(f"Unsafe archive path: {member.name!r}")
-            if member.isdir():
-                continue
-            if not member.name.startswith(prefix):
-                raise ValueError(f"Incorrect archive prefix: {member.name!r}")
-            name = member.name[len(prefix):]
-            expected = remaining.pop(name, None)
-            if archived_blob(archive, member) != expected:
-                mismatches.append(name)
-            symlinks += member.issym()
-            file_bytes += member.size
-        if archive.pax_headers.get("comment") != commit:
-            raise ValueError("Archive Git commit header differs")
+    directories = {""}
+    for tracked_path in entries:
+        directories.update(str(parent) for parent in PurePosixPath(tracked_path).parents if str(parent) != ".")
+    seen = set()
+    with gzip.open(path, "rb") as stream:
+        with tarfile.open(fileobj=stream, mode="r|", encoding="utf-8", errors="surrogateescape") as archive:
+            for member in archive:
+                archive_name = member.name.rstrip("/") if member.isdir() else member.name
+                if archive_name == prefix[:-1] and member.isdir():
+                    name = ""
+                elif archive_name.startswith(prefix):
+                    name = archive_name[len(prefix):]
+                else:
+                    raise ValueError(f"Incorrect archive prefix: {member.name!r}")
+                if name:
+                    pure_name = PurePosixPath(name)
+                    if pure_name.is_absolute() or ".." in pure_name.parts or str(pure_name) != name:
+                        raise ValueError(f"Unsafe archive path: {member.name!r}")
+                if name in seen:
+                    raise ValueError(f"Duplicate archived entry: {member.name!r}")
+                seen.add(name)
+                if member.isdir():
+                    if name not in directories or member.mode != 0o755 or member.size != 0:
+                        raise ValueError(f"Unexpected archived directory: {member.name!r}")
+                    continue
+                expected = remaining.pop(name, None)
+                if archived_blob(archive, member) != expected:
+                    mismatches.append(name)
+                symlinks += member.issym()
+                file_bytes += member.size
+            if archive.pax_headers.get("comment") != commit:
+                raise ValueError("Archive Git commit header differs")
+        # tarfile can stop at the tar end marker before gzip validates its trailer.
+        for _ in iter(lambda: stream.read(1024 * 1024), b""):
+            pass
     if mismatches or remaining:
         raise ValueError(
             f"{len(mismatches)} changed/unexpected and {len(remaining)} missing entries; "
