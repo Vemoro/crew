@@ -75,12 +75,15 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
     return cookie ? createHmac('sha256', secret).update('crew:stale-session:').update(cookie).digest('base64url') : undefined;
   }
 
-  async function signIn(db: PoolClient, request: Request, email: string, password: string, prior: string | undefined, form: FormData, shift?: number) {
+  async function signIn(db: PoolClient, request: Request, email: string, password: string, prior: string | undefined, form: FormData, shift?: number, previewIp?: string) {
     const proof = !prior && staleSessionProof(request);
     if (prior || proof) {
       requireInput(prior ? await sessionOwner(db, prior) : form.get('staleSession') === proof,
         'Die bisherige Sitzung wurde inzwischen beendet. Öffne Crew erneut.');
     }
+    if (previewIp !== undefined) requireInput(demo && await demoIdentity(db, secret, origin, demo.generation, true),
+      'Die Vorschau ist nicht verfügbar.');
+    const clearPreviewLimit = previewIp === undefined ? undefined : loginLimit.record(previewIp, email);
     const person = await first<Person & { auth_email: string }>(db, `SELECT p.*,u.email AS auth_email
       FROM people p JOIN auth_users u ON u.id=p.auth_id WHERE p.email=$1`, [email]);
     try {
@@ -95,6 +98,7 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
         headers: authenticationHeaders(request), returnHeaders: true });
       requireInput(person, loginError);
       await db.query('DELETE FROM auth_sessions WHERE "expiresAt"<=now() OR id=$1', [prior ?? null]);
+      clearPreviewLimit?.();
       return { destination: loginDestination(person, shift), cookies: result.headers.getSetCookie() };
     } catch (error) {
       if (error instanceof APIError && [400, 401, 403].includes(error.statusCode)) throw new InputError(loginError);
@@ -114,7 +118,9 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
     const email = preview ? demoEmail : normalizeEmail(field(form, 'email', 254));
     const password = preview ? preview.password : form.get('password');
     requireInput(typeof password === 'string' && password.length <= 128, 'Anmeldedaten prüfen.');
-    const clear = loginLimit.record(clientAddress(request.headers, peer, trustedProxy), email);
+    const ip = clientAddress(request.headers, peer, trustedProxy);
+    if (preview) return writeTransaction(pool, db => signIn(db, request, email, password, prior, form, shift, ip));
+    const clear = loginLimit.record(ip, email);
     if (path === '/registrieren') {
       verifyPasswordLength(password);
       const name = field(form, 'name', 100);
@@ -126,10 +132,8 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
       });
     }
     try {
-      const result = await writeTransaction(pool, async db => {
-        if (preview) requireInput(await demoIdentity(db, secret, origin, preview.generation, true), 'Die Vorschau ist nicht verfügbar.');
-        return signIn(db, request, email, password, prior, form, path === '/anmelden' || preview ? shift : undefined);
-      });
+      const result = await writeTransaction(pool, db => signIn(db, request, email, password, prior, form,
+        path === '/anmelden' ? shift : undefined));
       clear();
       return result;
     } catch (error) {

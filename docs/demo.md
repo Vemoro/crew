@@ -58,7 +58,7 @@ Setze eine eigene kleine VM oder einen separaten Container-Host mit eigener Fire
 
 Die folgenden Befehle und die Nginx-Beispielkonfiguration zeigen die Loopback-Variante. Für eine lokal erprobte Alternative mit internem Docker-Netz je Demo-Generation brauchst du eine eigene Compose-Ergänzung. Sie entfernt die veröffentlichten Crew-Ports, bindet Crew und PostgreSQL an das interne Netz und verbindet Nginx damit. Nginx hängt zusätzlich an einem separaten Zugangsnetz und erhält in jedem Backend-Netz eine feste Quelladresse. Vergib je Generation eine eindeutige Backend-Adresse oder einen eindeutigen Netzwerkalias, zum Beispiel `crew-demo-a` und `crew-demo-b`. Setze das Ziel des Upstreams in der Nginx-Richtlinie auf die gewählte Generation und `CREW_TRUSTED_PROXY` auf die Nginx-Quelladresse in deren Backend-Netz. Prüfe `/ready` innerhalb des Backend-Netzes. Prüfe am Zielhost auch IPv6 und mögliche ausgehende Verbindungen. [Interne Compose-Netze](https://docs.docker.com/reference/compose-file/networks/#internal)
 
-Erzeuge für die öffentliche Vorschau ein **neues** Projekt mit eigenem Volume und neuen Schlüsseln. Verwende das geprüfte Crew-Quellarchiv und eine separate vertrauenswürdige Kopie des Crew-Repositorys mit der [Compose-Ergänzung](demo/compose.preview.yaml) und dem [synthetischen Startdatensatz](../scripts/seed-demo-preview.ts). Der Startdatensatz legt nur das Poolkonto `mira@example.test` an.
+Erzeuge für die öffentliche Vorschau ein **neues** Projekt mit eigenem Volume und neuen Schlüsseln. Verwende ein geprüftes Quellarchiv eines Stands mit Demo-Einstieg und eine vertrauenswürdige Kopie desselben Commits mit der [Compose-Ergänzung](demo/compose.preview.yaml) und dem [synthetischen Startdatensatz](../scripts/seed-demo-preview.ts). Der Startdatensatz legt nur das Poolkonto `mira@example.test` an.
 
 Wiederhole auf dem isolierten Linux-Demo-Host in einer frischen Bash-Shell die Exporte aus der lokalen Probe mit einem neuen Projektnamen und einem freien Loopback-Port. Setze vor dem ersten Start `CREW_ORIGIN` auf die vorgesehene HTTPS-Origin und `CREW_TRUSTED_PROXY` auf die tatsächlich zum Backend verbindende Proxy-IP. Setze `crew_repo` auf den absoluten Pfad der Kopie mit den Demo-Dateien. Führe für dieses Projekt keinen Befehl zur Dispo-Anlage aus.
 
@@ -69,7 +69,7 @@ preview() {
 }
 
 export CREW_DEMO_GENERATION="$(openssl rand -hex 16)"
-IFS= read -r -s -p 'Privates Kennwort für das synthetische Poolkonto: ' CREW_DEMO_PREVIEW_PASSWORD
+IFS= read -r -s -p 'Privates Kennwort für das synthetische Poolkonto (12–128 Zeichen): ' CREW_DEMO_PREVIEW_PASSWORD
 printf '\n'
 export CREW_DEMO_PREVIEW_PASSWORD
 preview up --build -d
@@ -81,7 +81,7 @@ CREW_DEMO_SEED=crew_demo_preview preview run --rm -T --no-deps \
 unset CREW_DEMO_PREVIEW_PASSWORD
 ~~~
 
-Die Ergänzung aktiviert die Vorschau, pausiert die Registrierung, deaktiviert Desk und verwendet die separate Datenbank `crew_demo_preview`. Das Skript setzt eine leere Datenbank mit diesem Namen, den vorgesehenen Compose-Datenbankdienst und die ausdrückliche Auswahl voraus. Es bindet den neuen Bestand an Origin, Sitzungsschlüssel, Generationskennung und das synthetische Poolkonto und verweigert die Wiederholung im selben Bestand. Das Kennwort bleibt beim Crew-Dienst. Verwahre Generationskennung und Kennwort für weitere Compose-Aufrufe mit den übrigen Betriebsvariablen geschützt. Die nächste Generation erhält eigene Werte. Widerrufe nach der Vorabnahme die Testsitzungen und prüfe, dass das eine aktive Konto die Rolle `staff` hat. [Sitzungswiderruf beim Wiederanlauf](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel)
+Die Ergänzung aktiviert die Vorschau, pausiert die Registrierung, deaktiviert Desk und verwendet die separate Datenbank `crew_demo_preview`. Das Skript setzt eine leere Datenbank mit diesem Namen, den vorgesehenen Compose-Datenbankdienst und die ausdrückliche Auswahl voraus. Es bindet den neuen Bestand an Origin, Sitzungsschlüssel, Generationskennung und das synthetische Poolkonto und verweigert die Wiederholung im selben Bestand. Das Kennwort bleibt beim Crew-Dienst. Gib Generationskennung und Kennwort für jeden weiteren Compose-Aufruf aus der geschützten Betriebsumgebung an. Das gilt auch für den Sitzungswiderruf beim Rückweg. Die nächste Generation erhält eigene Werte. Widerrufe nach der Vorabnahme die Testsitzungen und prüfe, dass das eine aktive Konto die Rolle `staff` hat. [Sitzungswiderruf beim Wiederanlauf](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel)
 
 Die Demo zeigt Miras bestätigten Aufbau, die offene Einladung zum Abbau und 80 € erwartete Vergütung. „Personalportal ausprobieren“ öffnet eine eigene Sitzung im schreibgeschützten Portal. Ein Passwortformular steht am Demo-Einstieg nicht zur Verfügung. Crew kann im Portal weiterhin Formulare anzeigen. Ein öffentlicher Betrieb setzt voraus, dass die Abnahme den gesperrten Aktionen eine verständliche Rückmeldung gibt.
 
@@ -122,8 +122,8 @@ location / {
 location = /_crew_demo_check {
     internal;
     proxy_pass_request_body off;
+    proxy_pass_request_headers off;
     proxy_set_header Content-Length "";
-    proxy_set_header Cookie "";
     proxy_set_header X-Crew-Demo-Preview 1;
     proxy_connect_timeout 3s;
     proxy_read_timeout 3s;

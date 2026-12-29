@@ -25,7 +25,7 @@ export function previewBinding(secret: string, origin: string, generation: strin
 }
 
 export async function setupPreviewBinding(db: Query, secret: string, origin: string, generation: string, authId: string) {
-  await db.query('CREATE TABLE crew_demo_preview_binding (auth_id text PRIMARY KEY, proof text NOT NULL)');
+  await db.query('CREATE TABLE crew_demo_preview_binding (auth_id uuid PRIMARY KEY REFERENCES people(auth_id) ON DELETE CASCADE, proof text NOT NULL)');
   await db.query('INSERT INTO crew_demo_preview_binding (auth_id, proof) VALUES ($1,$2)', [authId, previewBinding(secret, origin, generation, authId)]);
 }
 
