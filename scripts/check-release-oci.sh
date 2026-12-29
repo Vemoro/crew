@@ -11,6 +11,7 @@ if [[ ! "$revision" =~ ^[0-9a-f]{40}$ || ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[
   exit 1
 fi
 test "$(git -C "$root" rev-parse HEAD)" = "$revision"
+source_date_epoch=$(git -C "$root" show -s --format=%ct "$revision")
 version=$(git -C "$root" show "$revision:package.json" | python3 -c 'import json, sys; print(json.load(sys.stdin)["crewVersion"])')
 if [[ "v$version" != "$tag" ]]; then
   echo 'Release-Tag stimmt nicht mit crewVersion im Kandidaten überein.' >&2
@@ -49,9 +50,10 @@ docker run -d --name "$registry" -p 127.0.0.1::5000 "$registry_image" >/dev/null
 registry_address=$(docker port "$registry" 5000/tcp)
 curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 5 "http://$registry_address/v2/" >/dev/null
 candidate="$registry_address/crew"
-docker buildx build --platform linux/amd64 --provenance=false --sbom=false --output type=registry,oci-mediatypes=true \
+docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
+  --output type=registry,oci-mediatypes=true,rewrite-timestamp=true \
   --metadata-file "$workspace/build-metadata.json" --tag "$candidate:$tag" \
-  --build-arg "CREW_BUILD_COMMIT=$revision" \
+  --build-arg "CREW_BUILD_COMMIT=$revision" --build-arg "SOURCE_DATE_EPOCH=$source_date_epoch" \
   --label "org.opencontainers.image.source=https://github.com/Vemoro/crew" \
   --label "org.opencontainers.image.revision=$revision" --label "org.opencontainers.image.version=$version" \
   --label 'org.opencontainers.image.licenses=AGPL-3.0-only' "$source_dir"
@@ -80,6 +82,12 @@ restore=(docker compose --env-file /dev/null -f "$install" -p "$project-restore"
 python3 "$root/scripts/check-oci-runtime.py" "$source_dir/Dockerfile" "$crew_image" > "$workspace/runtime.json"
 test "$(docker image inspect "$crew_image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$revision"
 test "$(docker image inspect "$crew_image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" = "$version"
+image_created=$(docker image inspect "$crew_image" --format '{{.Created}}')
+docker run --rm --pull never --network none --read-only --entrypoint bun "$crew_image" -e '
+  const build = await Bun.file(".output/nitro.json").json();
+  const server = await Bun.file(".output/server/index.mjs").arrayBuffer();
+  console.log(JSON.stringify({ date: build.date, server_sha256: Bun.SHA256.hash(server, "hex") }));
+' > "$workspace/nitro-output.json"
 export CREW_EXPECTED_VERSION="$version" CREW_EXPECTED_COMMIT="$revision"
 "${compose[@]}" up --no-build --pull never -d
 wait_for_crew "${compose[@]}"
@@ -102,13 +110,18 @@ check_crew_login "${restore[@]}"
 cp "$workspace/scan/crew-sbom.cdx.json" "$output/"
 cp "$install" "$output/compose.release.yaml"
 (cd "$output" && sha256sum compose.release.yaml > compose.release.yaml.sha256)
-python3 - "$revision" "$tag" "$digest" "$package/SHA256SUMS" "$workspace/runtime.json" "$output/crew-sbom.cdx.json" > "$output/candidate.json" <<'PYTHON'
+python3 - "$revision" "$tag" "$digest" "$package/SHA256SUMS" "$workspace/runtime.json" \
+  "$output/crew-sbom.cdx.json" "$source_date_epoch" "$image_created" "$workspace/nitro-output.json" \
+  > "$output/candidate.json" <<'PYTHON'
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
 import sys
 
-revision, tag, digest, checksums, runtime, sbom = sys.argv[1:]
+revision, tag, digest, checksums, runtime, sbom, epoch, image_created, nitro = sys.argv[1:]
+if datetime.fromisoformat(image_created.replace("Z", "+00:00")).timestamp() != int(epoch):
+    raise SystemExit("OCI-Erstellungszeit weicht vom Git-Commit-Zeitpunkt ab.")
 print(json.dumps({
     "revision": revision,
     "tag": tag,
@@ -116,6 +129,9 @@ print(json.dumps({
     "digest": digest,
     "source_sha256": Path(checksums).read_text().split()[0],
     "sbom_sha256": hashlib.sha256(Path(sbom).read_bytes()).hexdigest(),
+    "source_date_epoch": int(epoch),
+    "image_created": image_created,
+    "nitro_output": json.loads(Path(nitro).read_text()),
     "runtime": json.loads(Path(runtime).read_text()),
 }, indent=2))
 PYTHON
