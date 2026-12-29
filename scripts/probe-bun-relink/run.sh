@@ -3,6 +3,7 @@ set -eu
 
 bun_commit=a7733435cf40429e3b35c36072769df2052b80f1
 webkit_commit=d6375c72affe0f70222cdcb45012b10f0bf3a9d5
+webkit_tree=26b64acb953715409b4b484443baec30789eee75
 toolchain=nightly-2026-09-15
 stock_message='JSON.stringify cannot serialize BigInt.'
 modified_message='JSON.stringify cannot serialize BigInt (Crew relink probe).'
@@ -46,22 +47,61 @@ if bun /probe/marker.ts "$modified_message"; then
   exit 1
 fi
 
-git init --quiet bun-source
-git -C bun-source remote add origin https://github.com/oven-sh/bun.git
-git -C bun-source fetch --no-tags --depth=1 origin "$bun_commit"
-git -C bun-source checkout --quiet --detach FETCH_HEAD
-test "$(git -C bun-source rev-parse HEAD)" = "$bun_commit"
+checkout_sources() {
+  directory=$1 repository=$2 ref=$3 commit=$4
+  shift 4
+  git init --quiet "$directory"
+  git -C "$directory" remote add origin "$repository"
+
+  # Abort before fetching if the endpoint cannot provide a blobless fetch.
+  trace=$(mktemp)
+  GIT_TRACE_PACKET="$trace" git -c protocol.version=2 ls-remote --refs "$repository" "$ref" >/dev/null
+  grep -Eq 'fetch=([[:alnum:]-]+ )*filter([[:space:]]|$)' "$trace"
+  rm -- "$trace"
+  git -C "$directory" config remote.origin.promisor true
+  git -C "$directory" config remote.origin.partialclonefilter blob:none
+  git -c protocol.version=2 -C "$directory" fetch --filter=blob:none --no-tags --depth=1 origin "$ref"
+
+  {
+    printf '%s\n' '/*' "$@"
+    printf '%s\n' mp3 mp4 m4a m4v aac aif aiff flac caf ogg oga ogv opus wav wave \
+      webm mov mpeg mpg 3gp ac3 eac3 mid midi mkv wma wmv au m3u m3u8 |
+      awk '{
+        printf "!*."
+        for (i = 1; i <= length($0); i++) {
+          character = substr($0, i, 1)
+          if (character ~ /[a-z]/) printf "[%s%s]", character, toupper(character)
+          else printf "%s", character
+        }
+        printf "\n"
+      }'
+  } | git -C "$directory" sparse-checkout set --no-cone --stdin
+  git -C "$directory" checkout --quiet --detach FETCH_HEAD
+  test "$(git -C "$directory" rev-parse HEAD)" = "$commit"
+}
+
+check_media_absent() {
+  test ! -e vendor/WebKit/LayoutTests
+  git -C vendor/WebKit cat-file --batch-all-objects --unordered --batch-check='%(objectname)' \
+    > /work/webkit-local-objects.txt
+  awk 'NR == FNR { media[$1] = 1; next } $1 in media { found = 1 }
+    END { if (found) exit 1; print "Audited WebKit layout media blobs absent from the local object store" }' \
+    /probe/webkit-layout-media-blobs.txt /work/webkit-local-objects.txt
+}
+
+checkout_sources bun-source https://github.com/oven-sh/bun.git "$bun_commit" "$bun_commit" '!/test/'
 cd bun-source
-mkdir -p vendor/WebKit
-git -C vendor/WebKit init --quiet
-git -C vendor/WebKit remote add origin https://github.com/oven-sh/WebKit.git
-git -C vendor/WebKit fetch --no-tags --depth=1 origin "refs/tags/autobuild-$webkit_commit"
-git -C vendor/WebKit checkout --quiet --detach FETCH_HEAD
-test "$(git -C vendor/WebKit rev-parse HEAD)" = "$webkit_commit"
+webkit_tag="refs/tags/autobuild-$webkit_commit"
+checkout_sources vendor/WebKit https://github.com/oven-sh/WebKit.git "$webkit_tag" "$webkit_commit" \
+  '!/LayoutTests/' '!/ManualTests/' '!/PerformanceTests/' '!/WebDriverTests/'
+git -C vendor/WebKit update-ref "$webkit_tag" "$webkit_commit"
+export GIT_NO_LAZY_FETCH=1
 git -C vendor/WebKit fsck --connectivity-only --no-dangling
-printf 'WebKit source tree: '
-git -C vendor/WebKit rev-parse 'HEAD^{tree}'
+test "$(git -C vendor/WebKit rev-parse 'HEAD^{tree}')" = "$webkit_tree"
+printf 'WebKit Git tree: %s\n' "$webkit_tree"
 bun run sync-webkit-source
+test "$(wc -l < /probe/webkit-layout-media-blobs.txt)" -eq 107
+check_media_absent
 git -C vendor/WebKit apply --check /probe/marker.patch
 git -C vendor/WebKit apply /probe/marker.patch
 git -C vendor/WebKit diff --check
@@ -74,6 +114,7 @@ bun scripts/build.ts --profile=release-local --os=linux --arch=x64 --abi=musl \
   --build-dir="$build_dir" --configure-only
 bun scripts/build.ts --profile=release-local --os=linux --arch=x64 --abi=musl \
   --build-dir="$build_dir" -j2
+check_media_absent
 
 binary="$build_dir/bun"
 test -x "$binary"

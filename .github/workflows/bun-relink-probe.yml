@@ -1,7 +1,7 @@
-name: 'Bun-Relink für Crew #434 prüfen'
+name: 'Bun-Relink ohne WebKit-Testmedien für Crew #434 prüfen'
 on:
   push:
-    branches: [probe/crew-434-bun-relink]
+    branches: [probe/crew-434-bun-sparse-relink]
 permissions:
   contents: read
 concurrency:
