@@ -1,0 +1,13 @@
+{
+  "digest": "sha256:96de70a4c1b49407fb077edb43b43a7a5b7549621259f7fb6e6eff4527a2b4b5",
+  "generations": 2,
+  "backend_internal_networks": true,
+  "postgres_or_backend_published": false,
+  "source_build": false,
+  "loopback_visitor_closed": true,
+  "private_tls_client_certificate_required": true,
+  "read_only_portal_checked": true,
+  "old_session_rejected_after_switch": true,
+  "revision": "ed4b509e67527ff99d57d00265faee588f9924c3",
+  "source_sha256": "cc38bbaa451371e6b6ffe1b1c35c3e450e8948750b90b6104e69c05759db68ba"
+}
