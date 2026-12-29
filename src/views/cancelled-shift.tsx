@@ -1,5 +1,6 @@
 import type { Person } from '../server/auth';
 import { first, type Query } from '../server/db';
+import { shiftEventTitle } from '../server/planning';
 import { page, shiftPeriod, Status } from './ui';
 
 interface CancelledShift {
@@ -11,7 +12,7 @@ interface CancelledShift {
 }
 
 export async function cancelledShiftView(db: Query, user: Person, shift: number, timezone: string, formContext: string, demo = false) {
-  const entry = await first<CancelledShift>(db, `SELECT e.title AS event_title,s.title,s.starts,s.ends,
+  const entry = await first<CancelledShift>(db, `SELECT ${shiftEventTitle},s.title,s.starts,s.ends,
     (SELECT json_build_object('id',n.id,'starts',n.starts,'ends',n.ends) FROM shifts n
       WHERE n.predecessor=s.id AND n.cancelled_at IS NULL AND n.starts::timestamptz>statement_timestamp()
         AND (n.visibility='pool' OR (n.visibility='invite' AND EXISTS (

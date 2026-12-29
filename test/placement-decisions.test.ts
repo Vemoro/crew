@@ -95,7 +95,7 @@ test('Schema 12 erhält Einteilungen und Nachfolgetermine ohne rückgerechneten 
   const person = await seedPerson(pool, 'mira@example.test', 'Mira Nord', 'synthetic-migration-password');
   const origin = await start();
   await pool.query(`DROP TABLE placement_decisions;
-    DROP TABLE actual_shift_times; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=12;
+    DROP TABLE actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=12;
     INSERT INTO events (id,title,location) VALUES (10,'Altbestand','Musterhalle');
     INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
       (11,10,'Aufbau','2099-07-14T20:00:00Z','2099-07-14T22:00:00Z',4,4800,'[]','[]','pool'),

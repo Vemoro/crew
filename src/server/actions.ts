@@ -262,7 +262,9 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     case '/dispo/einsatz-referenz': return updateEventReference(db, form);
     case '/dispo/einsatz-korrigieren': {
       const event = id(form, 'event');
-      await correctEvent(db, event, id(form, 'revision'), field(form, 'location', 180), multilineField(form, 'instructions', 2000, false));
+      await correctEvent(db, event, id(form, 'revision'), {
+        title: field(form, 'title', 120), location: field(form, 'location', 180), instructions: multilineField(form, 'instructions', 2000, false),
+      });
       return `/dispo#event-${event}`;
     }
     case '/dispo/schicht-zuruecknehmen':

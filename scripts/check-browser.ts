@@ -317,7 +317,8 @@ try {
   await secondShift.getByText("Eingeteilt", { exact: true }).waitFor();
   await staff.reload();
   assert.match(await staff.locator(".overview").innerText(), /125,00\s€/);
-  await admin.getByText("Ort und Hinweise korrigieren", { exact: true }).click();
+  await admin.getByText("Einsatzangaben korrigieren", { exact: true }).click();
+  assert.equal(await admin.getByLabel("Korrigierter Einsatzname").inputValue(), "Stadtfest West");
   await admin.getByText("Die Änderung betrifft diese Schichten", { exact: true }).waitFor();
   await admin.getByText(/^Aufbau ·/).waitFor();
   await show(admin, "einsatzkorrektur-dunkel");

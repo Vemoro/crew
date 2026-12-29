@@ -12,7 +12,7 @@ test('Eine bis nach Schichtbeginn wartende Einsatzkorrektur erhält die bisher s
     SELECT id,10,'Aufbau',to_char(at + offset_hours * interval '1 hour' + interval '2 seconds','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
       to_char(at + (offset_hours+1) * interval '1 hour','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),2,8000,'[]','[]','pool'
     FROM (SELECT clock_timestamp() AT TIME ZONE 'UTC' AS at) clock CROSS JOIN (VALUES (11,0),(12,2)) AS shifts(id,offset_hours)`);
-  const visible=async () => (await pool.query(`SELECT s.id,coalesce(s.locked_location,e.location) AS location,
+  const visible=async () => (await pool.query(`SELECT s.id,coalesce(s.locked_event_title,e.title) AS title,coalesce(s.locked_location,e.location) AS location,
     coalesce(s.locked_instructions,e.instructions) AS instructions FROM shifts s JOIN events e ON e.id=s.event ORDER BY s.id`)).rows;
   const blocker=await pool.connect();
   let corrected: Promise<void> | undefined;
@@ -20,7 +20,7 @@ test('Eine bis nach Schichtbeginn wartende Einsatzkorrektur erhält die bisher s
     const {pid}=(await blocker.query<{pid:number}>('SELECT pg_backend_pid() AS pid')).rows[0];
     await blocker.query('BEGIN');
     await blocker.query('SELECT id FROM events WHERE id=10 FOR UPDATE');
-    corrected=writeTransaction(pool, db=>correctEvent(db,10,1,'Neue Halle','Neues Tor'));
+    corrected=writeTransaction(pool, db=>correctEvent(db,10,1,{ title:'Stadtfest Nord', location:'Neue Halle', instructions:'Neues Tor' }));
     void corrected.catch(() => undefined);
     const deadline=Date.now()+1500;
     for (;;) {
@@ -35,8 +35,8 @@ test('Eine bis nach Schichtbeginn wartende Einsatzkorrektur erhält die bisher s
     await blocker.query(`SELECT pg_sleep(greatest(0,extract(epoch FROM starts::timestamptz-clock_timestamp()))+0.02)
       FROM shifts WHERE id=11`);
     assert.deepEqual(await visible(),[
-      {id:11,location:'Alte Halle',instructions:'Altes Tor'},
-      {id:12,location:'Alte Halle',instructions:'Altes Tor'},
+      {id:11,title:'Aufbau',location:'Alte Halle',instructions:'Altes Tor'},
+      {id:12,title:'Aufbau',location:'Alte Halle',instructions:'Altes Tor'},
     ]);
     await blocker.query('COMMIT');
     await corrected;
@@ -46,8 +46,8 @@ test('Eine bis nach Schichtbeginn wartende Einsatzkorrektur erhält die bisher s
     await corrected?.catch(() => undefined);
   }
   assert.deepEqual(await visible(),[
-    {id:11,location:'Alte Halle',instructions:'Altes Tor'},
-    {id:12,location:'Neue Halle',instructions:'Neues Tor'},
+    {id:11,title:'Aufbau',location:'Alte Halle',instructions:'Altes Tor'},
+    {id:12,title:'Stadtfest Nord',location:'Neue Halle',instructions:'Neues Tor'},
   ]);
 });
 
@@ -68,7 +68,7 @@ test('Einsatzkorrekturen behalten bei versetzter App-Uhr den je Schicht geltende
       static now(){return now;}
     } as DateConstructor;
     try {
-      await writeTransaction(pool, db=>correctEvent(db,10,revision,location,instructions));
+      await writeTransaction(pool, db=>correctEvent(db,10,revision,{ title:'Einsatz ' + location, location, instructions }));
     } finally { globalThis.Date=original; }
   }
   await correct(-7_200_000,1,'Halle B','Tor B');
@@ -85,4 +85,22 @@ test('Einsatzkorrekturen behalten bei versetzter App-Uhr den je Schicht geltende
   await assert.rejects(correct(0,2,'Ueberholt','Ueberholt'),/Einsatz hat sich geändert/);
   assert.deepEqual((await pool.query('SELECT location,instructions,revision FROM events WHERE id=10')).rows,
     [{location:'Halle C',instructions:'Tor C',revision:3}]);
+});
+
+test('Beim exakten Beginn hält die Korrektur den bisherigen Einsatznamen fest', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  await pool.query(`INSERT INTO events(id,title,location) VALUES (10,'Stadtfest West','Halle');
+    INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
+      (11,10,'Einlass','2050-06-02T10:00:00.000000Z','2050-06-02T12:00:00Z',1,8000,'[]','[]','pool'),
+      (12,10,'Ausgabe','2050-06-02T10:00:00.000001Z','2050-06-02T12:00:00Z',1,8000,'[]','[]','pool')`);
+  await writeTransaction(pool, db => {
+    const clock = {
+      query: ((sql: string, values?: unknown[]) =>
+        db.query(sql.replace('clock_timestamp()', "timestamptz '2050-06-02T10:00:00Z'"), values)) as typeof db.query,
+    };
+    return correctEvent(clock,10,1,{ title:'Stadtfest Nord', location:'Halle', instructions:'' });
+  });
+  assert.deepEqual((await pool.query('SELECT id,locked_event_title FROM shifts ORDER BY id')).rows,
+    [{id:11,locked_event_title:'Stadtfest West'},{id:12,locked_event_title:null}]);
 });

@@ -71,6 +71,7 @@ test('SQLite-Import erhält Konten, Freigaben, Revisionen, Links, Zähler und PD
     'SELECT attempt,declined_at FROM invitations WHERE shift=11 AND person=5');
   assert.match(importedInvitation?.attempt ?? '', /^[a-f0-9-]{36}$/);
   assert.equal(importedInvitation?.declined_at, null);
+  assert.deepEqual(await first(target.pool, 'SELECT locked_event_title FROM shifts WHERE id=11'), { locked_event_title: null });
   assert.deepEqual(await first(target.pool, 'SELECT status,revision,answers FROM responses WHERE shift=11 AND person=5'),
     { status: 'assigned', revision: 3, answers: '["Tor 4"]' });
   assert.deepEqual(await first(target.pool, 'SELECT evidence,revision FROM qualifications WHERE id=12'), { evidence: proof, revision: 7 });

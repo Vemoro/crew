@@ -19,7 +19,7 @@ import { createReadinessHandler } from './readiness';
 import { qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
 import { requirePublishableQualifications } from './qualification-names';
 import { shiftQualificationRef } from './shift-qualification';
-import { shiftCapacityPath } from './planning';
+import { shiftCapacityPath, shiftEventTitle } from './planning';
 import { submitUnavailableDay, UnavailableDayError, unavailableDayPath } from './unavailable-days';
 import { getShiftReplacement, submitShiftReplacement } from './shift-replacement-route';
 import { servePersonalHistory } from './staff-history-route';
@@ -84,7 +84,7 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
   if (user.role === 'admin' && (path === '/dispo/einsatz-korrigieren' || path === '/dispo/einsatz-referenz')) {
     const message = path === '/dispo/einsatz-referenz'
       ? 'Das Formular gehört zu einer früheren Sitzung. Öffne die externe Referenz erneut am aktuellen Einsatz.'
-      : 'Das Formular gehört zu einer früheren Sitzung. Prüfe Ort und Hinweise erneut am aktuellen Einsatz.';
+      : 'Das Formular gehört zu einer früheren Sitzung. Prüfe die Einsatzangaben erneut am aktuellen Einsatz.';
     requireFormSession(form, formSessionContext(session), message);
   }
   if (user.role === 'admin' && path === '/dispo/einteilen') {
@@ -151,7 +151,7 @@ async function reviewPublication(pool: Pool, session: string, form: FormData, ti
   const audience = publishAudience(form.get('audience'));
   const revision = id(form, 'revision');
   const draft = await first<PublishDraft & { requirements: string }>(pool,
-    `SELECT s.title,e.title AS event_title,s.starts,s.ends,s.requirements FROM shifts s JOIN events e ON e.id=s.event
+    `SELECT s.title,${shiftEventTitle},s.starts,s.ends,s.requirements FROM shifts s JOIN events e ON e.id=s.event
      WHERE s.id=$1 AND s.placement_revision=$2 AND s.visibility='draft'
        AND s.starts::timestamptz>statement_timestamp() AND s.cancelled_at IS NULL`, [shift, revision]);
   requireInput(draft, 'Der Schichtentwurf hat sich geändert, wurde bereits veröffentlicht oder hat begonnen.');

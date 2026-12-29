@@ -26,8 +26,8 @@ test('Eine neue PDF ist bis zur Prüfung verpflichtend und die Auswahl gilt je N
   }
   let handler = startHandler();
 
-  await pool.query(`ALTER TABLE qualification_requests DROP COLUMN pdf_required;
-    DELETE FROM crew_schema WHERE version=15`);
+  await pool.query(`ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN pdf_required;
+    DELETE FROM crew_schema WHERE version>=15`);
   await pool.query(`INSERT INTO qualification_requests(person,name,note,state)
     VALUES ($1,'alt','Synthetische Altaufgabe','open')`, [owner.id]);
   assert.equal(await schemaStatus(pool), 'pending');
