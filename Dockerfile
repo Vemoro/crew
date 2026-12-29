@@ -3,11 +3,12 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY vite.config.ts tsconfig.json LICENSE ./
-COPY scripts/vite-oci-license-notices.ts scripts/oci-license-references.ts ./scripts/
+COPY scripts/vite-oci-license-notices.ts scripts/oci-license-references.ts scripts/oci-build-times.ts ./scripts/
 COPY src/ ./src/
 COPY public/ ./public/
 ARG CREW_BUILD_COMMIT
-RUN CREW_OCI_BUNDLE_NOTICES=1 bun run build
+ARG SOURCE_DATE_EPOCH
+RUN CREW_OCI_BUNDLE_NOTICES=1 bun run build && bun run scripts/oci-build-times.ts
 
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
 WORKDIR /app

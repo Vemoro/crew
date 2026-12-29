@@ -18,6 +18,7 @@ on:
       - 'scripts/check-oci-bundle-notices.py'
       - 'scripts/inventory-oci-apk.py'
       - 'scripts/oci-license-references.ts'
+      - 'scripts/oci-build-times.ts'
       - 'scripts/read-oci-npm-notices.ts'
       - 'scripts/vite-oci-license-notices.ts'
       - 'scripts/verify-oci-distribution.py'

@@ -122,6 +122,9 @@ import sys
 revision, tag, digest, checksums, runtime, sbom, epoch, image_created, nitro = sys.argv[1:]
 if datetime.fromisoformat(image_created.replace("Z", "+00:00")).timestamp() != int(epoch):
     raise SystemExit("OCI-Erstellungszeit weicht vom Git-Commit-Zeitpunkt ab.")
+nitro_output = json.loads(Path(nitro).read_text())
+if datetime.fromisoformat(nitro_output["date"].replace("Z", "+00:00")).timestamp() != int(epoch):
+    raise SystemExit("Nitro-Builddatum weicht vom Git-Commit-Zeitpunkt ab.")
 print(json.dumps({
     "revision": revision,
     "tag": tag,
@@ -131,7 +134,7 @@ print(json.dumps({
     "sbom_sha256": hashlib.sha256(Path(sbom).read_bytes()).hexdigest(),
     "source_date_epoch": int(epoch),
     "image_created": image_created,
-    "nitro_output": json.loads(Path(nitro).read_text()),
+    "nitro_output": nitro_output,
     "runtime": json.loads(Path(runtime).read_text()),
 }, indent=2))
 PYTHON

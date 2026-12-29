@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { nitro } from 'nitro/vite';
 import { defineConfig } from 'vite';
 import { crewVersion, version } from './package.json';
+import { setPublicAssetTimes } from './scripts/oci-build-times';
 import { ociLicenseNotices } from './scripts/vite-oci-license-notices';
 
 const buildCommit = process.env.CREW_BUILD_COMMIT?.trim() ?? '';
@@ -22,6 +23,11 @@ export default defineConfig({
   plugins: [tanstackStart(), react(), nitro({
     preset: 'bun',
     plugins: ['./src/server/desk-startup.ts'],
+    hooks: {
+      'vite:compile:before': build => {
+        if (process.env.CREW_OCI_BUNDLE_NOTICES === '1') return setPublicAssetTimes(build.options.output.publicDir);
+      },
+    },
     routeRules: {
       '/service-worker.js': { headers: { ...assetHeaders, 'Content-Security-Policy': "default-src 'none'; connect-src 'self'" } },
       '/manifest.webmanifest': { headers: { ...assetHeaders, 'Content-Type': 'application/manifest+json; charset=utf-8' } },

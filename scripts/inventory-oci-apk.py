@@ -83,11 +83,38 @@ def json_blob(opener, url, descriptor):
     return json.loads(body)
 
 
-def apk_changes(opener, url, descriptor, diff_id):
+def layer_entry(archive, entry, path, contents=None):
+    fingerprint = {
+        "path": str(path),
+        "type": entry.type.decode("ascii"),
+        "mode": entry.mode,
+        "uid": entry.uid,
+        "gid": entry.gid,
+        "mtime": entry.mtime,
+        "size": entry.size,
+    }
+    if entry.pax_headers:
+        encoded = json.dumps(entry.pax_headers, sort_keys=True).encode()
+        fingerprint["pax_sha256"] = hashlib.sha256(encoded).hexdigest()
+    if entry.islnk() or entry.issym():
+        fingerprint["target"] = entry.linkname
+    elif contents is not None:
+        fingerprint["sha256"] = hashlib.sha256(contents).hexdigest()
+    elif entry.isfile():
+        checksum = hashlib.sha256()
+        with archive.extractfile(entry) as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                checksum.update(block)
+        fingerprint["sha256"] = checksum.hexdigest()
+    return fingerprint
+
+
+def apk_changes(opener, url, descriptor, diff_id, inspect_files=False):
     if descriptor["mediaType"] not in LAYER_TYPES:
         raise ValueError(f"Nicht unterstütztes Layer-Format: {descriptor['mediaType']}")
     removed = False
     database = None
+    entries = []
     with get(opener, url, "blobs", descriptor["digest"]) as response:
         blob = CheckedBlob(response, descriptor["digest"], descriptor["size"])
         stream = gzip.GzipFile(fileobj=blob) if descriptor["mediaType"].endswith("gzip") else blob
@@ -100,14 +127,18 @@ def apk_changes(opener, url, descriptor, diff_id):
                 if path in DATABASE.parents and not entry.isdir():
                     raise ValueError(f"Unerwarteter Typ für APK-Datenbankpfad: {entry.name}")
                 if path != DATABASE:
+                    if inspect_files:
+                        entries.append(layer_entry(archive, entry, path))
                     continue
                 if database is not None or not entry.isfile() or entry.size > DATABASE_LIMIT:
                     raise ValueError("Unerwarteter APK-Datenbankeintrag im Image-Layer")
                 with archive.extractfile(entry) as entry_stream:
                     database = entry_stream.read()
+                if inspect_files:
+                    entries.append(layer_entry(archive, entry, path, database))
         changeset.verify()
         blob.verify()
-    return removed, database
+    return removed, database, entries
 
 
 def apk_packages(database):
@@ -139,20 +170,24 @@ def sbom_apk_identities(sbom):
     }
 
 
-def layer_packages(opener, url, layers, diff_ids, base_layer_count):
+def layer_packages(opener, url, layers, diff_ids, base_layer_count, upgrade_positions):
     snapshots = []
     current = []
     base = []
+    upgrade_layers = []
     for index, (layer, diff_id) in enumerate(zip(layers, diff_ids, strict=True)):
-        removed, database = apk_changes(opener, url, layer, diff_id)
+        inspected = index in upgrade_positions
+        removed, database, entries = apk_changes(opener, url, layer, diff_id, inspected)
         if database is not None or removed:
             current = apk_packages(database) if database is not None else []
             snapshots.append({"layer": layer["digest"], "packages": current})
         if index + 1 == base_layer_count:
             base = current
+        if inspected:
+            upgrade_layers.append({"layer": layer["digest"], "position": index + 1, "entries": entries})
     if not base or not current:
         raise ValueError("APK-Paketdatenbank fehlt im Basisimage oder Kandidaten")
-    return snapshots, base, current
+    return snapshots, base, current, upgrade_layers
 
 
 def inventory(opener, url, candidate, base, sbom):
@@ -174,7 +209,14 @@ def inventory(opener, url, candidate, base, sbom):
     base_count = len(base_diff_ids)
     if not base_count or len(diff_ids) != len(layers) or diff_ids[:base_count] != base_diff_ids:
         raise ValueError("OCI-Image enthält die gepinnten Basis-Layer nicht in der erwarteten Reihenfolge")
-    snapshots, base_packages, installed = layer_packages(opener, url, layers, diff_ids, base_count)
+    history = [entry for entry in config["history"] if not entry.get("empty_layer")]
+    upgrade_positions = {
+        index for index, entry in enumerate(history)
+        if index >= base_count and "apk upgrade --no-cache" in entry.get("created_by", "")
+    } if len(history) == len(layers) else set()
+    snapshots, base_packages, installed, upgrade_layers = layer_packages(
+        opener, url, layers, diff_ids, base_count, upgrade_positions,
+    )
     installed_identities = apk_identities(installed)
     if installed_identities != sbom_apk_identities(sbom):
         raise ValueError("Installierte APK-Stände weichen von der SBOM des Kandidaten ab")
@@ -183,6 +225,7 @@ def inventory(opener, url, candidate, base, sbom):
         **candidate,
         "base_image_digest": base_digest,
         "base_layer_count": base_count,
+        "apk_upgrade_layers": upgrade_layers,
         "layers": [layer["digest"] for layer in layers],
         "apk_database_snapshots": snapshots,
         "base_packages": base_packages,
