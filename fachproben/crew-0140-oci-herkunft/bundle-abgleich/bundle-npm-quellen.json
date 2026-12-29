@@ -1,0 +1,80 @@
+[
+  {
+    "name": "nitro",
+    "version": "3.0.261103-rc",
+    "metadata_url": "https://registry.npmjs.org/nitro/3.0.261103-rc",
+    "tarball_url": "https://registry.npmjs.org/nitro/-/nitro-3.0.261103-rc.tgz",
+    "integrity": "sha512-tLD7r5fWCtwnQEE4ZkckLUnx1wkWDaLY48dD+BCJtcQ+srSWAUpxJEK3YfTsgN3v+e4UgBYRzuR7zV7Sqns/zA==",
+    "license": "MIT",
+    "repository": {
+      "url": "git+https://github.com/nitrojs/nitro.git",
+      "type": "git"
+    },
+    "upstream_commit_from_registry": "c7cf4fe9cc3b0f5a05ca4e48d0ad6d533b03e939",
+    "notice_files": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "ca35600212e454ce603a0ce8088f4cc700f9633f4afe41dae9e7835cdfa9f6c0"
+      }
+    ],
+    "inline_notice_matches": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "ca35600212e454ce603a0ce8088f4cc700f9633f4afe41dae9e7835cdfa9f6c0"
+      }
+    ],
+    "package_file_count": 345
+  },
+  {
+    "name": "h3",
+    "version": "2.0.8",
+    "metadata_url": "https://registry.npmjs.org/h3/2.0.8",
+    "tarball_url": "https://registry.npmjs.org/h3/-/h3-2.0.8.tgz",
+    "integrity": "sha512-ENuKlF9kC6E6PrvY1PUyE0qkrnnPTIt2/v48uyEEfTVfgoiqBCE0uwwf++2XrWwT1gxjQBDLQ8PAsmZVniKvTw==",
+    "license": "MIT",
+    "repository": {
+      "url": "h3js/h3",
+      "type": "git"
+    },
+    "upstream_commit_from_registry": null,
+    "notice_files": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "46231df5a7733c3f52f11b71f3df61813007745b62b09031acfb45fb42d75082"
+      }
+    ],
+    "inline_notice_matches": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "46231df5a7733c3f52f11b71f3df61813007745b62b09031acfb45fb42d75082"
+      }
+    ],
+    "package_file_count": 40
+  },
+  {
+    "name": "rou3",
+    "version": "1.0.0",
+    "metadata_url": "https://registry.npmjs.org/rou3/1.0.0",
+    "tarball_url": "https://registry.npmjs.org/rou3/-/rou3-1.0.0.tgz",
+    "integrity": "sha512-ySeaQkSrua+ut9g+65I7FHqOFBaY8tV0FmccXItoq0q21se32Q3u4YiW7/RqXSosWgYJaaKwRHXy3BST9PeCNQ==",
+    "license": "MIT",
+    "repository": {
+      "url": "git+https://github.com/h3js/rou3.git",
+      "type": "git"
+    },
+    "upstream_commit_from_registry": null,
+    "notice_files": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "46231df5a7733c3f52f11b71f3df61813007745b62b09031acfb45fb42d75082"
+      }
+    ],
+    "inline_notice_matches": [
+      {
+        "path": "package/LICENSE",
+        "sha256": "46231df5a7733c3f52f11b71f3df61813007745b62b09031acfb45fb42d75082"
+      }
+    ],
+    "package_file_count": 7
+  }
+]
