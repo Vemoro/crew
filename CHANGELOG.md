@@ -1,6 +1,6 @@
 # Änderungen in Crew
 
-## 0.1.4.0
+## 0.2.0.0
 
 ### Personalportal
 
@@ -19,7 +19,7 @@
 
 ### Betrieb
 
-- Beim Update von 0.1.3.0 wechselt die Datenbank von PostgreSQL-Schema 10 auf 14. Halte den Zugriff bis zur Abnahme geschlossen. Für den Rückweg stelle die Vorupdate-Sicherung getrennt mit Crew 0.1.3.0 wieder her. [Update und Rückweg](docs/installation.md#wechsel-von-0130-auf-0140)
+- Beim Update von 0.1.3.0 wechselt die Datenbank von PostgreSQL-Schema 10 auf 14. Halte den Zugriff bis zur Abnahme geschlossen. Für den Rückweg stelle die Vorupdate-Sicherung getrennt mit Crew 0.1.3.0 wieder her. [Update und Rückweg](docs/installation.md#wechsel-von-0130-auf-0200)
 - Der Versionslink in der Seitenleiste zeigt die installierte Crew-Version und den vollständigen Git-Commit aus dem Build. Beide Angaben lassen sich gemeinsam kopieren.
 - Eine fehlerhafte optionale Desk-Konfiguration wird im Betriebsprotokoll kenntlich gemacht.
 - Die englische README ergänzt den Einstieg für internationale Mitwirkende. Der verlinkte Produktablauf zeigt Bewerbung und bestätigte Schicht mit synthetischen Daten.

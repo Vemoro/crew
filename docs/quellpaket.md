@@ -6,7 +6,7 @@ Der veröffentlichte Release enthält das Quellarchiv und `SHA256SUMS`. Die vier
 
 Der Release-Vorbereitungsbeitrag aktualisiert `crewVersion`, `version` und die Versionshinweise im [Changelog](../CHANGELOG.md) zusammen. `version` enthält die ersten drei Stellen der Produktversion. Build und Quellpaketierung prüfen das Paar. Der Maintainer legt die Versionsnummer in diesem Beitrag fest.
 
-Für reguläre neue Entwicklungsstände erhöht Crew nach Desk-Vorbild die zweite Stelle um eins und setzt die dritte und vierte Stelle auf null. Auf die bereits zugewiesene `0.1.4.0` würde regulär `0.2.0.0` folgen. Lege abweichende Wartungsversionen im jeweiligen Vorbereitungsbeitrag ausdrücklich fest. Frühere Crew-Versionen behalten ihre Nummern und Tags. [Desk-Versionen](https://github.com/Vemoro/desk/releases) · [Desk-Vorbereitungscommit](https://github.com/Vemoro/desk/commit/01c6d95a91e095ad31dcc59ca3c4faebc5643653)
+Für reguläre neue Entwicklungsstände erhöht Crew nach Desk-Vorbild die zweite Stelle um eins und setzt die dritte und vierte Stelle auf null. Lege abweichende Wartungsversionen im jeweiligen Vorbereitungsbeitrag ausdrücklich fest. Frühere Crew-Versionen behalten ihre Nummern und Tags. [Desk-Versionen](https://github.com/Vemoro/desk/releases) · [Desk-Vorbereitungscommit](https://github.com/Vemoro/desk/commit/01c6d95a91e095ad31dcc59ca3c4faebc5643653)
 
 ## Paket prüfen und installieren
 
@@ -14,7 +14,7 @@ Lege das Quellarchiv und `SHA256SUMS` aus demselben Release in einen Ordner. Pr�
 
 Übernimm für den Bau aus dem geprüften Quellpaket die vollständige Commit-ID zwischen der letzten Trennmarke `-` und `.tar.gz` im Dateinamen aus `SHA256SUMS`. Setze `CREW_BUILD_COMMIT` vor `docker compose up --build -d` oder `bun run build` auf diese ID. Unter PowerShell setzt du die Variable mit `$env:CREW_BUILD_COMMIT = '<vollständige-commit-id>'`. Ein vorhandenes Archiv behält den Ablauf aus seiner mitgelieferten Anleitung.
 
-Bei einem sauberen Git-Checkout nimmst du unter Bash `export CREW_BUILD_COMMIT="$(git rev-parse HEAD)"` und unter PowerShell `$env:CREW_BUILD_COMMIT = git rev-parse HEAD`. Crew speichert die Angabe beim Build. In einer normalen angemeldeten Sitzung öffnet der Versionslink in der Seitenleiste, zum Beispiel **Crew 0.1.4.0**, die installierte Produktversion mit vollständigem Git-Commit. Bei Builds ohne diese Angabe erscheint „Stand unbekannt“. Die öffentliche Demo zeigt die Produktversion als Text.
+Bei einem sauberen Git-Checkout nimmst du unter Bash `export CREW_BUILD_COMMIT="$(git rev-parse HEAD)"` und unter PowerShell `$env:CREW_BUILD_COMMIT = git rev-parse HEAD`. Crew speichert die Angabe beim Build. In einer normalen angemeldeten Sitzung öffnet der Versionslink in der Seitenleiste, zum Beispiel **Crew 0.2.0.0**, die installierte Produktversion mit vollständigem Git-Commit. Bei Builds ohne diese Angabe erscheint „Stand unbekannt“. Die öffentliche Demo zeigt die Produktversion als Text.
 
 ## Einen Kandidaten lokal vorbereiten
 
