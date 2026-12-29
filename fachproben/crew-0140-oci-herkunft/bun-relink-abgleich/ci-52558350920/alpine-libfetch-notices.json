@@ -1,0 +1,114 @@
+{
+  "crew_revision": "ed4b509e67527ff99d57d00265faee588f9924c3",
+  "crew_image_digest": "sha256:96de70a4c1b49407fb077edb43b43a7a5b7549621259f7fb6e6eff4527a2b4b5",
+  "crew_source_sha256": "cc38bbaa451371e6b6ffe1b1c35c3e450e8948750b90b6104e69c05759db68ba",
+  "package_build_inputs": [
+    {
+      "version": "3.0.15-r0",
+      "aports_recipe": "https://github.com/alpinelinux/aports/blob/5c47f49251ba1169ace7b87cb772edd667668e90/main/apk-tools/APKBUILD",
+      "packages": [
+        "apk-tools",
+        "libapk"
+      ],
+      "archive": "https://distfiles.alpinelinux.org/distfiles/v3.24/apk-tools-v3.0.15.tar.gz",
+      "sha512": "e9e386d41107cd06a4e43e5c5506f4b481a13a6fafbd41156c76e642a010bd8ebb50bfe2968261f9daf5dfd9bde9d2805382e422f48e759cbc1cf581b832b429",
+      "build_file_sha256": {
+        "libfetch/meson.build": "f29ededb430b85d11d42ba17971d8349c68c95f97664ce1f7b0b9351d953b004",
+        "src/meson.build": "acabab5fac84291783eb59de2359dbdfa96ccdf0ea98d20d52166e6c6c374e97"
+      },
+      "libfetch_units": [
+        "common.c",
+        "fetch.c",
+        "http.c",
+        "openssl-compat.c"
+      ],
+      "linked_whole_into": "libapk",
+      "notices": [
+        {
+          "source_path": "apk-tools-v3.0.15/libfetch/common.c",
+          "source_sha256": "9f1a90e4a7a45af83a50455fb7301878c4697815ba9976b32ed2e6c2bcd7bdf3",
+          "notice_file": "eb0d1f2ab5ffb299f1905d1b8159d37a6a103d1e8b09dcf986c3a13327e1f5a5.txt",
+          "notice_sha256": "eb0d1f2ab5ffb299f1905d1b8159d37a6a103d1e8b09dcf986c3a13327e1f5a5"
+        },
+        {
+          "source_path": "apk-tools-v3.0.15/libfetch/fetch.c",
+          "source_sha256": "ec1b9e0cc462e0dbaf09d7271430ae49351b2ca4be9557d2380d11c106cb0d4b",
+          "notice_file": "4ee27e95cff07106a0bc00655b3daaf57f958b69f1bb6ab07d921d371f0a3354.txt",
+          "notice_sha256": "4ee27e95cff07106a0bc00655b3daaf57f958b69f1bb6ab07d921d371f0a3354"
+        },
+        {
+          "source_path": "apk-tools-v3.0.15/libfetch/http.c",
+          "source_sha256": "24ea9c63a6563f7f63e6080f81019e536dc9a0efde69532f1225ed27b1eca3a7",
+          "notice_file": "5bcffef064a0e5470185b2e0ad6a8fb0d9e2d15bd1a6de449a52e7e47589dfad.txt",
+          "notice_sha256": "5bcffef064a0e5470185b2e0ad6a8fb0d9e2d15bd1a6de449a52e7e47589dfad"
+        },
+        {
+          "source_path": "apk-tools-v3.0.15/libfetch/common.h",
+          "source_sha256": "ef9763bfe92978576fbab01207ff23f3b13a9c4cf99b00dd0dd0dd52681a3cb7",
+          "notice_file": "bb15ed9f22822633f1186f8590f0bd7c86df0507b71ba93dc70b6c2e0b9d2972.txt",
+          "notice_sha256": "bb15ed9f22822633f1186f8590f0bd7c86df0507b71ba93dc70b6c2e0b9d2972"
+        },
+        {
+          "source_path": "apk-tools-v3.0.15/libfetch/fetch.h",
+          "source_sha256": "733582ada02b40096f21ddc3b10ee8ee578eef426604dc00fd3617ece4f8292b",
+          "notice_file": "1b1c660ca3697a3fd4a82a1b345fea063a03d307206fc254f65c98448323c2c4.txt",
+          "notice_sha256": "1b1c660ca3697a3fd4a82a1b345fea063a03d307206fc254f65c98448323c2c4"
+        }
+      ]
+    },
+    {
+      "version": "3.0.9-r0",
+      "aports_recipe": "https://github.com/alpinelinux/aports/blob/13685e8f2cf1c103cbba2fb9efcfcf19f4918df0/main/apk-tools/APKBUILD",
+      "packages": [
+        "apk-tools",
+        "libapk"
+      ],
+      "archive": "https://distfiles.alpinelinux.org/distfiles/v3.24/apk-tools-v3.0.9.tar.gz",
+      "sha512": "933f9a3645e225a8e433951e57fce979d68a933b5cc066591f5da35c561c07ea476c0ada184fa81ab8eea1431f9b475735ad68c598072e26c0a74debf65a680f",
+      "build_file_sha256": {
+        "libfetch/meson.build": "f29ededb430b85d11d42ba17971d8349c68c95f97664ce1f7b0b9351d953b004",
+        "src/meson.build": "acabab5fac84291783eb59de2359dbdfa96ccdf0ea98d20d52166e6c6c374e97"
+      },
+      "libfetch_units": [
+        "common.c",
+        "fetch.c",
+        "http.c",
+        "openssl-compat.c"
+      ],
+      "linked_whole_into": "libapk",
+      "notices": [
+        {
+          "source_path": "apk-tools-v3.0.9/libfetch/common.c",
+          "source_sha256": "92f8e9c25adfa606d16c9ffc4412ce243688e980b324c68eea898b15042ff77a",
+          "notice_file": "eb0d1f2ab5ffb299f1905d1b8159d37a6a103d1e8b09dcf986c3a13327e1f5a5.txt",
+          "notice_sha256": "eb0d1f2ab5ffb299f1905d1b8159d37a6a103d1e8b09dcf986c3a13327e1f5a5"
+        },
+        {
+          "source_path": "apk-tools-v3.0.9/libfetch/fetch.c",
+          "source_sha256": "c3a1e3d99eb44c54178aceba956aa56059bc0d925095a7034c788eb497399db2",
+          "notice_file": "4ee27e95cff07106a0bc00655b3daaf57f958b69f1bb6ab07d921d371f0a3354.txt",
+          "notice_sha256": "4ee27e95cff07106a0bc00655b3daaf57f958b69f1bb6ab07d921d371f0a3354"
+        },
+        {
+          "source_path": "apk-tools-v3.0.9/libfetch/http.c",
+          "source_sha256": "281ef2a9a70a8c71735fa2d41fdf39613df6d97f1577dc06e559def8c198aca9",
+          "notice_file": "5bcffef064a0e5470185b2e0ad6a8fb0d9e2d15bd1a6de449a52e7e47589dfad.txt",
+          "notice_sha256": "5bcffef064a0e5470185b2e0ad6a8fb0d9e2d15bd1a6de449a52e7e47589dfad"
+        },
+        {
+          "source_path": "apk-tools-v3.0.9/libfetch/common.h",
+          "source_sha256": "0d52df0adb7067eb7e9521c5f1296875981d092923c240072c3bc35f10d36168",
+          "notice_file": "bb15ed9f22822633f1186f8590f0bd7c86df0507b71ba93dc70b6c2e0b9d2972.txt",
+          "notice_sha256": "bb15ed9f22822633f1186f8590f0bd7c86df0507b71ba93dc70b6c2e0b9d2972"
+        },
+        {
+          "source_path": "apk-tools-v3.0.9/libfetch/fetch.h",
+          "source_sha256": "733582ada02b40096f21ddc3b10ee8ee578eef426604dc00fd3617ece4f8292b",
+          "notice_file": "1b1c660ca3697a3fd4a82a1b345fea063a03d307206fc254f65c98448323c2c4.txt",
+          "notice_sha256": "1b1c660ca3697a3fd4a82a1b345fea063a03d307206fc254f65c98448323c2c4"
+        }
+      ]
+    }
+  ],
+  "scope": "Pinned source archives and Meson build inputs for the recorded Alpine packages. Preserved original notice bytes; no rebuild of the historical APKs."
+}
