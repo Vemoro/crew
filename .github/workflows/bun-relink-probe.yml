@@ -1,28 +1,33 @@
-name: 'Bun-Relink ohne WebKit-Testmedien für Crew #434 prüfen'
+name: 'Crew #434 Bauquellenarchive prüfen'
 on:
   push:
-    branches: [probe/crew-434-bun-sparse-relink]
+    branches: [probe/crew-434-bun-sparse-archives]
 permissions:
   contents: read
 concurrency:
-  group: crew-bun-relink-probe
+  group: crew-bun-sparse-archive-probe
   cancel-in-progress: false
 jobs:
-  webkit:
+  archives:
     runs-on: ubuntu-latest
-    timeout-minutes: 130
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Geändertes WebKit für Linux amd64 musl neu linken
+      - name: Bun und WebKit aus der geprüften Quellauswahl archivieren
         shell: bash
         run: |
           set -euo pipefail
           df -h "$RUNNER_TEMP" /var/lib/docker
-          scratch=$(mktemp -d "$RUNNER_TEMP/crew-relink.XXXXXXXX")
-          docker run --rm --cpus=3 --memory=12g --memory-swap=12g \
-            --mount "type=bind,src=$scratch,dst=/work" \
+          mkdir "$RUNNER_TEMP/crew-sparse-sources"
+          docker run --rm --cpus=3 --memory=6g --memory-swap=6g \
+            --mount "type=bind,src=$RUNNER_TEMP/crew-sparse-sources,dst=/work" \
             --mount "type=bind,src=$GITHUB_WORKSPACE/scripts/probe-bun-relink,dst=/probe,readonly" \
             alpine:3.24.4@sha256:0f49f331d9212aff11b932863be4eb01cdf962969aa86dab7d1ee21ac6f5f52b \
-            /bin/sh /probe/run.sh
+            /bin/sh /probe/package-build-inputs.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crew-sparse-bauquellen-nachweis
+          path: ${{ runner.temp }}/crew-sparse-sources/evidence/
+          if-no-files-found: error
