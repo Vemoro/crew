@@ -8,7 +8,7 @@ Wenn der Release ein geprüftes OCI-Image ausweist, kannst du Crew mit dessen Di
 
 Setze `CREW_AUTH_SECRET` für die Sitzungssignatur und `CREW_DB_PASSWORD` für PostgreSQL in einer geschützten lokalen `.env` oder deiner Shell. Erzeuge dafür zwei verschiedene Zufallswerte mit jeweils `openssl rand -hex 32`. Bewahre die Werte über Neustarts hinweg auf.
 
-Setze `CREW_ADMIN_PASSWORD` in der Umgebung deiner Shell auf ein eigenes Passwort mit 12 bis 128 Zeichen ohne Zeilenumbrüche. Entferne die Variable nach der Kontoanlage wieder aus der Shell.
+Setze für einen Build aus dem Quellcode die [Commit-ID des geprüften Quellstands](quellpaket.md#paket-prüfen-und-installieren). Setze `CREW_ADMIN_PASSWORD` in der Umgebung deiner Shell auf ein eigenes Passwort mit 12 bis 128 Zeichen ohne Zeilenumbrüche. Entferne die Variable nach der Kontoanlage wieder aus der Shell.
 
 ```sh
 docker compose up --build -d
@@ -21,7 +21,7 @@ unset CREW_ADMIN_PASSWORD
 
 ## Nativer Betrieb mit Bun
 
-Installiere Bun 1.4.5. Stelle eine leere PostgreSQL-18-Datenbank bereit und setze `DATABASE_URL` auf deren Verbindungsadresse. Alternativ kannst du `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` und `PGPASSWORD` setzen. Lege `CREW_AUTH_SECRET` und `CREW_ADMIN_PASSWORD` wie oben beschrieben fest.
+Installiere Bun 1.4.5. Stelle eine leere PostgreSQL-18-Datenbank bereit und setze `DATABASE_URL` auf deren Verbindungsadresse. Alternativ kannst du `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` und `PGPASSWORD` setzen. Lege `CREW_AUTH_SECRET` und `CREW_ADMIN_PASSWORD` wie oben beschrieben fest. Übernimm die [Commit-ID des geprüften Quellstands](quellpaket.md#paket-prüfen-und-installieren) auch beim nativen Build.
 
 ```sh
 bun install --frozen-lockfile
@@ -52,7 +52,7 @@ Kopiere in Desk die Adresse des geöffneten Projekts. Öffne in der Crew-Disposi
 
 ## Bestehende PostgreSQL-Installation aktualisieren
 
-Halte den bisherigen Webdienst an und erstelle dann die letzte [Sicherung](sicherung.md). Unter Compose hält `docker compose stop crew` den Webdienst an. Führe nach erfolgreicher Sicherung die Migration mit dem neuen Crew-Stand aus. Der Migrationsbefehl kann nach einem Fehler erneut ausgeführt werden. Im nativen Betrieb installierst du aus dem neuen Stand die Abhängigkeiten mit `bun install --frozen-lockfile` und erzeugst das Laufzeitartefakt mit `bun run build`. Führe dann `bun run migrate` mit der vorgesehenen PostgreSQL-Verbindung aus. Starte den Webdienst mit dem neu gebauten Artefakt nach erfolgreicher Migration.
+Halte den bisherigen Webdienst an und erstelle dann die letzte [Sicherung](sicherung.md). Unter Compose hält `docker compose stop crew` den Webdienst an. Setze vor dem Build `CREW_BUILD_COMMIT` auf die [Commit-ID des neuen Quellstands](quellpaket.md#paket-prüfen-und-installieren). Überschreibe dabei auch einen Wert aus der bisherigen Betriebsumgebung. Führe nach erfolgreicher Sicherung die Migration mit dem neuen Crew-Stand aus. Der Migrationsbefehl kann nach einem Fehler erneut ausgeführt werden. Im nativen Betrieb installierst du aus dem neuen Stand die Abhängigkeiten mit `bun install --frozen-lockfile` und erzeugst das Laufzeitartefakt mit `bun run build`. Führe dann `bun run migrate` mit der vorgesehenen PostgreSQL-Verbindung aus. Starte den Webdienst mit dem neu gebauten Artefakt nach erfolgreicher Migration.
 
 ```sh
 docker compose build crew &&
@@ -114,7 +114,7 @@ Beide Versionen verwenden PostgreSQL-Schema 10. Für die Rückkehr auf 0.1.2.0 s
 
 Crew 0.1.3.0 verwendet PostgreSQL-Schema 10. Das Update auf 0.1.4.0 führt die Migrationen bis Schema 14 aus. Stoppe vor der Vorupdate-Sicherung den Webdienst und halte den externen Zugang geschlossen. Sichere auch die verwendeten Compose-Dateien, die geschützte Betriebsumgebung und den bisherigen Quellstand. Verwende für das Update dieselbe Compose-Projektkennung und das vorhandene PostgreSQL-Volume.
 
-Führe Build, Migration und Start wie oben mit dem neuen Quellstand aus. Wenn dein geprüftes Release ein OCI-Image enthält, verwende stattdessen den [Updateablauf für OCI](oci.md#update-und-rückweg). Prüfe `/ready`, die Anmeldung beider Rollen, eine vorhandene Einteilung und ihren persönlichen Schichtlink sowie einen vorhandenen PDF-Nachweis. Prüfe schon vor dem Betriebsupdate die Migration und die neuen Abläufe für Nachfolgetermine, Besetzungsentscheidungen, Ist-Zeiten und nicht verfügbare Tage in einem getrennten Prüfprojekt mit eigenem PostgreSQL-Volume und synthetischen Daten.
+Führe Build, Migration und Start wie oben mit dem neuen Quellstand aus. Wenn dein geprüftes Release ein OCI-Image enthält, verwende stattdessen den [Updateablauf für OCI](oci.md#update-und-rückweg). Prüfe `/ready`, die Anmeldung beider Rollen, eine vorhandene Einteilung und ihren persönlichen Schichtlink sowie einen vorhandenen PDF-Nachweis. Gleiche in der Versionsansicht die angezeigte Crew-Version und den vollständigen Git-Commit mit dem neuen Quellpaket oder OCI-Kandidaten ab. Prüfe schon vor dem Betriebsupdate die Migration und die neuen Abläufe für Nachfolgetermine, Besetzungsentscheidungen, Ist-Zeiten und nicht verfügbare Tage in einem getrennten Prüfprojekt mit eigenem PostgreSQL-Volume und synthetischen Daten.
 
 Für den Rückweg sperre den Zugriff und sichere zuerst den aktuellen Stand. Stelle dann die Vorupdate-Sicherung mit Schema 10 [auf einem getrennten Ziel](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel) wieder her. Verwende dort Crew 0.1.3.0 für Build, Migration und Sitzungswiderruf. Prüfe Bereitschaft, Anmeldung und die angezeigte Version. Verwende das auf Schema 14 migrierte Volume weiterhin nur mit dem dazu passenden Anwendungsstand.
 

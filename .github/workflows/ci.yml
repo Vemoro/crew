@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CREW_TEST_DATABASE_URL: postgres://postgres:synthetic-ci-test@127.0.0.1:5432/postgres
+      CREW_BUILD_COMMIT: ${{ github.sha }}
       CREW_PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.65.1-resolute@sha256:dcf385f7a31aa1cbb0a7a0c97a539142bf70480b661f89f26a774ec1fe2edd1d
       TZ: Europe/Berlin
     services:

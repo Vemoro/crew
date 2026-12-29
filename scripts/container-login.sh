@@ -20,6 +20,12 @@ assert.equal(response.headers.get('location'), '/dispo');
 const cookie = response.headers.get('set-cookie').split(';')[0];
 const panel = await fetch(address + '/dispo', { headers: { cookie } });
 assert.match(await panel.text(), /Personal und Einsätze/);
+if (process.env.CREW_EXPECTED_COMMIT) {
+  const build = await fetch(address + '/konto/version', { headers: { cookie } });
+  assert.equal(build.status, 200);
+  const field = (await build.text()).match(/<textarea\b[^>]*\bid="crew-build-info"[^>]*>([^<]*)<\/textarea>/);
+  assert.equal(field?.[1], 'Crew ' + process.env.CREW_EXPECTED_VERSION + '\nGit-Commit: ' + process.env.CREW_EXPECTED_COMMIT);
+}
 BUN
 }
 

@@ -17,6 +17,10 @@ on:
       - 'scripts/container-login.sh'
   workflow_dispatch:
     inputs:
+      commit:
+        description: Vollständige Git-Commit-ID der gewählten Referenz
+        required: true
+        type: string
       tag:
         description: Vierteiliger Release-Tag passend zu crewVersion
         required: true
@@ -43,10 +47,19 @@ jobs:
           bun-version: '1.4.5'
       - name: Exakten OCI-Kandidaten bauen, scannen und installieren
         env:
+          RELEASE_COMMIT: ${{ inputs.commit }}
           RELEASE_TAG: ${{ inputs.tag }}
           EXPORT_APPROVED_IMAGE: ${{ inputs.export_approved_image }}
           GH_TOKEN: ${{ inputs.export_approved_image && github.token || '' }}
         run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+            if [ "$RELEASE_COMMIT" != "$GITHUB_SHA" ]; then
+              echo 'Die Commit-ID passt nicht zur gewählten Referenz.' >&2
+              exit 1
+            fi
+          fi
           tag="$RELEASE_TAG"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             tag=$(python3 -c 'import json; print("v" + json.load(open("package.json"))["crewVersion"])')

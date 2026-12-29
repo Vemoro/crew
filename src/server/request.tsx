@@ -1,7 +1,7 @@
 import { adminFailure } from './admin-failure';
 import { isCalendarDate } from './calendar';
 import type { Pool } from 'pg';
-import { passwordView } from '../views/account';
+import { passwordView, versionView } from '../views/account';
 import { adminHome, adminShiftPage } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
 import { serveShift } from './shift-pages';
@@ -248,6 +248,7 @@ function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, tim
   const demo = Boolean(config.demo);
   const redirect = (location: string) => respond(null, 303, { Location: location });
   return async function get(path: string, user: Person | undefined, context: string, query: URLSearchParams, staleSession?: string, session?: string) {
+    if (!demo && path === '/konto/version') return user ? respond(versionView(user, context), 200) : redirect('/anmelden');
     if (path === '/konto/passwort') return user ? respond(passwordView(user, context), 200) : redirect('/anmelden');
     if (path === personalHistoryPath) {
       return await servePersonalHistory(pool, user, timezone, context, secret, session, query, respond)

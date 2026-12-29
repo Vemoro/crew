@@ -51,6 +51,7 @@ curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 5 "htt
 candidate="$registry_address/crew"
 docker buildx build --platform linux/amd64 --provenance=false --sbom=false --output type=registry,oci-mediatypes=true \
   --metadata-file "$workspace/build-metadata.json" --tag "$candidate:$tag" \
+  --build-arg "CREW_BUILD_COMMIT=$revision" \
   --label "org.opencontainers.image.source=https://github.com/Vemoro/crew" \
   --label "org.opencontainers.image.revision=$revision" --label "org.opencontainers.image.version=$version" \
   --label 'org.opencontainers.image.licenses=AGPL-3.0-only' "$source_dir"
@@ -76,6 +77,9 @@ export CREW_TRUSTED_PROXY= CREW_DESK_ORIGIN= CREW_DESK_READ_TOKEN=
 compose=(docker compose --env-file /dev/null -f "$install" -p "$project")
 restore=(docker compose --env-file /dev/null -f "$install" -p "$project-restore")
 "${compose[@]}" pull
+test "$(docker image inspect "$crew_image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$revision"
+test "$(docker image inspect "$crew_image" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')" = "$version"
+export CREW_EXPECTED_VERSION="$version" CREW_EXPECTED_COMMIT="$revision"
 "${compose[@]}" up --no-build --pull never -d
 wait_for_crew "${compose[@]}"
 create_crew_admin "${compose[@]}"
