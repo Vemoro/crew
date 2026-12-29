@@ -71,6 +71,16 @@ Nach ausdrücklicher Inhalts- und Lizenzfreigabe und Veröffentlichung des zugeh
 gh workflow run oci-candidate.yml --ref "$tag" -f tag="$tag" -f commit="$commit" -F export_approved_image=true
 ```
 
-Der Workflow prüft, dass Referenz, Commit und Prüfsumme zum veröffentlichten Quellarchiv gehören. Er prüft und exportiert das Image einmal per Digest und stellt `crew-oci-freigabearchiv` samt Prüfsumme bereit. Lade das Archiv und `crew-oci-nachweis` aus demselben erfolgreichen Lauf in einen lokalen Ordner herunter. Setze `output` auf den absoluten Pfad zu diesem Ordner. Prüfe `crew.oci.tar.sha256` dort mit `sha256sum --check crew.oci.tar.sha256` und verwende den Digest aus `candidate.json`. Prüfe vor dem Transfer, dass der Registry-Tag noch frei ist. Übertrage das Archiv mit `skopeo copy --preserve-digests --digestfile publish.digest "oci-archive:$output/crew.oci.tar" "docker://ghcr.io/vemoro/crew:$tag"`. Verwende dafür ein autorisiertes Registry-Konto. Vergleiche `publish.digest` mit `candidate.json`.
+Der Kandidatenlauf überprüft den Archivexport per Digest im temporären Arbeitsverzeichnis. Beim freigegebenen Export prüft der Workflow zusätzlich, dass Referenz, Commit und Prüfsumme zum veröffentlichten Quellarchiv gehören. Er stellt dann `crew-oci-freigabearchiv` samt Prüfsumme bereit. Lade dieses Archiv und `crew-oci-nachweis` aus demselben erfolgreichen Lauf in einen lokalen Ordner herunter und setze `output` auf dessen absoluten Pfad.
+
+Gleiche vor dem Registry-Transfer den Image-Digest dieses Laufs mit der dokumentierten Quellen- und Lizenzfreigabe ab. Weicht er ab, muss der Digest aus dem Exportlauf erneut abgenommen werden. Setze `approved_digest` auf den vollständigen Digest in der Maintainer-Freigabe. Führe die Prüfung aus dem freigegebenen Crew-Quellstand mit Python 3 aus.
+
+```sh
+python3 scripts/verify-oci-distribution.py "$output" "$approved_digest"
+```
+
+Die Prüfung vergleicht den erwarteten Digest mit dem Manifest im OCI-Archiv, den zugehörigen Blobs, dem Layer-Inventar und den Nachweisen zu npm, Vite und Alpine. Sie prüft auch die Prüfsummen von Archiv, Compose-Datei und SBOM sowie die Crew-Version und den Commit im Image. Führe den Transfer erst nach erfolgreicher Prüfung aus.
+
+Prüfe vor dem Transfer, dass der Registry-Tag noch frei ist. Übertrage das Archiv mit `skopeo copy --preserve-digests --digestfile publish.digest "oci-archive:$output/crew.oci.tar" "docker://ghcr.io/vemoro/crew:$tag"`. Verwende dafür ein autorisiertes Registry-Konto und vergleiche `publish.digest` mit `approved_digest`.
 
 GHCR legt neue Pakete zunächst privat an. Ein Paket-Admin verknüpft das Paket mit Crew, falls nötig, und schaltet es nach der Inhaltsfreigabe öffentlich. Prüfe danach auf einem frischen, abgemeldeten Docker-Client den anonymen Pull per Digest und wiederhole den obigen Start und die Anmeldung. Veröffentliche im Release den Digest, die Prüfsummen, die passende Compose-Datei, die SBOM, den Laufzeitnachweis aus `candidate.json` und den Link zum zugehörigen Quellarchiv mit `SHA256SUMS`. [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)

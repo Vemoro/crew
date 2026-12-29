@@ -20,6 +20,7 @@ on:
       - 'scripts/oci-license-references.ts'
       - 'scripts/read-oci-npm-notices.ts'
       - 'scripts/vite-oci-license-notices.ts'
+      - 'scripts/verify-oci-distribution.py'
       - 'scripts/package-release-source.py'
       - 'scripts/container-login.sh'
   workflow_dispatch:
@@ -82,11 +83,12 @@ jobs:
               'select(.isDraft == false) | .assets[] | select(.name == $name) | .digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$release")
           fi
           unset GH_TOKEN
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] || [ "$EXPORT_APPROVED_IMAGE" = true ]; then
-            if ! command -v skopeo >/dev/null; then
-              sudo apt-get update
-              sudo apt-get install -y --no-install-recommends skopeo
-            fi
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
+          export CREW_CHECK_OCI_ARCHIVE=1
+          if [ "$EXPORT_APPROVED_IMAGE" = true ]; then
             export CREW_EXPORT_OCI_ARCHIVE=1
           fi
           bash scripts/check-release-oci.sh "$GITHUB_SHA" "$tag" "$RUNNER_TEMP/crew-oci"

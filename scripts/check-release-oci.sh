@@ -133,10 +133,16 @@ mv "$workspace/npm-license-inventory.json" "$output/"
 python3 "$root/scripts/check-oci-alpine-data.py" "$output/candidate.json" "$crew_image" \
   > "$workspace/alpine-data-inventory.json"
 mv "$workspace/alpine-data-inventory.json" "$output/"
-if [[ "${CREW_EXPORT_OCI_ARCHIVE:-}" == 1 ]]; then
+if [[ "${CREW_CHECK_OCI_ARCHIVE:-}" == 1 || "${CREW_EXPORT_OCI_ARCHIVE:-}" == 1 ]]; then
+  archive_dir="$workspace/oci-archive"
+  mkdir "$archive_dir"
   skopeo copy --src-tls-verify=false --preserve-digests --digestfile "$workspace/exported-digest" \
-    "docker://$crew_image" "oci-archive:$output/crew.oci.tar"
+    "docker://$crew_image" "oci-archive:$archive_dir/crew.oci.tar"
   test "$(cat "$workspace/exported-digest")" = "$digest"
-  (cd "$output" && sha256sum crew.oci.tar > crew.oci.tar.sha256)
+  (cd "$archive_dir" && sha256sum crew.oci.tar > crew.oci.tar.sha256)
+  python3 "$root/scripts/verify-oci-distribution.py" "$output" "$digest" --archive-directory "$archive_dir"
+  if [[ "${CREW_EXPORT_OCI_ARCHIVE:-}" == 1 ]]; then
+    mv "$archive_dir/crew.oci.tar" "$archive_dir/crew.oci.tar.sha256" "$output/"
+  fi
 fi
 cat "$output/candidate.json"
