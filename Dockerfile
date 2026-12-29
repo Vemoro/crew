@@ -12,7 +12,7 @@ RUN CREW_OCI_BUNDLE_NOTICES=1 bun run build && bun run scripts/oci-build-times.t
 
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
 WORKDIR /app
-RUN apk upgrade --no-cache && apk add --no-cache tzdata
+RUN apk upgrade --no-cache --logfile=no && apk add --no-cache --logfile=no tzdata
 COPY --chown=bun:bun package.json bun.lock LICENSE ./
 RUN bun install --production --frozen-lockfile
 COPY --from=build --chown=bun:bun /app/.output/ ./.output/
