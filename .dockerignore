@@ -6,6 +6,7 @@ build
 node_modules
 test
 .output
+.crew-oci-notices
 .tanstack
 public/dialogs.js
 public/pwa.js
