@@ -1,0 +1,63 @@
+{
+  "revision": "3c96b4152617938a99ddcc574e7ba1ba66a7cecb",
+  "digest": "sha256:1d4a163aea13e223a0b90c42062e773601ce2f7131ebc324ca45beb4eddfe1a7",
+  "source_sha256": "b57a98dcda9b688b1c882a20f3b2a19d3d4d8be7bc355345640a9b9b05f0a718",
+  "netbase_tables": [
+    {
+      "image_path": "/etc/protocols",
+      "source": "https://distfiles.alpinelinux.org/distfiles/v3.24/protocols-6.4",
+      "sha256": "4959498abbadaa1e50894a266f8d0d94500101cfe5b5f09dcad82e9d5bdfab46",
+      "bytes": 3144
+    },
+    {
+      "image_path": "/etc/services",
+      "source": "https://distfiles.alpinelinux.org/distfiles/v3.24/services-6.4",
+      "sha256": "f6183055fd949f9c53d49ee620f85d0150123ea691d25ed1bba0c641b4ee2f48",
+      "bytes": 12813
+    }
+  ],
+  "netbase_source": "https://deb.debian.org/debian/pool/main/n/netbase/netbase_6.4.tar.xz",
+  "netbase_source_sha256": "fa6621826ff1150e581bd90bc3c8a4ecafe5df90404f207db6dcdf2c75f26ad7",
+  "netbase_debian_copyright_sha256": "795b66147ea5ad692991caa7008ece551fb0fa88b9c53656223bd1518dc58ab2",
+  "iana_timezone_tables": [
+    {
+      "image_path": "/usr/share/zoneinfo/iso3166.tab",
+      "source": "https://distfiles.alpinelinux.org/distfiles/v3.24/tzdata2026f.tar.gz#iso3166.tab",
+      "sha256": "837c80785080c8433fd9d4ea87e78f161ac7a40389301c5153d4f90198baeb2a",
+      "bytes": 4841
+    },
+    {
+      "image_path": "/usr/share/zoneinfo/leap-seconds.list",
+      "source": "https://distfiles.alpinelinux.org/distfiles/v3.24/tzdata2026f.tar.gz#leap-seconds.list",
+      "sha256": "db5a895f16853b03bfc865e8d68f9fc8710ef1740e3400c701cd46a5bbbc3433",
+      "bytes": 5065
+    },
+    {
+      "image_path": "/usr/share/zoneinfo/zone.tab",
+      "source": "https://distfiles.alpinelinux.org/distfiles/v3.24/tzdata2026f.tar.gz#zone.tab",
+      "sha256": "e2e8e31c4e10f44576c79345e76060591dbb3eef6ce14e006afc8a373caa9593",
+      "bytes": 18809
+    },
+    {
+      "image_path": "/usr/share/zoneinfo/zone1970.tab",
+      "source": "https://distfiles.alpinelinux.org/distfiles/v3.24/tzdata2026f.tar.gz#zone1970.tab",
+      "sha256": "5f23781702bf51408ff1581daa109ab3b9257fb433b1554e579d92172892c0cf",
+      "bytes": 17592
+    }
+  ],
+  "tzdata_license_sha256": "0613408568889f5739e5ae252b722a2659c02002839ad970a63dc5e9174b27cf",
+  "timezone_build_or_utility_programs_in_path": [],
+  "ca_bundle": {
+    "image_path": "/etc/ssl/certs/ca-certificates.crt",
+    "source": "https://distfiles.alpinelinux.org/distfiles/v3.24/ca-certificates-20261020.tar.bz2",
+    "sha256": "5961c0a3c65459931c023e0075c09733f09aea4ca439cb85bc4a08bb4f3f568b",
+    "bytes": 178791,
+    "certificate_count": 118,
+    "nss_tag": "NSS_3_131_1_RTM",
+    "nss_commit": "02f501c205edd12d473290c801a44a0bdf797aba",
+    "nss_certdata_url": "https://github.com/mozilla/nss/blob/02f501c205edd12d473290c801a44a0bdf797aba/lib/ckfw/builtins/certdata.txt",
+    "nss_certdata_sha256": "3ec2b4d240dc12c747eaf450061db84af757c483bbda302f9e29ceb5d70be510",
+    "nss_copying_url": "https://github.com/mozilla/nss/blob/02f501c205edd12d473290c801a44a0bdf797aba/COPYING",
+    "nss_copying_sha256": "a20c1a32d1f8102432360b42e932869f7c11c7cdbacf9cac554c422132af47f4"
+  }
+}
