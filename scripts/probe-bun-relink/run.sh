@@ -92,7 +92,8 @@ check_media_objects() {
     /probe/webkit-layout-media-blobs.txt /work/local-objects.txt
 }
 
-test "$(wc -l < /probe/webkit-layout-media-blobs.txt)" -eq 107
+# The 107 audited paths include an empty .wav and two entries with identical content.
+test "$(wc -l < /probe/webkit-layout-media-blobs.txt)" -eq 105
 export GIT_NO_LAZY_FETCH=1
 checkout_sources bun-source https://github.com/oven-sh/bun.git "$bun_commit" "$bun_commit" '!/test/'
 cd bun-source

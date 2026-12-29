@@ -19,8 +19,11 @@ def fetch_selected(repo, commit, blocked):
             entries[path] = oid
     paths = git(repo, "sparse-checkout", "check-rules", "-z", data=b"\0".join(entries) + b"\0")
     selected = {entries[path] for path in paths.split(b"\0")[:-1]}
-    if not selected or selected.intersection(blocked):
-        raise ValueError(f"{repo}: empty selection or audited media selected by sparse checkout")
+    if not selected:
+        raise ValueError(f"{repo}: sparse checkout did not select any blobs")
+    overlap = selected.intersection(blocked)
+    if overlap:
+        raise ValueError(f"{repo}: sparse checkout selected {len(overlap)} audited media blobs")
     print(f"{repo}: requesting {len(selected)} selected Git blobs", flush=True)
     git(
         repo, "-c", "protocol.version=2", "fetch", "--quiet", "--filter=blob:none",
