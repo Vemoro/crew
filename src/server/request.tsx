@@ -26,6 +26,9 @@ import { servePersonalHistory } from './staff-history-route';
 import { staffFilterPath, staffFilterSubmission } from './staff-filters';
 import { personalHistoryPath } from '../views/staff-responses';
 import { webConfig } from './web-config';
+import { demoEmail, demoStartPath } from './demo-preview';
+import { demoFailure, serveDemoAccess } from './demo-preview-route';
+import { demoEntryView } from '../views/demo-entry';
 
 const profileFormPath = (path: string) => path === '/verfuegbarkeit' || path === '/qualifikation' || path === unavailableDayPath;
 const responseReturn = { href: '/#bewerbungen', label: 'Zu meinen Rückmeldungen' };
@@ -253,22 +256,16 @@ function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, tim
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(noticePage('Die Seite ist nicht verfügbar.', registrationOpen, user, context), 404);
     if (user?.role === 'admin') return path === '/dispo' ? respond(await adminHome(pool, user, timezone, context, secret, undefined, recordId(query.get('profil')), query, { enabled: Boolean(config.desk) }), 200) : redirect('/dispo');
     if (path === '/dispo' || (user && path !== '/')) return redirect('/');
+    if (!user && config.demo) return respond(demoEntryView(returnShift(query.get('schicht')), staleSession), 200);
     return respond(user ? await staffHome(pool, user, timezone, profileQuery(context, query)) : authView(path, registrationOpen,
       { shift: path === '/anmelden' ? returnShift(query.get('schicht')) : undefined, staleSession }), 200);
   };
 }
 
-export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
-  const { origin, registrationOpen } = config;
-  const secret = process.env.CREW_AUTH_SECRET ?? '';
-  const accounts = createAccountActions(pool, authPool, config);
-  const respond = createResponder(origin);
-  const readiness = createReadinessHandler(pool, authPool, respond);
-  const get = createPageHandler(pool, config, timezone, secret, respond);
-  const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
-  const notice = (message: string, user?: Person, context?: string, link?: { href: string; label: string }) => noticePage(message, registrationOpen, user, context, link);
-
-  async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '', staleSession?: string) {
+function createFailureHandler(pool: Pool, config: ReturnType<typeof webConfig>, timezone: string, secret: string,
+  notice: (message: string, user?: Person, context?: string, link?: { href: string; label: string }) => string) {
+  const { registrationOpen } = config;
+  return async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '', staleSession?: string) {
     const { message } = error;
     if (path === '/konto/passwort' && user) return passwordView(user, context, error);
     if (error instanceof AvailabilityConflictError && user?.role === 'staff') {
@@ -291,6 +288,19 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     }
     return notice(message, user, context, user?.role === 'staff' ? staffFormReturn(user, path, form) : undefined);
   }
+}
+
+export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  const { origin, registrationOpen } = config;
+  const secret = process.env.CREW_AUTH_SECRET ?? '';
+  const accounts = createAccountActions(pool, authPool, config);
+  const respond = createResponder(origin);
+  const readiness = createReadinessHandler(pool, authPool, respond);
+  const get = createPageHandler(pool, config, timezone, secret, respond);
+  const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
+  const notice = (message: string, user?: Person, context?: string, link?: { href: string; label: string }) => noticePage(message, registrationOpen, user, context, link);
+
+  const failure = createFailureHandler(pool, config, timezone, secret, notice);
 
   return async (request: Request, peer?: string) => {
     const { pathname: path, searchParams } = new URL(request.url);
@@ -299,9 +309,12 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     let form: FormData | undefined;
     try {
       if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) return await readiness(request.method);
+      const preview = await serveDemoAccess(pool, config, secret, respond, request, path, peer);
+      if (preview) return preview;
       if (path === '/api/auth' || path.startsWith('/api/auth/')) return respond(notice('Die Seite ist nicht verfügbar.'), 404);
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);
+      if (config.demo && user && (user.email !== demoEmail || user.role !== 'staff' || user.status !== 'active')) return respond(null, 403);
       if (request.method === 'GET' || request.method === 'HEAD') {
         const result = await get(path, user, formSessionContext(session), searchParams, user ? undefined : accounts.staleSessionProof(request), session);
         return request.method === 'HEAD' ? new Response(null, result) : result;
@@ -309,9 +322,11 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (request.method !== 'POST') return respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 405, { Allow: 'GET, HEAD, POST' });
       requireInput(request.headers.get('origin') === origin, 'Der Ursprung des Formulars stimmt nicht. Öffne Crew über seine konfigurierte Adresse.');
       requireInput(registrationOpen || path !== '/registrieren', 'Die Selbstregistrierung ist derzeit pausiert.');
-      const account = ['/anmelden', '/registrieren', '/abmelden', '/konto/passwort'].includes(path);
+      const account = ['/anmelden', '/registrieren', '/abmelden', '/konto/passwort'].includes(path) || (path === demoStartPath && config.demo);
       requireInput(account || user, 'Bitte melde dich an.');
       form = await readForm(request);
+      if (path === demoStartPath && [...form.keys()].some(key =>
+        !['schicht', 'staleSession'].includes(key) || form?.getAll(key).length !== 1)) return respond(null, 422);
       if (account) {
         const result = await accounts.submit(request, path, form, session, peer, returnShift(form.get('schicht')));
         if ('applicationSaved' in result) {
@@ -347,6 +362,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 404);
     } catch (error) {
+      if (config.demo && path === demoStartPath)
+        return demoFailure(respond, error, returnShift(form?.get('schicht')), accounts.staleSessionProof(request));
       if (error instanceof InputError) {
         const current = await sessionOwner(pool, session);
         return respond(await failure(path, error, current, form, formSessionContext(session),
