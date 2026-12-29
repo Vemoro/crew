@@ -152,6 +152,18 @@ mv "$workspace/npm-license-inventory.json" "$output/"
 python3 "$root/scripts/check-oci-alpine-data.py" "$output/candidate.json" "$crew_image" \
   > "$workspace/alpine-data-inventory.json"
 mv "$workspace/alpine-data-inventory.json" "$output/"
+bash "$root/scripts/check-oci-demo.sh" "$source_dir" "$crew_image" "$workspace/oci-demo-smoke.json"
+python3 - "$output/candidate.json" "$workspace/oci-demo-smoke.json" > "$output/oci-demo-smoke.json" <<'PYTHON'
+import json
+from pathlib import Path
+import sys
+
+candidate, demo = (json.loads(Path(path).read_bytes()) for path in sys.argv[1:])
+if demo["digest"] != candidate["digest"]:
+    raise SystemExit("Demo-Nachweis gehört zu einem anderen OCI-Image.")
+demo.update(revision=candidate["revision"], source_sha256=candidate["source_sha256"])
+print(json.dumps(demo, indent=2))
+PYTHON
 if [[ "${CREW_CHECK_OCI_ARCHIVE:-}" == 1 || "${CREW_EXPORT_OCI_ARCHIVE:-}" == 1 ]]; then
   archive_dir="$workspace/oci-archive"
   mkdir "$archive_dir"

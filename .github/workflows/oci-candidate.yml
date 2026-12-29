@@ -12,6 +12,9 @@ on:
       - 'vite.config.ts'
       - 'tsconfig.json'
       - 'compose.release.yaml'
+      - 'docs/demo/**'
+      - 'scripts/check-oci-demo.sh'
+      - 'scripts/seed-demo-preview.ts'
       - 'scripts/check-release-oci.sh'
       - 'scripts/check-oci-runtime.py'
       - 'scripts/check-oci-alpine-data.py'
@@ -109,6 +112,7 @@ jobs:
             ${{ runner.temp }}/crew-oci/bundle-license-notices.json
             ${{ runner.temp }}/crew-oci/npm-license-inventory.json
             ${{ runner.temp }}/crew-oci/alpine-data-inventory.json
+            ${{ runner.temp }}/crew-oci/oci-demo-smoke.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7.0.2
         if: github.event_name == 'workflow_dispatch' && inputs.export_approved_image

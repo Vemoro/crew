@@ -63,6 +63,8 @@ Der OCI-Export verwendet den Git-Commit-Zeitpunkt als `SOURCE_DATE_EPOCH` für I
 
 `alpine-data-inventory.json` enthält Prüfsummen für das CA-Bundle, die darin enthaltenen Zertifikate, die Netzwerktabellen und ausgewählte IANA-Zeitzonendateien im geprüften Image. Damit lassen sich auch erzeugte Datenpakete ihren konkreten Quellen zuordnen. Der Nachweis erfasst zusätzlich, ob die Zeitzonenprogramme `posixtz`, `zic` oder `zdump` im ausführbaren Suchpfad des Kandidaten liegen.
 
+`oci-demo-smoke.json` belegt für denselben Digest den Start zweier interner Demo-Generationen aus dem Image. Der Lauf prüft den gesperrten Loopback-Besucherzugang, den privaten TLS-Prüfzugang, das schreibgeschützte Portal und den Wechsel der Generation. Die [Abnahme am vorgesehenen Demo-Host](demo.md#abnahme-vor-freischaltung) bleibt ein eigener Schritt.
+
 Wähle für eine Veröffentlichung eine neue vierteilige Crew-Version. Ein bereits veröffentlichter Git- oder Registry-Tag wird nicht wiederverwendet. Der PR-Lauf dient allein der Prüfung seines zusammengeführten Stands.
 
 Vor einer Veröffentlichung gelten die vollständige [Release-Abnahme](release-abnahme.md) und die ausdrückliche Maintainer-Freigabe. Prüfe SBOM, Lizenz- und Herkunftsnachweise aller enthaltenen Bestandteile, Quellverfügbarkeit und veröffentlichbare Inhalte. Der CI-Lauf besitzt ausschließlich Leserechte für die Release-Daten. Er schiebt kein Image in eine öffentliche Registry. Pull Requests und reguläre Prüfläufe geben nur den Prüfnachweis als Artefakt aus.

@@ -15,6 +15,7 @@ EVIDENCE_FILES = (
     "bundle-license-notices.json",
     "npm-license-inventory.json",
     "alpine-data-inventory.json",
+    "oci-demo-smoke.json",
 )
 
 
