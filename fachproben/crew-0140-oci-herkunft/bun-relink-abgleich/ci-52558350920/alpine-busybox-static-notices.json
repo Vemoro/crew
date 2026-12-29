@@ -1,0 +1,95 @@
+{
+  "crew_revision": "ed4b509e67527ff99d57d00265faee588f9924c3",
+  "crew_image_digest": "sha256:96de70a4c1b49407fb077edb43b43a7a5b7549621259f7fb6e6eff4527a2b4b5",
+  "crew_source_sha256": "cc38bbaa451371e6b6ffe1b1c35c3e450e8948750b90b6104e69c05759db68ba",
+  "busybox": [
+    {
+      "busybox_version": "1.37.0-r31",
+      "aports_commit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19",
+      "binary_sha256": "01a989eb4d1d04b0d146c790ac536abd88f374ec74a2e110c58910b840d42045",
+      "binary_provenance": {
+        "exact_candidate_base_layer": "sha256:881fc932939efef04ca120ad44bbd2c0917851eb247aa4995428afb1e80ede17"
+      },
+      "elf_needed": [
+        "libc.musl-x86_64.so.1"
+      ],
+      "utmps_socket_markers": [
+        "/run/utmps/.utmpd-socket",
+        "/run/utmps/.wtmpd-socket"
+      ],
+      "sources_in_aports": [
+        {
+          "name": "utmps",
+          "version_in_aports": "0.1.3.2",
+          "license": "ISC",
+          "recipe": "https://raw.githubusercontent.com/alpinelinux/aports/c3ef5d10e6ef6528852c51f0564963e2f8c1be19/main/utmps/APKBUILD",
+          "archive": "https://skarnet.org/software/utmps/utmps-0.1.3.2.tar.gz",
+          "archive_sha512": "2fbb3b26f58ea7b0d732a4d0f9e1638f510693a43599846b58bc2cf68ce491833c33b7afe15a28a47acfac9a907b02792e0d435a24cc14f0ac33219f873a5042",
+          "notice_source_path": "utmps-0.1.3.2/COPYING",
+          "notice_file": "utmps-0.1.3.2-COPYING.txt",
+          "notice_sha256": "0f415da77eb45ab52dad82f23c1f46e827bacb0b68d6f42c919ae8f3d254fb97"
+        },
+        {
+          "name": "skalibs",
+          "version_in_aports": "2.14.5.0",
+          "license": "ISC",
+          "recipe": "https://raw.githubusercontent.com/alpinelinux/aports/c3ef5d10e6ef6528852c51f0564963e2f8c1be19/main/skalibs/APKBUILD",
+          "archive": "https://skarnet.org/software/skalibs/skalibs-2.14.5.0.tar.gz",
+          "archive_sha512": "a14801ec44cfc302b17265184f82f06032b429d82adac7f7e870cf740ff3712d33cd47802ca0bf803b151719a86130976da331e514bc446ad81ffad1af37c49a",
+          "notice_source_path": "skalibs-2.14.5.0/COPYING",
+          "notice_file": "skalibs-2.14.5.0-COPYING.txt",
+          "notice_sha256": "cadf2c7d05a2c425250211c01db2ff33fa2bc31e293c8c040227b046ce1cb77f"
+        }
+      ]
+    },
+    {
+      "busybox_version": "1.37.0-r35",
+      "aports_commit": "6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c",
+      "binary_sha256": "fae2ed222c71c1ce39f5bf9d0055e96362803c3e8357ad19d633142b8cee580c",
+      "binary_provenance": {
+        "upstream_apk": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/busybox-1.37.0-r35.apk",
+        "upstream_apk_sha256": "a3b1ce37f7196f6996a01815b530cbabbef2240880d453302b5a6e5bc9f24dc2",
+        "independent_local_image": "crew-demo-candidate-a9f07f5@sha256:109467e989867881eb8ddb6165e601a09c03ee08f8c7b57ccaf62b9024c138ec"
+      },
+      "elf_needed": [
+        "libc.musl-x86_64.so.1"
+      ],
+      "utmps_socket_markers": [
+        "/run/utmps/.utmpd-socket",
+        "/run/utmps/.wtmpd-socket"
+      ],
+      "sources_in_aports": [
+        {
+          "name": "utmps",
+          "version_in_aports": "0.1.3.3",
+          "license": "ISC",
+          "recipe": "https://raw.githubusercontent.com/alpinelinux/aports/6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c/main/utmps/APKBUILD",
+          "archive": "https://skarnet.org/software/utmps/utmps-0.1.3.3.tar.gz",
+          "archive_sha512": "950ccd0588ff066fbf9f862835ec03468da45a2e99a12b45ea6b5d222b19e1ead47d540ba7193f6b8a5bf69749e1351c4bbf09e22f19c3fb35fcb5bf9b8bec54",
+          "notice_source_path": "utmps-0.1.3.3/COPYING",
+          "notice_file": "utmps-0.1.3.3-COPYING.txt",
+          "notice_sha256": "babe23e98a17858e1a8163a1f223848842f1cc2939ef69c91dbdec294f77ea6e"
+        },
+        {
+          "name": "skalibs",
+          "version_in_aports": "2.15.0.0",
+          "license": "ISC",
+          "recipe": "https://raw.githubusercontent.com/alpinelinux/aports/6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c/main/skalibs/APKBUILD",
+          "archive": "https://skarnet.org/software/skalibs/skalibs-2.15.0.0.tar.gz",
+          "archive_sha512": "3fefca199a17a236a7d160bccd35b0a1ff55fa50433da613d19d919665468dbe3da09402423d61794b44cb083835bab74bee437e96d6b9ae386d41d9a8ebb8d9",
+          "notice_source_path": "skalibs-2.15.0.0/COPYING",
+          "notice_file": "skalibs-2.15.0.0-COPYING.txt",
+          "notice_sha256": "26bee3a3c78ae6a29c81c18832cadb1a4433cf8a786624312f11667d93fcce41"
+        }
+      ],
+      "utmps_pkg_config": {
+        "apk": "https://dl-cdn.alpinelinux.org/alpine/v3.24/main/x86_64/utmps-dev-0.1.3.3-r0.apk",
+        "apk_sha256": "002b767fd49e0ee01b51e26e1e9d2e46aed3972e9e5ece7a8ef5cc513f20c2c2",
+        "file": "usr/lib/pkgconfig/libutmps.pc",
+        "sha256": "d292bc52b7e5e6131abd4f9e654d04d7e444e2259b134ed57ec6d9a5dae63614",
+        "private_link_input": "-lskarnet"
+      }
+    }
+  ],
+  "scope": "Alpine source versions at the recorded packaging revisions; separate build logs have not been verified."
+}
