@@ -1,5 +1,28 @@
 # Änderungen in Crew
 
+## 0.1.4.0
+
+### Personalportal
+
+- Einzelne nicht verfügbare Tage lassen sich zusätzlich zur typischen Verfügbarkeit im Profil pflegen. Die Dispo sieht diese Tage an einer offenen Schichtbewerbung.
+- Die Absage einer bestätigten Schicht nennt Einsatz und Termin vor der Platzfreigabe. Die Absage funktioniert auch ohne JavaScript.
+- Frühere Rückmeldungen laden bei Bedarf. Der Verlauf zeigt gespeicherte Bewerbungsantworten und unterscheidet Interessen ohne Einteilung, Zusagen und Rücknahmen.
+- Aufgaben zu fehlenden Nachweisen stehen bei der jeweiligen Schicht. Bei laufenden und bevorstehenden Einteilungen erscheinen fehlende Nachweise in der Übersicht. Bei laufenden Einteilungen zeigt auch der persönliche Schichtlink den aktuellen Nachweisstand.
+
+### Disposition und Nachweise
+
+- Die Dispo findet Schichten mit freien Plätzen über mehrere Einsätze und sieht offene Interessen bei Vollbelegung. Sie kann die Platzanzahl einer bevorstehenden veröffentlichten Schicht korrigieren. Crew schützt bestätigte Einteilungen bei der Korrektur.
+- Bei Terminwechsel lässt sich eine verknüpfte Nachfolgeschicht vorbereiten. Frühere Belegung und die Folgen einer Schichtrücknahme sind in der Dispo sichtbar.
+- Die Dispo kann tatsächliche Einsatzzeiten pro bestätigter Person erfassen. Der Entscheidungsverlauf zeigt Einteilungen und Freigaben.
+- Geprüfte Qualifikationen lassen sich nach ihrer heutigen Gültigkeit filtern. Für neue Einteilungen prüft Crew die Gültigkeit am Schichttermin separat. Ungültige importierte Ablaufdaten erfüllen Pflichtqualifikationen bei Bewerbung und Einteilung nicht mehr. Beim Korrigieren kann die vorhandene PDF erhalten bleiben.
+- Einsatzkarten mit ihren Schichten sowie Einladungen mit den zugehörigen Rückmeldungen verwenden je Ansicht konsistente Lesestände. Sortierung und Zeitgrenzen richten sich nach dem tatsächlichen Schichtbeginn.
+
+### Betrieb
+
+- Beim Update von 0.1.3.0 wechselt die Datenbank von PostgreSQL-Schema 10 auf 14. Halte den Zugriff bis zur Abnahme geschlossen. Für den Rückweg stelle die Vorupdate-Sicherung getrennt mit Crew 0.1.3.0 wieder her. [Update und Rückweg](docs/installation.md#wechsel-von-0130-auf-0140)
+- Eine fehlerhafte optionale Desk-Konfiguration wird im Betriebsprotokoll kenntlich gemacht.
+- Die englische README ergänzt den Einstieg für internationale Mitwirkende. Der verlinkte Produktablauf zeigt Bewerbung und bestätigte Schicht mit synthetischen Daten.
+
 ## 0.1.3.0
 
 ### Personalportal
