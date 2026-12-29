@@ -1,0 +1,26 @@
+name: Crew #434 WebKit-Quellarchiv prüfen
+on:
+  push:
+    branches: [probe/crew-434-webkit-source-archive]
+permissions:
+  contents: read
+concurrency:
+  group: crew-434-webkit-source-archive
+  cancel-in-progress: false
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Vollständigen WebKit-Quellstand paketieren und am Git-Baum prüfen
+        run: bash scripts/probe-webkit-source-archive/package.sh "$RUNNER_TEMP/crew-webkit-source"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: crew-webkit-source-check
+          path: |
+            ${{ runner.temp }}/crew-webkit-source/evidence.json
+            ${{ runner.temp }}/crew-webkit-source/SHA256SUMS
+          if-no-files-found: error
