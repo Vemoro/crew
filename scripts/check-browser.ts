@@ -6,10 +6,12 @@ import assert from "node:assert/strict";
 import { createTestDatabase, startDynamicTestServer, stopTestServer } from "../test/runtime";
 import { createPerson } from "../src/server/auth";
 import { writeTransaction } from "../src/server/db";
+import { checkHistoryWithoutScripts, checkPersonalHistoryWithoutScripts } from './browser-history';
 import { checkEvidence } from "./browser-evidence";
-import { checkMobilePlanning } from "./browser-mobile";
+import { checkFreePlaces, checkMobilePlanning } from "./browser-mobile";
 import { checkDisconnection, checkInstallability } from "./browser-pwa";
 import { checkAccessibility, checkMobileNavigation } from "./browser-accessibility";
+import { checkBuildInfo } from './browser-build-info';
 
 export type ShowScreenshot = (page: Page, name: string, fullPage?: boolean) => Promise<void>;
 
@@ -88,6 +90,8 @@ try {
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: "dark", isMobile: true, deviceScaleFactor: 1, hasTouch: true, locale: "de-DE" });
   await mobile.addCookies(await desktop.cookies());
   const staffMobile = await mobile.newPage();
+  await staffMobile.goto(origin);
+  await checkBuildInfo(staffMobile, true);
 
   const planning = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: "light", locale: "de-DE" });
   const admin = await planning.newPage();
@@ -101,6 +105,15 @@ try {
   await adminNav.getByRole("group", { name: "Einsatzplanung" }).getByRole("link", { name: "Einsätze" }).waitFor();
   await adminNav.getByRole("group", { name: "Konto und Hilfe" }).getByRole("button", { name: "Abmelden" }).waitFor();
   assert.equal(await adminNav.getByRole("link").first().textContent(), "Übersicht");
+  await checkBuildInfo(admin);
+  await admin.goto(origin + '/dispo');
+  const qualificationFilter = admin.getByLabel("Geprüfte Qualifikation");
+  await qualificationFilter.fill("x".repeat(2001));
+  await admin.getByRole("button", { name: "Personal filtern" }).click();
+  await admin.locator('input[name="qualifikation"][aria-invalid="true"]').waitFor();
+  await admin.waitForFunction(() => document.activeElement?.getAttribute("name") === "qualifikation", undefined, { timeout: 5000 });
+  await admin.getByRole("link", { name: "Filter zurücksetzen", exact: true }).click();
+  assert.equal(await qualificationFilter.inputValue(), "");
   await admin.getByText("Mira Nord", { exact: false }).first().click();
   await admin.getByLabel("Entscheidung").selectOption("active");
   await admin.getByRole("button", { name: "Entscheidung speichern" }).click();
@@ -128,19 +141,47 @@ try {
   await admin.getByText("Schicht hinzufügen", { exact: true }).click();
   await admin.getByLabel("Schichtname").fill("Aufbau");
   const future = process.env.CREW_BROWSER_SHIFT_DATE || new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
-  await admin.getByLabel("Beginn").fill(future + "T14:00");
-  await admin.getByLabel("Ende").fill(future + "T12:00");
+  await admin.getByLabel("Beginn", { exact: true }).fill(future + "T14:00");
+  await admin.getByLabel("Ende", { exact: true }).fill(future + "T12:00");
   await admin.getByLabel("Vergütung pro Person in Euro").fill("80");
   await admin.getByLabel("Pflichtfragen").fill("An welchem Eingang wartest du?");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
-  await admin.getByRole("alert").getByText("Die Schicht muss in der Zukunft starten und danach enden.").waitFor();
+  await admin.getByText("Das Ende muss nach dem Beginn liegen.", { exact: true }).waitFor();
+  assert.equal(await admin.getByLabel("Ende", { exact: true }).evaluate(field => field === document.activeElement), true);
   assert.equal(await admin.getByLabel("Schichtname").inputValue(), "Aufbau");
   assert.equal(await admin.getByLabel("Vergütung pro Person in Euro").inputValue(), "80");
-  await admin.getByLabel("Ende").fill(future + "T18:00");
+  await admin.getByLabel("Ende", { exact: true }).fill(future + "T18:00");
+  const qualification = admin.locator('textarea[name="apply"]');
+  await qualification.fill("Funk\n" + "ﬃ".repeat(34));
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
-  const draftQuestions = admin.locator("#shift-1").getByText("Pflichtfragen", { exact: true });
-  await draftQuestions.press("Enter");
+  const invalidQualification = admin.locator('textarea[data-error-line="2"]');
+  await invalidQualification.waitFor();
+  assert.equal(await invalidQualification.getAttribute("aria-invalid"), "true");
+  await admin.waitForFunction(() => {
+    const field = document.querySelector<HTMLElement>('.field:has(textarea[data-error-line="2"])');
+    const bounds = field?.getBoundingClientRect();
+    return bounds && document.activeElement === field?.querySelector("textarea")
+      && bounds.top >= 0 && bounds.bottom <= innerHeight;
+  });
+  await qualification.fill("");
+  await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
+  await admin.waitForURL(new URL('/dispo#shift-1', origin).href, { waitUntil: 'load' });
+  const draftQuestions = admin.locator("#shift-1 summary").filter({ hasText: /^Pflichtfragen$/ });
+  assert.equal(await draftQuestions.evaluate(summary => (summary.parentElement as HTMLDetailsElement).open), false);
+  await draftQuestions.focus();
+  assert.equal(await draftQuestions.evaluate(summary => document.activeElement === summary), true);
+  await admin.keyboard.press("Enter");
   await admin.locator("#shift-1 ol").getByText("An welchem Eingang wartest du?", { exact: true }).waitFor();
+  assert.equal(await draftQuestions.evaluate(summary => (summary.parentElement as HTMLDetailsElement).open), true);
+  const draftEditor = admin.locator('#shift-1 form[action="/dispo/schicht-bearbeiten"]');
+  for (const [slots, previous] of [['2','1'],['1','2']]) {
+    await admin.locator('#shift-1').getByText('Schichtentwurf bearbeiten', { exact: true }).press('Enter');
+    const capacity = draftEditor.getByLabel('Plätze', { exact: true });
+    assert.equal(await capacity.inputValue(), previous);
+    await capacity.fill(slots);
+    await draftEditor.getByRole('button', { name: 'Änderungen speichern', exact: true }).click();
+    await admin.locator('#shift-1 .facts').filter({ hasText: `0 von ${slots} Plätzen besetzt` }).waitFor();
+  }
   await admin.getByRole("button", { name: "Veröffentlichung prüfen" }).click();
   await admin.getByText("Wähle aus, wer die Schicht sehen soll.").waitFor();
   assert.equal(await admin.getByLabel("Veröffentlichen für").getAttribute("aria-invalid"), "true");
@@ -160,7 +201,7 @@ try {
   assert.ok(((await mobileMenu.boundingBox())?.height ?? 0) >= 44);
   await mobileMenu.click();
   await staffMobile.getByRole("link", { name: "Schichten", exact: true }).click();
-  await staffMobile.locator("#schichten").getByRole("link", { name: "Schicht ansehen", exact: true }).click();
+  await staffMobile.locator("#schichten").getByRole("link", { name: /^Schicht ansehen: / }).click();
   const entranceAnswer = "Tor 4\n" + "W".repeat(180);
   await staffMobile.getByLabel("An welchem Eingang wartest du?").fill(entranceAnswer);
   await staffMobile.getByRole("button", { name: "Interesse melden" }).click();
@@ -173,13 +214,24 @@ try {
   await admin.locator("#shift-1").getByText(entranceAnswer, { exact: true }).waitFor();
   await admin.getByRole("button", { name: "Besetzung bestätigen" }).click();
   await admin.getByText("Eingeteilt", { exact: true }).waitFor();
+  await admin.locator("#shift-1").getByRole("link", { name: /^Nachfolgetermin vorbereiten:/ }).press("Enter");
+  await admin.getByLabel("Neuer Beginn", { exact: true }).fill(future + "T19:00");
+  await admin.getByLabel("Neues Ende", { exact: true }).fill(future + "T21:00");
+  await admin.getByRole("button", { name: "Nachfolgetermin prüfen" }).click();
+  await admin.getByRole("heading", { name: "Nachfolgetermin anlegen?" }).waitFor();
+  assert.equal(await admin.locator(":focus").textContent(), "Abbrechen");
+  await admin.getByText("1 von 1 Plätzen · 0 anonymisiert", { exact: false }).waitFor();
+  await show(admin, "nachfolgetermin-pruefen");
+  await admin.keyboard.press("Escape");
+  await admin.locator("#shift-1").getByText("Eingeteilt", { exact: true }).waitFor();
+  await admin.getByRole('link', { name:'Zum Einsatz', exact:true }).click();
   await staff.goto(origin);
   await staff.getByText("Treffpunkt Tor 4", { exact: true }).waitFor();
   assert.match(await staff.locator(".overview").innerText(), /80,00\s€/);
   await admin.getByText("Schicht hinzufügen", { exact: true }).click();
   await admin.getByLabel("Schichtname").fill("Abbau");
-  await admin.getByLabel("Beginn").fill(future + "T18:00");
-  await admin.getByLabel("Ende").fill(future + "T20:00");
+  await admin.getByLabel("Beginn", { exact: true }).fill(future + "T18:00");
+  await admin.getByLabel("Ende", { exact: true }).fill(future + "T20:00");
   await admin.getByLabel("Vergütung pro Person in Euro").fill("45");
   await admin.getByRole("button", { name: "Schichtentwurf speichern" }).click();
   await admin.getByLabel("Veröffentlichen für").selectOption("invite");
@@ -187,6 +239,7 @@ try {
   await admin.getByText("Die Schicht wird erst für einzeln eingeladene Personen sichtbar.").waitFor();
   await admin.getByRole("button", { name: "Schicht veröffentlichen" }).click();
   await admin.getByRole("button", { name: "Poolmitglied einladen" }).waitFor();
+  await checkFreePlaces(admin);
   await checkMobilePlanning(browser, planning, origin, show, engine);
   const inviteButton = admin.getByRole("button", { name: "Poolmitglied einladen" });
   await inviteButton.click();
@@ -236,7 +289,26 @@ try {
   await admin.emulateMedia({ colorScheme: "dark" });
   await show(admin, "dispo-dunkel");
 
-  await staff.locator("#schichten").getByRole("link", { name: "Schicht ansehen", exact: true }).click();
+  const { rows: [assignment] } = await database.pool.query<{ starts: string }>("SELECT starts FROM shifts WHERE id=1");
+  await staffMobile.goto(origin + "/#einteilungen");
+  const assignedLink = staffMobile.locator("#einteilungen").getByRole("link", { name: "Schicht ansehen", exact: true });
+  await assignedLink.tap();
+  await staffMobile.waitForURL(origin + "/schichten/1");
+  await staffMobile.getByRole("heading", { name: "Meine Antworten" }).waitFor();
+  await database.pool.query("UPDATE shifts SET starts=$1 WHERE id=1", [new Date(Date.now() - 60000).toISOString()]);
+  try {
+    const running = await staffMobile.reload();
+    assert.equal(running?.status(), 200);
+    await staffMobile.getByText("Läuft", { exact: true }).waitFor();
+    await staffMobile.getByRole("heading", { name: "Treffpunkt und Hinweise" }).waitFor();
+    assert.equal(await staffMobile.locator('form[action="/interesse"], form[action="/absagen"]').count(), 0);
+    await show(staffMobile, "laufende-schicht", false);
+  } finally {
+    await database.pool.query("UPDATE shifts SET starts=$1 WHERE id=1", [assignment.starts]);
+    await staffMobile.goto(origin);
+  }
+
+  await staff.locator("#schichten").getByRole("link", { name: /^Schicht ansehen: / }).click();
   await staff.getByRole("button", { name: "Interesse melden" }).click();
   await staff.getByText("Interesse gemeldet", { exact: true }).waitFor();
   await admin.reload();
@@ -271,34 +343,82 @@ try {
   await admin.keyboard.press("Enter");
   await release.getByRole("button", { name: "Platzfreigabe bestätigen" }).click();
   await secondShift.getByText("Durch die Dispo freigegeben", { exact: true }).waitFor();
+  const decisions = secondShift.locator("summary").filter({ hasText: /^Besetzungsentscheidungen$/ });
+  await decisions.press("Enter");
+  const decisionList = decisions.locator("..");
+  await decisionList.getByText("Platz freigegeben", { exact: true }).waitFor();
+  assert.deepEqual(await decisionList.locator("ol > li > strong").allTextContents(), ["Einteilung bestätigt", "Platz freigegeben"]);
+  await show(admin, "besetzungsentscheidungen-handy-dunkel", false);
+  await decisions.press("Enter");
   await staff.reload();
   assert.match(await staff.locator(".overview").innerText(), /80,00\s€/);
   await staff.getByText("Durch die Dispo freigegeben", { exact: true }).waitFor();
-  await secondShift.getByRole("button", { name: "Schicht zurücknehmen", exact: true }).click();
-  await admin.getByRole("dialog", { name: "Schicht zurücknehmen?" }).getByRole("button", { name: "Rücknahme bestätigen" }).click();
+  await secondShift.getByRole("button", { name: /^Schicht zurücknehmen:/ }).click();
+  const adminCancellation = admin.getByRole("dialog", { name: "Schicht zurücknehmen?" });
+  await adminCancellation.getByText(/Stadtfest West · Abbau/).waitFor();
+  await adminCancellation.getByText("0 von 1 Plätzen besetzt",{ exact: true }).waitFor();
+  await adminCancellation.getByRole("button", { name: "Rücknahme bestätigen" }).click();
   await secondShift.getByText("Schicht zurückgenommen", { exact: true }).waitFor();
   await staff.reload();
   await staff.getByText("Schicht zurückgenommen", { exact: true }).waitFor();
   await admin.setViewportSize({ width: 1280, height: 900 });
-  const cancelButton = staffMobile.getByRole("button", { name: "Einsatz absagen", exact: true });
+  const { rows: [fallbackFixture] } = await database.pool.query<{ shift: number }>(`WITH extra_shift AS (
+    INSERT INTO shifts(event,title,starts,ends,slots,cents,requirements,questions,visibility)
+    SELECT event,'Zusatzschicht für die Absageprobe',starts,ends,1,6000,'[]','[]','pool' FROM shifts WHERE id=1 RETURNING id
+  ) INSERT INTO responses(shift,person,status,answers)
+    SELECT extra_shift.id,original.person,'assigned','[]'
+    FROM extra_shift JOIN responses original ON original.shift=1 AND original.status='assigned'
+    JOIN people person ON person.id=original.person AND person.email='mira@example.test'
+    RETURNING shift`);
+  assert.ok(fallbackFixture);
+  const fallbackShift = fallbackFixture.shift;
+  const noScriptStaff = await browser.newContext({
+    javaScriptEnabled: false, viewport: { width: 360, height: 900 }, hasTouch: true, storageState: await mobile.storageState(),
+  });
+  try {
+    const personal = await noScriptStaff.newPage();
+    await personal.goto(origin);
+    const openCancellation = personal.getByRole("button", { name: new RegExp(`^Einsatz absagen:.*Schicht #${fallbackShift}$`) });
+    await openCancellation.tap();
+    await personal.waitForURL(url => url.pathname === `/schichten/${fallbackShift}/absage`);
+    await personal.getByRole("heading", { name: "Einsatz absagen?" }).waitFor();
+    await personal.getByRole("button", { name: "Abbrechen" }).tap();
+    await personal.waitForURL(url => url.pathname === "/" && url.hash === "#einteilungen");
+    assert.match(await personal.locator(".overview").innerText(), /140,00\s€/);
+    await openCancellation.tap();
+    await personal.getByRole("button", { name: "Absage bestätigen" }).tap();
+    await personal.getByText("Zurückgezogen", { exact: true }).waitFor();
+    assert.match(await personal.locator(".overview").innerText(), /80,00\s€/);
+    await personal.getByRole("button", { name: /^Einsatz absagen:.*Schicht #1$/ }).waitFor();
+  } finally {
+    try { await noScriptStaff.close(); } finally {
+      await writeTransaction(database.pool, async db => {
+        await db.query("DELETE FROM responses WHERE shift=$1", [fallbackShift]);
+        await db.query("DELETE FROM shifts WHERE id=$1", [fallbackShift]);
+      });
+    }
+  }
+  await staffMobile.reload();
+  const cancelButton = staffMobile.getByRole("button", { name: /^Einsatz absagen:.*Schicht #1$/ });
   assert.ok(((await cancelButton.boundingBox())?.height ?? 0) >= 44);
-  await cancelButton.click();
+  await cancelButton.tap();
   const cancelDialog = staffMobile.getByRole("dialog", { name: "Einsatz absagen?" });
+  await cancelDialog.getByText(/bis .*Zeitzone: .*Schicht #1/, { exact: false }).waitFor();
   await cancelDialog.getByText("Dein Platz wird wieder frei.", { exact: false }).waitFor();
   const keepShift = cancelDialog.getByRole("button", { name: "Abbrechen" });
   assert.equal(await keepShift.evaluate(field => document.activeElement === field), true);
   await staffMobile.keyboard.press("Escape");
   await cancelButton.and(staffMobile.locator(":focus")).waitFor();
   assert.match(await staffMobile.locator(".overview").innerText(), /80,00\s€/);
-  await cancelButton.click();
+  await cancelButton.tap();
   await staffMobile.keyboard.press("Tab");
   const confirmCancellation = cancelDialog.getByRole("button", { name: "Absage bestätigen" });
   assert.equal(await confirmCancellation.evaluate(field => document.activeElement === field), true);
   await show(staffMobile, "absage-handy-hell", false);
-  await confirmCancellation.click();
+  await confirmCancellation.tap();
   await staffMobile.getByText("Zurückgezogen", { exact: true }).waitFor();
   assert.match(await staffMobile.locator(".overview").innerText(), /0,00\s€/);
-  await admin.reload();
+  await admin.getByRole('link',{ name:'Zum Einsatz',exact:true }).click();
   await admin.locator("#person-2 > details > summary").click();
   const suspend = admin.getByRole("button", { name: "Zugang sperren", exact: true });
   await suspend.click();
@@ -377,21 +497,34 @@ try {
   await show(staff, "nachforderung-personal-handy-hell");
   await staff.emulateMedia({ colorScheme: "dark" });
   await show(staff, "nachforderung-personal-handy-dunkel");
+  await staff.getByRole("link", { name: "1 offene Nachweisaufgabe", exact: true }).press("Enter");
+  await staff.locator("#aufgaben:focus").waitFor();
+  await staff.keyboard.press("Tab");
+  await staff.getByRole("link", { name: "Bezeichnung übernehmen: heben und tragen", exact: true })
+    .and(staff.locator(":focus")).waitFor();
+  await staff.goto(origin);
 
   const availability = staff.getByLabel("Typische Verfügbarkeit oder Hinweis");
   const originalAvailability = await availability.inputValue();
+  const shiftPath = await staff.locator('a[href^="/schichten/"]').first().getAttribute("href");
+  assert.ok(shiftPath);
   const writer = await desktop.newPage();
   await writer.goto(origin);
   await writer.getByLabel("Typische Verfügbarkeit oder Hinweis").fill("Darf offline nicht gespeichert werden");
+  await checkHistoryWithoutScripts(browser, planning, origin, database.pool);
+  await checkPersonalHistoryWithoutScripts(browser, desktop, origin, database.pool);
   await stopTestServer(runningApp);
   // Keep the origin owned while the browser exercises a real connection failure.
   const offlinePort = Bun.listen({
     hostname: "127.0.0.1", port,
     socket: { open(socket) { socket.terminate(); }, data() {} },
   });
-  try { await checkDisconnection(staff, writer, origin, show); } finally { offlinePort.stop(true); }
+  try { await checkDisconnection(staff, writer, origin, shiftPath, show); } finally { offlinePort.stop(true); }
   await startBrowserServer(port, "paused");
-  await staff.getByRole("link", { name: "Crew erneut öffnen" }).click();
+  await staff.getByRole("link", { name: "Diese Seite erneut öffnen" }).click();
+  await staff.waitForURL(origin + shiftPath);
+  await staff.getByRole("link", { name: "Alle offenen Schichten" }).waitFor();
+  await staff.goto(origin);
   await staff.getByRole("heading", { name: "Hallo, Mira Nord" }).waitFor();
   assert.equal(await availability.inputValue(), originalAvailability);
   const pausedPortal = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme: "light", locale: "de-DE" });

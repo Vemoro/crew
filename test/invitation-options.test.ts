@@ -42,7 +42,7 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   const admin = await logIn('dispo@example.test');
   const staff = await logIn('mira.1@example.test');
   const formContext = profileFormContext(await (await visit('/dispo', admin)).text());
-  const invite = (person: number, cookie = admin) => visit('/dispo/einladen', cookie, { shift: 11, person, formContext });
+  const invite = (person: number, cookie = admin, revision = 1) => visit('/dispo/einladen', cookie, { shift: 11, person, formContext, revision });
   const panel = (body: string, shift: number) => body.split(`id="shift-${shift}"`)[1].split('class="shift"')[0];
   assert.equal((await invite(first.id, staff)).status, 404);
   assert.deepEqual((await Promise.all([invite(first.id), invite(first.id)])).map(reply => reply.status), [303, 303]);
@@ -52,13 +52,16 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   assert.match(panel(after, 12), /mira\.1@example\.test/);
   assert.match(panel(after, 12), /mira\.2@example\.test/);
   for (const id of [11,12]) assert.doesNotMatch(panel(after, id), /gesperrt@example|offen@example|dispo@example/);
-  for (const id of [13,14,15]) assert.doesNotMatch(panel(after, id), /Poolmitglied einladen/);
+  for (const id of [13,14]) assert.doesNotMatch(panel(after, id), /Poolmitglied einladen/);
+  assert.doesNotMatch(after,/id="shift-15"/);
+  const history = await (await visit('/dispo/verlauf/10', admin)).text();
+  assert.doesNotMatch(panel(history, 15), /Poolmitglied einladen/);
   assert.deepEqual((await pool.query(`SELECT placement_revision, (SELECT count(*)::integer FROM invitations WHERE shift=11) AS invites,
     (SELECT count(*)::integer FROM responses WHERE shift=11 AND status='assigned') AS places FROM shifts WHERE id=11`)).rows,
   [{ placement_revision: 2, invites: 1, places: 1 }]);
-  assert.equal((await invite(second.id)).status, 303);
+  assert.equal((await invite(second.id, admin, 2)).status, 303);
   const full = panel(await (await visit('/dispo', admin)).text(), 11);
-  assert.match(full, /Eingeladen: Mira Nord, Mira Nord/);
+  assert.match(full, /Eingeladen: Mira Nord \(mira\.1@example\.test\), Mira Nord \(mira\.2@example\.test\)/);
   assert.match(full, /Alle einladbaren Poolmitglieder sind bereits eingeladen/);
   assert.doesNotMatch(full, /action="\/dispo\/einladen"/);
   await pool.query("UPDATE people SET access_suspended=1 WHERE role='staff'");

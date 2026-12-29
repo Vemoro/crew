@@ -1,5 +1,5 @@
-name: Verbesserung vorschlagen
-description: Einen Arbeitsablauf beschreiben, den Crew besser unterstützen soll.
+name: Verbesserung vorschlagen / Request an improvement
+description: Einen Arbeitsablauf beschreiben, den Crew besser unterstützen soll. Describe a workflow Crew could improve.
 title: "[Vorschlag] "
 labels: ["enhancement"]
 body:
@@ -8,24 +8,26 @@ body:
       value: |
         Prüfe zuerst die [vorhandenen Issues](https://github.com/Vemoro/crew/issues).
         Verwende fiktive oder anonymisierte Angaben. Entferne Zugangsdaten und personenbezogene Daten auch aus Logs und Screenshots.
+
+        Check the [existing issues](https://github.com/Vemoro/crew/issues) first. Use fictional or anonymized data. Remove credentials and personal information from logs and screenshots.
   - type: textarea
     id: audience
     attributes:
-      label: Betroffene Nutzende
-      description: "Pflichtangabe. Wer braucht die Verbesserung und in welcher Situation?"
+      label: Betroffene Nutzende / Who needs this
+      description: "Pflichtangabe. Wer braucht die Verbesserung und in welcher Situation? Who needs the improvement and when?"
     validations:
       required: true
   - type: textarea
     id: workflow
     attributes:
-      label: Gewünschter Ablauf
-      description: "Pflichtangabe. Beschreibe den heutigen Ablauf und was sich daran ändern soll."
+      label: Gewünschter Ablauf / Proposed workflow
+      description: "Pflichtangabe. Beschreibe den heutigen Ablauf und was sich daran ändern soll. Describe the current workflow and what should change."
     validations:
       required: true
   - type: textarea
     id: acceptance
     attributes:
-      label: Prüfbares Ergebnis
-      description: "Pflichtangabe. Woran lässt sich bei einem konkreten Beispiel erkennen, dass der Ablauf funktioniert?"
+      label: Prüfbares Ergebnis / Acceptance criteria
+      description: "Pflichtangabe. Woran lässt sich bei einem konkreten Beispiel erkennen, dass der Ablauf funktioniert? Give a concrete example to verify the result."
     validations:
       required: true

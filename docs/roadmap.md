@@ -1,10 +1,20 @@
 # Crew Roadmap
 
+Deutsch · [English](roadmap.en.md)
+
 Crew unterstützt Teams mit wechselnden Einsatzorten und einem Personalpool für unregelmäßige Einsätze. Der Kern führt von der Bewerbung mit Grunddaten, Qualifikationen und Verfügbarkeiten über die Aufnahme in den Pool zur verbindlichen Besetzung einer Schicht. Im Portal sieht das Personal offene Schichten, Rückmeldungen, Aufgaben, bevorstehende Einsätze und erwartete Vergütung.
 
 Schichten können im freigegebenen Pool sichtbar sein oder einen Einladungskreis haben. Anforderungen können vor der Bewerbung oder vor der Einteilung fällig sein. Individuelle Fragebögen werden manuell ausgewertet. Crew ist eigenständig lauffähig. Desk und andere Tools sind mögliche Quellen für Einsätze. Haben oder andere Abrechnungssysteme können später Abrechnungsdaten liefern, soweit die jeweilige Schnittstelle das fachlich unterstützt.
 
+Die [Vertragsprobe für Desk-Zeitvorschläge](desk-zeitvorschlaege.md) beschreibt den Datenumfang der Planungsroute und die Voraussetzungen für einen lesenden Crew-Adapter.
+
 Spätere Ausbaustufen sind Benachrichtigungen, Vorlagen, Zeitfreigaben, Abrechnungsbelege, Abwesenheiten für festes Personal und produktive Integrationen.
+
+Die [Entscheidungsvorlage zur Haben-Anbindung](haben-abrechnung.md) beschreibt den möglichen Eingangsbelegabgleich und die Voraussetzungen für persönliche Abrechnungsdokumente.
+
+Die [Entscheidungsvorlage für Zeitänderungen](zeitkorrektur.md) beschreibt den möglichen Ablauf, wenn eine veröffentlichte Schicht verschoben werden soll.
+
+Die [Entscheidungsvorlage zur Platzanzahl](kapazitaetskorrektur.md) vergleicht eine Korrektur an derselben Schicht, eine Zusatzschicht und den verknüpften Nachfolgetermin.
 
 Für die [Korrektur der Vergütung nach Veröffentlichung](verguetungskorrektur.md) liegt eine Entscheidungsvorlage mit synthetischer Probe vor.
 

@@ -1,5 +1,7 @@
 # Sicherheitsprobleme in Crew melden
 
+Deutsch · [English](SECURITY.en.md)
+
 Melde einen Sicherheitsverdacht vertraulich an die Personen, die Crew betreuen. Nutze dafür den privaten Kontaktweg, den das Crew-Team mit dir vereinbart hat. Falls du noch keinen solchen Kontakt hast, bitte über den allgemeinen Vemoro-Kontakt um einen vertraulichen Rückkanal für Crew. Beschränke diese erste Anfrage auf den Produktnamen und eine Rückkontaktmöglichkeit. [Vemoro-Kontakt](https://vemoro.de/)
 
 Technische Details gehören in den bestätigten privaten Rückkanal. Über GitHub-Issues und Pull Requests können weitere Personen mit Repository-Zugriff mitlesen. Für gewöhnliche Fehler ohne vertrauliche Informationen verwende den regulären Meldeweg. [Fehler und Vorschläge](CONTRIBUTING.md#fehler-und-vorschläge)

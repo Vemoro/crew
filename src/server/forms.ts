@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto';
+import { isCalendarDate } from './calendar';
 import { EvidenceInputError, FormFieldError, FormSessionError, InputError, requireInput } from './inputs';
 
 const maxBody = 2_200_000;
+const maxListLines = 10;
+const maxListLineLength = 200;
+const maxListContentLength = maxListLines * maxListLineLength;
 
 export function formSessionContext(session?: string) {
   return session ? createHash('sha256').update('crew-form-session\0').update(session).digest('hex') : '';
@@ -19,7 +23,15 @@ export function replyFormRevision(form: FormData) {
 }
 
 export function field(form: FormData, key: string, max: number, required = true) {
+  return checkedField(form.get(key) ?? "", key, max, required);
+}
+
+export function multilineField(form: FormData, key: string, max: number, required = true) {
   const value = form.get(key) ?? "";
+  return checkedField(typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : value, key, max, required);
+}
+
+function checkedField(value: FormDataEntryValue, key: string, max: number, required: boolean) {
   if (typeof value !== "string") throw new FormFieldError("Ungültige Eingabe.", key);
   const trimmed = value.trim();
   if (trimmed.length > max || (required && !trimmed)) {
@@ -41,8 +53,10 @@ export function eventCreationRequest(form?: FormData) {
 }
 
 export function lines(form: FormData, key: string) {
-  const values = field(form, key, 2000, false).split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-  if (values.length > 10 || values.some(value => value.length > 200)) {
+  // Pflichtfragen werden nach dem Aufteilen begrenzt. Für das Rohformat gilt die Formulargrößengrenze.
+  const max = key === 'questions' ? maxBody : maxListContentLength;
+  const values = field(form, key, max, false).split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+  if (values.length > maxListLines || values.some(value => value.length > maxListLineLength)) {
     throw new FormFieldError("Bis zu zehn Zeilen mit je 200 Zeichen sind möglich.", key);
   }
   return values;
@@ -53,13 +67,7 @@ export function expiration(form: FormData) {
   const value = typeof raw === 'string' ? raw.trim() : raw;
   if (value === null || value === '') return '';
   const error = 'Gib ein gültiges Datum mit vierstelliger Jahreszahl ein oder lass das Feld leer.';
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) {
-    throw new EvidenceInputError(error, 'validUntil');
-  }
-  const date = new Date(value + "T00:00:00Z");
-  if (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== value) {
-    throw new EvidenceInputError(error, 'validUntil');
-  }
+  if (typeof value !== 'string' || !isCalendarDate(value)) throw new EvidenceInputError(error, 'validUntil');
   return value;
 }
 
@@ -91,4 +99,9 @@ export async function readForm(req: Request) {
   } catch {
     throw new InputError("Das Formular konnte nicht gelesen werden.");
   }
+}
+
+export function recordId(value: unknown) {
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 && id <= 2147483647 ? id : undefined;
 }

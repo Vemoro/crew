@@ -5,6 +5,7 @@ import { getSessionCookie } from 'better-auth/cookies';
 import type { Pool, PoolClient } from 'pg';
 import { createAuth, createPerson, createTransactionAuth, crewCookiePrefix, replacePassword, verifyCredential, type Person } from './auth';
 import { first, writeTransaction, type Query } from './db';
+import { demoEmail, demoIdentity, demoStartPath } from './demo-preview';
 import { field, formSessionContext, requireFormSession } from './forms';
 import { InputError, PasswordChangeInputError, normalizeEmail, requireInput, verifyPasswordLength } from './inputs';
 import { clientAddress, type webConfig } from './web-config';
@@ -39,7 +40,7 @@ function createLimit() {
 export async function sessionOwner(db: Query, sessionId?: string) {
   if (!sessionId) return undefined;
   return first<Person>(db, `SELECT p.* FROM auth_sessions s JOIN people p ON p.auth_id=s."userId"
-    WHERE s.id=$1 AND s."expiresAt">now() AND p.access_suspended=0`, [sessionId]);
+    WHERE s.id=$1 AND s."expiresAt">statement_timestamp() AND p.access_suspended=0`, [sessionId]);
 }
 
 const loginError = 'E-Mail-Adresse oder Passwort stimmt nicht.';
@@ -59,7 +60,7 @@ function authenticationHeaders(request: Request) {
   return headers;
 }
 
-export function createAccountActions(pool: Pool, authPool: Pool, { origin, trustedProxy }: ReturnType<typeof webConfig>) {
+export function createAccountActions(pool: Pool, authPool: Pool, { origin, trustedProxy, demo }: ReturnType<typeof webConfig>) {
   const secret = process.env.CREW_AUTH_SECRET ?? '';
   const auth = createAuth(authPool, origin, secret);
   const loginLimit = createLimit();
@@ -74,12 +75,15 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
     return cookie ? createHmac('sha256', secret).update('crew:stale-session:').update(cookie).digest('base64url') : undefined;
   }
 
-  async function signIn(db: PoolClient, request: Request, email: string, password: string, prior: string | undefined, form: FormData, shift?: number) {
+  async function signIn(db: PoolClient, request: Request, email: string, password: string, prior: string | undefined, form: FormData, shift?: number, previewIp?: string) {
     const proof = !prior && staleSessionProof(request);
     if (prior || proof) {
       requireInput(prior ? await sessionOwner(db, prior) : form.get('staleSession') === proof,
         'Die bisherige Sitzung wurde inzwischen beendet. Öffne Crew erneut.');
     }
+    if (previewIp !== undefined) requireInput(demo && await demoIdentity(db, secret, origin, demo.generation, true),
+      'Die Vorschau ist nicht verfügbar.');
+    const clearPreviewLimit = previewIp === undefined ? undefined : loginLimit.record(previewIp, email);
     const person = await first<Person & { auth_email: string }>(db, `SELECT p.*,u.email AS auth_email
       FROM people p JOIN auth_users u ON u.id=p.auth_id WHERE p.email=$1`, [email]);
     try {
@@ -94,6 +98,7 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
         headers: authenticationHeaders(request), returnHeaders: true });
       requireInput(person, loginError);
       await db.query('DELETE FROM auth_sessions WHERE "expiresAt"<=now() OR id=$1', [prior ?? null]);
+      clearPreviewLimit?.();
       return { destination: loginDestination(person, shift), cookies: result.headers.getSetCookie() };
     } catch (error) {
       if (error instanceof APIError && [400, 401, 403].includes(error.statusCode)) throw new InputError(loginError);
@@ -108,10 +113,14 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
       await changePassword(pool, prior, form, clientAddress(request.headers, peer, trustedProxy), passwordLimit, loginLimit);
       return { destination: '/anmelden', cookies: [] };
     }
-    const email = normalizeEmail(field(form, 'email', 254));
-    const password = form.get('password');
+    const preview = path === demoStartPath && demo;
+    if (path === demoStartPath) requireInput(preview, 'Die Vorschau ist nicht verfügbar.');
+    const email = preview ? demoEmail : normalizeEmail(field(form, 'email', 254));
+    const password = preview ? preview.password : form.get('password');
     requireInput(typeof password === 'string' && password.length <= 128, 'Anmeldedaten prüfen.');
-    const clear = loginLimit.record(clientAddress(request.headers, peer, trustedProxy), email);
+    const ip = clientAddress(request.headers, peer, trustedProxy);
+    if (preview) return writeTransaction(pool, db => signIn(db, request, email, password, prior, form, shift, ip));
+    const clear = loginLimit.record(ip, email);
     if (path === '/registrieren') {
       verifyPasswordLength(password);
       const name = field(form, 'name', 100);
@@ -123,7 +132,8 @@ export function createAccountActions(pool: Pool, authPool: Pool, { origin, trust
       });
     }
     try {
-      const result = await writeTransaction(pool, db => signIn(db, request, email, password, prior, form, path === '/anmelden' ? shift : undefined));
+      const result = await writeTransaction(pool, db => signIn(db, request, email, password, prior, form,
+        path === '/anmelden' ? shift : undefined));
       clear();
       return result;
     } catch (error) {

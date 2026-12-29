@@ -1,4 +1,12 @@
 export class InputError extends Error {}
+export class EventRepeatError extends InputError {
+  constructor(public readonly event: number, detail: string) {
+    super(`Der Einsatz wurde bereits angelegt. Die Wiederholung übernimmt keine Änderungen. ${detail}`);
+  }
+}
+export class ShiftStartedError extends InputError {
+  constructor() { super('Die Schicht hat bereits begonnen.'); }
+}
 export class PasswordChangeInputError extends InputError {
   constructor(readonly field: 'current' | 'next' | 'confirmation', message: string) { super(message); }
 }
@@ -44,5 +52,5 @@ export function verifyPasswordLength(password: string) {
 }
 
 export function qualificationName(value: string) {
-  return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de');
+  return value.normalize('NFKC').toLocaleLowerCase('de').normalize('NFKC').trim().replace(/\s+/g, ' ');
 }

@@ -40,10 +40,10 @@ test('Dispo erkennt bestehende Überschneidungen und der Schreibpfad prüft den 
 
   await writeTransaction(pool, db => releasePlace(db, 2, staff.id, 1));
   assert.match(await response('Mira Nord'), /Besetzung bestätigen/);
-  await writeTransaction(pool, db => assign(db, 2, other.id, 1, timezone));
-  await assert.rejects(() => writeTransaction(pool, db => assign(db, 1, other.id, 1, timezone)), /zeitgleich bereits eingeteilt/);
+  await writeTransaction(pool, db => assign(db, 2, other.id, 1, timezone, 2));
+  await assert.rejects(() => writeTransaction(pool, db => assign(db, 1, other.id, 1, timezone, 1)), /zeitgleich bereits eingeteilt/);
   assert.match(await response('Leni Süd'), /zeitgleich bereits eingeteilt/);
-  await writeTransaction(pool, db => assign(db, 1, staff.id, 1, timezone));
+  await writeTransaction(pool, db => assign(db, 1, staff.id, 1, timezone, 1));
   assert.deepEqual((await pool.query('SELECT person,status FROM responses WHERE shift=1 ORDER BY person')).rows,
     [{ person: staff.id, status: 'assigned' }, { person: other.id, status: 'interested' }]);
 });

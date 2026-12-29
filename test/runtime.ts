@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createPool, type Query } from '../src/server/db';
+import type { Pool } from 'pg';
+import { createPool, first, type Query } from '../src/server/db';
 import { createPerson, type Role } from '../src/server/auth';
 import { migrate } from '../src/server/schema';
 
@@ -17,6 +18,12 @@ export function encodeForm(fields: FormFields) {
   return new URLSearchParams(Object.entries(fields).map(([key, value]) => [key, String(value)]));
 }
 
+export async function currentPlacementRevision(db: Query, shift: number) {
+  const found = await first<{ placement_revision: number }>(db, 'SELECT placement_revision FROM shifts WHERE id=$1', [shift]);
+  if (!found) throw new Error('Die Testschicht fehlt.');
+  return found.placement_revision;
+}
+
 export function profileFormContext(html: string) {
   const context = /name="formContext" value="([a-f0-9]{64})"/.exec(html)?.[1];
   if (!context) throw new Error('Das Profilformular hat keinen Sitzungskontext.');
@@ -27,6 +34,27 @@ export async function seedPerson(db: Query, email: string, name: string, passwor
   const person = await createPerson(db, email, name, await Bun.password.hash(password), role);
   await db.query("UPDATE people SET status='active' WHERE id=$1", [person.id]);
   return person;
+}
+
+export async function seedTestSession(db: Query, authId: string) {
+  const session = crypto.randomUUID();
+  await db.query(`INSERT INTO auth_sessions(id,"userId",token,"expiresAt") VALUES($1,$2,$3,now()+interval '1 hour')`,
+    [session,authId,crypto.randomUUID()]);
+  return session;
+}
+
+export function waitForTestPoolClosure(pool: Pool) {
+  const connections = new Set<Promise<void>>();
+  pool.on('connect', client => {
+    const closed = new Promise<void>(resolve => client.once('end', resolve));
+    connections.add(closed);
+    void closed.then(() => connections.delete(closed));
+  });
+  return async () => {
+    await pool.end();
+    // pg-pool removes clients from its list before their sockets have finished closing.
+    await Promise.all(connections);
+  };
 }
 
 export async function createTestDatabase({ initialize = true } = {}) {
@@ -43,8 +71,9 @@ export async function createTestDatabase({ initialize = true } = {}) {
     throw error;
   }
   const pool = createPool(target.href);
+  const endPool = waitForTestPoolClosure(pool);
   const close = async () => {
-    try { await pool.end(); } finally {
+    try { await endPool(); } finally {
       try { await root.query(`DROP DATABASE ${name} WITH (FORCE)`); } finally { await root.end(); }
     }
   };

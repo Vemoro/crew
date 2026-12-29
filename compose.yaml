@@ -1,6 +1,9 @@
 services:
   crew:
-    build: .
+    build:
+      context: .
+      args:
+        CREW_BUILD_COMMIT: ${CREW_BUILD_COMMIT:-}
     ports:
       - "127.0.0.1:${CREW_PORT:-8080}:8080"
     environment:
@@ -8,6 +11,8 @@ services:
       CREW_ORIGIN: ${CREW_ORIGIN:-http://localhost:8080}
       CREW_REGISTRATION: ${CREW_REGISTRATION:-open}
       CREW_TRUSTED_PROXY: ${CREW_TRUSTED_PROXY:-}
+      CREW_DESK_ORIGIN: ${CREW_DESK_ORIGIN:-}
+      CREW_DESK_READ_TOKEN: ${CREW_DESK_READ_TOKEN:-}
       TZ: ${TZ:-Europe/Berlin}
       PGHOST: postgres
       PGDATABASE: crew

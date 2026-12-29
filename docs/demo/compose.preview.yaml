@@ -1,0 +1,15 @@
+services:
+  crew:
+    environment:
+      CREW_REGISTRATION: paused
+      CREW_DEMO_PREVIEW: enabled
+      CREW_DEMO_GENERATION: ${CREW_DEMO_GENERATION:?Set the demo generation ID}
+      CREW_DEMO_PREVIEW_PASSWORD: ${CREW_DEMO_PREVIEW_PASSWORD:?Set a private credential for the isolated demo}
+      CREW_DESK_ORIGIN: ""
+      CREW_DESK_READ_TOKEN: ""
+      PGDATABASE: crew_demo_preview
+  postgres:
+    environment:
+      POSTGRES_DB: crew_demo_preview
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crew -d crew_demo_preview"]

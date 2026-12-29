@@ -61,9 +61,21 @@ Für den fiktiven Einsatz „Stadtfest West“ verbessert ein PR die Personalsuc
 
 [Habens Selbstprüfung](https://github.com/Speicherstadt/haben/blob/4dd9603df8ecc2f08ac790897b627afe5a0619cd/.claude/skills/beitrag-pruefen/references/selbstpruefung.md) · [Habens Code-Review im PR](https://github.com/Speicherstadt/haben/pull/1945) · [Habens Doku-Prüfung im PR](https://github.com/Speicherstadt/haben/pull/1942)
 
+### Aktuellen Test-Merge vor dem Merge zuordnen
+
+Lies die aktuelle Commit-Kennung des Zielbranches und den aktuellen PR-Head unmittelbar vor dem Merge. Gleiche beide mit den Eltern des von der vollständigen PR-CI tatsächlich ausgecheckten Test-Merge-Commits ab. Verwende dafür das Checkout-Protokoll und die Git-Eltern des ausgecheckten Commits. Die am PR sichtbare grüne Prüfung kann weiterhin zu einer früheren Basis gehören. Das gilt auch, wenn der neue Zielstand bereits im unveränderten PR-Head enthalten ist und GitHub den Branch deshalb als aktuell bewertet. [Crew-Prüfnachweis #316](https://github.com/Vemoro/crew/issues/316) · [GitHub-Pflichtchecks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#conflicts-between-head-commit-and-test-merge-commit)
+
+Fehlt der vollständige erfolgreiche Lauf für das aktuelle Paar, aktualisiere den Branch bei Bedarf und löse einen neuen regulären PR-Lauf aus. Ordne Ergebnis und Git-Stand vor dem Merge erneut zu. Für gestapelte PRs gilt die tatsächliche Zielbasis des jeweiligen PR. Die Freigabe zur Prüfung und die Pflichtprüfungen richten sich weiterhin nach den bestehenden Workflow-Regeln.
+
 ### Überlappende Änderungen
 
 Prüfe bekannte Überschneidungen zunächst mit Git, etwa mit `git merge-tree --write-tree <Head-A> <Head-B>`. Prüfe das gemeinsame Verhalten in einem getrennten Worktree. Bei einem Wechsel der Zielbasis müssen Diff, Review und CI zum neuen Stand passen. Nenne die tatsächliche Abhängigkeit und die Prüfreihenfolge in der PR-Beschreibung.
+
+### Offene Pull Requests begrenzen
+
+Die Crew-Wartung hält höchstens fünf Pull Requests gleichzeitig offen. Zähle alle offenen PRs im Repository, einschließlich externer Beiträge, Entwürfe und anderer Zielbranches. Ab fünf offenen PRs bearbeiten Maintainer und ihre Agenten zuerst die vorhandene Liste. Sie öffnen und reaktivieren eigene PRs erst wieder, wenn ein Platz frei ist. Externe Beiträge können weiterhin eingereicht werden und folgen den normalen Beitragsregeln.
+
+Führe Änderungen mit gemeinsamer Zielstelle möglichst nacheinander zusammen. Halte nötige Vorarbeiten und die Reihenfolge im PR fest. Schließe einen zurückgestellten eigenen PR, damit er keinen Platz belegt. Das zugehörige Issue bleibt der Wiederaufnahmepunkt. Vermerke den Grund und den gesicherten Branch mit Commit im PR und lasse den Branch bestehen. Aktualisiere das Board nach dem tatsächlichen Stand. Vor einer Wiederaufnahme prüfe die aktuelle Zielbasis und die erforderlichen Nachweise erneut.
 
 ## Prüfungen und Dokumentation
 
@@ -83,11 +95,13 @@ Installiere Bun 1.4.5 und die Abhängigkeiten mit `bun install --frozen-lockfile
 
 Installiere für Browserproben mit `bunx playwright install chromium webkit` beide Engines. `bun run test:browser` prüft Chromium gegen den gebauten Server. Setze für WebKit `CREW_BROWSER_ENGINE=webkit`. Der Server erhält standardmäßig einen freien Loopback-Port vom Betriebssystem. Der Neustart mit pausierter Registrierung verwendet denselben Port. Mit `CREW_BROWSER_PORT` kannst du einen freien Port vorgeben. CI verwendet Ubuntu und stellt die Bilder als `crew-ansichten` und `crew-ansichten-webkit` bereit. Lokale Bilder liegen in `build/screenshots/` und `build/webkit/`. Setze bei parallelen Läufen derselben Engine `CREW_SCREENSHOTS` auf jeweils eigene Verzeichnisse.
 
+Die beiden Browser-Schritte in GitHub Actions verwenden das im Workflow per Digest festgelegte Playwright-Image. Bei einem Playwright-Update passe die Version in `package.json`, `bun.lock` und das Image samt Digest gemeinsam an. Aktualisiere den Link zum Dockerfile und prüfe beide Engines. Der Browsercontainer läuft mit der Benutzerkennung des Runners, liest den gebauten Checkout und schreibt die Bilder in `build/`. Das Host-Netzwerk verbindet die Probe unter Linux mit der synthetischen PostgreSQL-Instanz des Jobs. Abhängigkeiten, Build, Anwendungstests, Containerbau, Wiederherstellung und Quellpaket laufen auf dem bisherigen Runner. Der Rückweg besteht darin, den Image-Abruf und die beiden Container-Aufrufe auf die vorherige Installation mit `bunx playwright install --with-deps chromium webkit` und die direkten Testaufrufe zurückzustellen. [Playwright-Image](https://github.com/microsoft/playwright/blob/v1.65.1/utils/docker/Dockerfile.resolute) · [Docker-Host-Netzwerk](https://docs.docker.com/engine/network/drivers/host/)
+
 Der Lauf protokolliert Engine-Version und Betriebssystem. Er deckt unter anderem PDF-Upload und -Download, Formatfehler, Tastaturfokus, Dialoge, Textkontrast von Dispo-Status und Fehlermeldung, 44-Pixel-Touch-Ziele und horizontales Scrollen ab. Beide Engines prüfen die Tab-Reihenfolge im Einladungsdialog. Bei WebKit wird der Sprunglink direkt fokussiert, da die verwendete Standardkonfiguration Links beim Durchtabben überspringt. Die Ansichten bei 360 und 390 CSS-Pixeln entstehen per Touch-Emulation. Für Geräteaussagen und die vollständige Bewertung nach WCAG 2.2 AA sind zusätzliche Prüfungen nötig.
 
 Auf einem Stand mit Entwicklungsdoku allein prüfe die geänderten Regeln, Verweise, Skills und Beispiele. Halte dort offen fest, welche Anwendungstests mangels Anwendung auf dieser Zielbasis nicht laufen. Für Screenshots und Beispiele nutze fiktive oder anonymisierte Angaben. Zugangsdaten und personenbezogene Daten bleiben aus Repository, Issues, Prompts und Logs heraus.
 
-Doku, Oberfläche und Beiträge werden auf Deutsch geschrieben, Code-Bezeichner auf Englisch. Eine Regel steht an einer maßgeblichen Stelle. Der Skill verweist dorthin und beschreibt den Ablauf. Vorher-Nachher-Bilder nutzen vollständige Git-Stände, gleiche Daten und Viewports sowie Hell, Dunkel und bei betroffener Bedienung Smartphone. Der [Screenshot-Skill](../.agents/skills/crew-pr-screenshots/SKILL.md) beschreibt Aufnahme und Veröffentlichung.
+Doku und Oberfläche werden auf Deutsch geschrieben. Die öffentlichen Einstiegsdokumente und GitHub-Vorlagen bieten zusätzlich Englisch an. Beiträge auf Deutsch und Englisch sind willkommen. Code-Bezeichner sind auf Englisch. Eine Regel steht an einer maßgeblichen Stelle. Der Skill verweist dorthin und beschreibt den Ablauf. Vorher-Nachher-Bilder nutzen vollständige Git-Stände, gleiche Daten und Viewports sowie Hell, Dunkel und bei betroffener Bedienung Smartphone. Der [Screenshot-Skill](../.agents/skills/crew-pr-screenshots/SKILL.md) beschreibt Aufnahme und Veröffentlichung.
 
 ## Entwicklungsrunden für Agenten
 
@@ -95,7 +109,7 @@ Beginne mit dem höchsten belegten Nutzen für Crew. Prüfe vorhandene Issues, P
 
 Wende für neue und wiederaufgenommene Aufgaben das [Issue-Review](#issue-review-vor-der-planung) an. Ein PR ist nach Selbstprüfung, unabhängigem Review und grüner erforderlicher CI auf seinem aktuellen Stand prüfbereit. Bei betroffener Oberfläche gehören Vergleichsbilder zur Abnahme.
 
-Die bisherige Viererfolge samt Startwert ist eine Orientierung für die Planung. Passe Aufgaben und Umfang an Priorität, Risiken, Abhängigkeiten und verfügbare Zeit für Tests und Reviews an. Kann ein geprüftes Issue sinnvoll umgesetzt werden, starte den PR direkt im vereinbarten Auftrag. Leert sich die umsetzbare Warteschlange, prüfe den Bestand und fülle sie mit geeigneten Aufgaben auf.
+Die bisherige Viererfolge samt Startwert ist eine Orientierung für die Planung. Passe Aufgaben und Umfang an Priorität, Risiken, Abhängigkeiten und verfügbare Zeit für Tests und Reviews an. Kann ein geprüftes Issue sinnvoll umgesetzt werden und ist nach der [PR-Obergrenze](#offene-pull-requests-begrenzen) ein Platz frei, starte den PR direkt im vereinbarten Auftrag. Leert sich die umsetzbare Warteschlange, prüfe den Bestand und fülle sie mit geeigneten Aufgaben auf.
 
 | Planungssituation | Richtwert für geprüfte Issues | Richtwert für prüfbereite PRs |
 | --- | ---: | ---: |
