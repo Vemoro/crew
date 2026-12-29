@@ -1,0 +1,32 @@
+{
+  "revision": "76bb55b0d316dc76a7ba4355ceabc0a5ab17661f",
+  "source_sha256": "01489e7ccf7622d191628ac706db6710257c31e02dd2712807d7847ddad3e32d",
+  "source_date_epoch": 1798558390,
+  "image_created": "2026-12-29T15:33:10Z",
+  "runs": [
+    {
+      "id": "52553499182",
+      "digest": "sha256:6908c224ad221fa1ab81024ab53b5ea12a6c4dc61fcc51d437e8a6c50407ca87",
+      "nitro_output": {
+        "date": "2026-12-29T15:33:44.083Z",
+        "server_sha256": "888be003aee03820fd8539bed376d613d64ccc4d294bfa1c4360460a5bbce002"
+      }
+    },
+    {
+      "id": "52553897100",
+      "digest": "sha256:e59499aad6137c39390d9174a768c1ee6bd78df4bc9cc51a55f4e10f772f0937",
+      "nitro_output": {
+        "date": "2026-12-29T15:35:43.61Z",
+        "server_sha256": "cab81ff796efbe0c1fa0f4d398a285c1f89a1ef243d65e68b659fc7fe9eee9da"
+      }
+    }
+  ],
+  "layer_count": 14,
+  "changed_layer_positions": [
+    8,
+    11
+  ],
+  "identical_apk_and_bun": true,
+  "identical_vite_notices": true,
+  "final_apk_database_layer_position": 8
+}
