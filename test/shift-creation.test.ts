@@ -75,7 +75,8 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
   const invalidTitle = await post({ ...fields, title: ' ', pay: 'ungültig' });
   assert.equal(invalidTitle.status, 422);
   const titleCard = await invalidTitle.text();
-  const titleField = /<input\b[^>]*\bname="title"[^>]*>/.exec(affectedEvent(titleCard))?.[0] ?? '';
+  const shiftForm = /<form action="\/dispo\/schicht"[^]*?<\/form>/.exec(affectedEvent(titleCard))?.[0] ?? '';
+  const titleField = /<input\b[^>]*\bname="title"[^>]*>/.exec(shiftForm)?.[0] ?? '';
   assert.match(titleField, /aria-invalid="true"/);
   assert.match(titleField, /autofocus=""/);
   const invalid = await post({ ...fields, pay: 'ungültig' });
@@ -143,6 +144,6 @@ test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar
   const previous = (await pool.query('SELECT * FROM shifts')).rows;
   await migrate(pool);
   await migrate(pool);
-  assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows, previous.map(row => ({ ...row, draft_request: null, predecessor: null })));
+  assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows, previous.map(row => ({ ...row, draft_request: null, predecessor: null, locked_event_title: null })));
   assert.equal((await pool.query('SELECT revision FROM events')).rows[0].revision, 7);
 });

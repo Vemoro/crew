@@ -163,7 +163,9 @@ test('Schema 14 erhält vorhandene Einteilungen, Nachfolgetermine und Ist-Zeiten
   await migrate(pool);
   await migrate(pool);
   assert.equal(await schemaStatus(pool), 'ready');
-  assert.deepEqual(await snapshot(), before);
+  assert.deepEqual(await snapshot(), {
+    ...before, shifts: before.shifts.map((shift: Record<string, unknown>) => ({ ...shift, locked_event_title: null })),
+  });
   assert.deepEqual((await pool.query('SELECT unavailable_revision FROM people WHERE id=$1', [mira.id])).rows,
     [{ unavailable_revision: 1 }]);
   assert.equal((await pool.query('SELECT * FROM unavailable_days')).rowCount, 0);

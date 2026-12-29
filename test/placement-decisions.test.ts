@@ -110,7 +110,8 @@ test('Schema 12 erhält Einteilungen und Nachfolgetermine ohne rückgerechneten 
   await Promise.all([migrate(pool), migrate(pool)]);
   assert.equal((await ready()).status, 200);
   assert.deepEqual((await pool.query('SELECT * FROM responses')).rows, before);
-  assert.deepEqual((await pool.query('SELECT * FROM shifts ORDER BY id')).rows, shifts);
+  assert.deepEqual((await pool.query('SELECT * FROM shifts ORDER BY id')).rows,
+    shifts.map(shift => ({ ...shift, locked_event_title: null })));
   assert.deepEqual((await pool.query('SELECT id FROM placement_decisions')).rows, []);
   await pool.query('DROP TABLE placement_decisions');
   assert.equal((await ready()).status, 500);
