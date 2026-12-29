@@ -125,6 +125,11 @@ mv "$workspace/apk-layer-inventory.json" "$output/"
 python3 "$root/scripts/check-oci-bundle-notices.py" "$output/candidate.json" "$crew_image" \
   > "$workspace/bundle-license-notices.json"
 mv "$workspace/bundle-license-notices.json" "$output/"
+docker run --rm --pull never --network none --read-only --entrypoint bun \
+  -v "$root/scripts:/probe:ro" -v "$output:/evidence:ro" "$crew_image" \
+  /probe/read-oci-npm-notices.ts /evidence/candidate.json /evidence/crew-sbom.cdx.json "$crew_image" \
+  > "$workspace/npm-license-inventory.json"
+mv "$workspace/npm-license-inventory.json" "$output/"
 if [[ "${CREW_EXPORT_OCI_ARCHIVE:-}" == 1 ]]; then
   skopeo copy --src-tls-verify=false --preserve-digests --digestfile "$workspace/exported-digest" \
     "docker://$crew_image" "oci-archive:$output/crew.oci.tar"

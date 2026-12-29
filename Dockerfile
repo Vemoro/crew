@@ -3,7 +3,7 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY vite.config.ts tsconfig.json LICENSE ./
-COPY scripts/vite-oci-license-notices.ts ./scripts/
+COPY scripts/vite-oci-license-notices.ts scripts/oci-license-references.ts ./scripts/
 COPY src/ ./src/
 COPY public/ ./public/
 ARG CREW_BUILD_COMMIT

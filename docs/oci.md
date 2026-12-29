@@ -57,6 +57,8 @@ Für einen Rückweg über eine Schemaänderung stelle die Vorupdate-Sicherung in
 
 `bundle-license-notices.json` enthält die Lizenztexte der Vite-Bundles aus Client, SSR und Nitro. Der Container-Build legt diese Texte unter `/usr/share/licenses/crew/bundles/` im Image ab. Der Prüflauf liest sie aus dem gescannten Image per Digest, prüft die Vollständigkeit der Einträge und erfasst die Prüfsummen der drei Dateien. Nutze das Artefakt zusammen mit dem APK-Inventar, der Laufzeitangabe und der SBOM für die separate Herkunfts- und Lizenzabnahme.
 
+`npm-license-inventory.json` verknüpft die npm-Einträge aus der SBOM mit den installierten Paketmanifesten, dem Integritätswert aus `bun.lock` und den Prüfsummen der Lizenzdateien im geprüften Image. Die README-Texte für `pg-types` und `pgpass` werden gegen die zugeordneten Quellrevisionen geprüft. Beim nativen Rolldown-Paket verweist der Nachweis auf die Lizenzdateien des mitgelieferten Rolldown-Pakets und enthält die verifizierte Prüfsumme der nativen Datei. Fehlende oder widersprüchliche Nachweise lassen die Prüfung fehlschlagen.
+
 Wähle für eine Veröffentlichung eine neue vierteilige Crew-Version. Ein bereits veröffentlichter Git- oder Registry-Tag wird nicht wiederverwendet. Der PR-Lauf dient allein der Prüfung seines zusammengeführten Stands.
 
 Vor einer Veröffentlichung gelten die vollständige [Release-Abnahme](release-abnahme.md) und die ausdrückliche Maintainer-Freigabe. Prüfe SBOM, Lizenz- und Herkunftsnachweise aller enthaltenen Bestandteile, Quellverfügbarkeit und veröffentlichbare Inhalte. Der CI-Lauf besitzt ausschließlich Leserechte für die Release-Daten. Er schiebt kein Image in eine öffentliche Registry. Pull Requests und reguläre Prüfläufe geben nur den Prüfnachweis als Artefakt aus.
