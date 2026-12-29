@@ -99,12 +99,6 @@ check_crew_login "${compose[@]}"
 wait_for_crew "${restore[@]}"
 check_crew_login "${restore[@]}"
 
-if [[ "${CREW_EXPORT_OCI_ARCHIVE:-}" == 1 ]]; then
-  skopeo copy --src-tls-verify=false --preserve-digests --digestfile "$workspace/exported-digest" \
-    "docker://$crew_image" "oci-archive:$output/crew.oci.tar"
-  test "$(cat "$workspace/exported-digest")" = "$digest"
-  (cd "$output" && sha256sum crew.oci.tar > crew.oci.tar.sha256)
-fi
 cp "$workspace/scan/crew-sbom.cdx.json" "$output/"
 cp "$install" "$output/compose.release.yaml"
 (cd "$output" && sha256sum compose.release.yaml > compose.release.yaml.sha256)
@@ -125,4 +119,13 @@ print(json.dumps({
     "runtime": json.loads(Path(runtime).read_text()),
 }, indent=2))
 PYTHON
+python3 "$root/scripts/inventory-oci-apk.py" "http://$registry_address/v2/crew" \
+  "$output/candidate.json" "$output/crew-sbom.cdx.json" > "$workspace/apk-layer-inventory.json"
+mv "$workspace/apk-layer-inventory.json" "$output/"
+if [[ "${CREW_EXPORT_OCI_ARCHIVE:-}" == 1 ]]; then
+  skopeo copy --src-tls-verify=false --preserve-digests --digestfile "$workspace/exported-digest" \
+    "docker://$crew_image" "oci-archive:$output/crew.oci.tar"
+  test "$(cat "$workspace/exported-digest")" = "$digest"
+  (cd "$output" && sha256sum crew.oci.tar > crew.oci.tar.sha256)
+fi
 cat "$output/candidate.json"
