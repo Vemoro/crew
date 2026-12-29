@@ -1,0 +1,16 @@
+{
+  "crew_revision": "ed4b509e67527ff99d57d00265faee588f9924c3",
+  "crew_image_digest": "sha256:96de70a4c1b49407fb077edb43b43a7a5b7549621259f7fb6e6eff4527a2b4b5",
+  "crew_source_sha256": "cc38bbaa451371e6b6ffe1b1c35c3e450e8948750b90b6104e69c05759db68ba",
+  "webkit_revision": "d6375c72affe0f70222cdcb45012b10f0bf3a9d5",
+  "webkit_tree": "26b64acb953715409b4b484443baec30789eee75",
+  "workflow_run": "https://github.com/Vemoro/crew/actions/runs/52565880431",
+  "workflow_job": "https://github.com/Vemoro/crew/actions/runs/52565880431/job/162644883606",
+  "workflow_head": "6ad04a507755aa957a70c51de5c1fb57eec1d550",
+  "ordinary_shallow_fetch_without_blob_filter": true,
+  "git_connectivity_check_passed": true,
+  "checkout_verified": true,
+  "marker_patch_applied": true,
+  "full_workflow_conclusion": "failure",
+  "later_failure": "CMake link check could not find crtend.o"
+}
