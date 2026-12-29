@@ -1,0 +1,24 @@
+services:
+  crew:
+    ports: !reset []
+    healthcheck:
+      test: ["CMD", "bun", "-e", "if (!(await fetch('http://127.0.0.1:8080/ready')).ok) process.exit(1)"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    environment:
+      CREW_ORIGIN: ${CREW_ORIGIN:?Set the HTTPS origin of the demo}
+      CREW_TRUSTED_PROXY: ${CREW_TRUSTED_PROXY:?Set the proxy address in this demo network}
+    networks:
+      default:
+        aliases:
+          - ${CREW_DEMO_BACKEND_ALIAS:?Set the unique alias of this demo generation}
+
+networks:
+  default:
+    internal: true
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: ${CREW_DEMO_BACKEND_SUBNET:?Set an unused subnet for this demo generation}
+          ip_range: ${CREW_DEMO_BACKEND_POOL:?Set a dynamic address range excluding the fixed proxy address}

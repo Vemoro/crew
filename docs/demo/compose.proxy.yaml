@@ -1,0 +1,44 @@
+services:
+  proxy:
+    image: nginxinc/nginx-unprivileged@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+    entrypoint: [nginx]
+    command: [-c, /etc/crew-demo/nginx.conf, -g, "daemon off;"]
+    ports:
+      - target: 8443
+        published: "${CREW_DEMO_VISITOR_PORT:-8443}"
+        host_ip: ${CREW_DEMO_VISITOR_ADDRESS:-127.0.0.1}
+      - target: 9443
+        published: "${CREW_DEMO_PROBE_PORT:-9443}"
+        host_ip: 127.0.0.1
+    volumes:
+      - ./nginx-proxy.conf:/etc/crew-demo/nginx.conf:ro
+      - ./nginx-policy.conf:/etc/crew-demo/policy.conf:ro
+      - ./nginx-location.conf:/etc/crew-demo/location.conf:ro
+      - type: bind
+        source: ${CREW_DEMO_PROXY_CONFIG_DIR:?Set the directory holding route.conf}
+        target: /etc/crew-demo/active
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CREW_DEMO_TLS_DIR:?Set the protected certificate directory}
+        target: /etc/crew-demo/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      ingress: {}
+      generation_a:
+        ipv4_address: ${CREW_DEMO_PROXY_IP_A:?Set the proxy address in generation A}
+      generation_b:
+        ipv4_address: ${CREW_DEMO_PROXY_IP_B:?Set the proxy address in generation B}
+    restart: unless-stopped
+
+networks:
+  ingress: {}
+  generation_a:
+    external: true
+    name: ${CREW_DEMO_NETWORK_A:?Set the actual internal network name for generation A}
+  generation_b:
+    external: true
+    name: ${CREW_DEMO_NETWORK_B:?Set the actual internal network name for generation B}
