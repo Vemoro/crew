@@ -15,12 +15,32 @@ def inspect(image):
     return json.loads(docker("image", "inspect", image))[0]
 
 
-def runtime_base(dockerfile):
-    stages = re.findall(r"^FROM[ \t]+(\S+)", dockerfile.read_text(encoding="utf-8"), re.MULTILINE | re.IGNORECASE)
-    base = stages[-1] if stages else ""
-    if not re.fullmatch(r"oven/bun:[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z0-9.-]+)?@sha256:[0-9a-f]{64}", base):
-        raise ValueError("Das Bun-Laufzeitimage im Dockerfile braucht eine Version und einen festen Digest.")
-    return base
+def runtime_bases(dockerfile):
+    contents = dockerfile.read_text(encoding="utf-8")
+    bun_stage = re.search(r"^FROM (\S+) AS bun-base$", contents, re.MULTILINE)
+    base_stage = re.search(r"^FROM (\S+) AS chiseled-base$", contents, re.MULTILINE)
+    shell_stage = re.search(r"^FROM (\S+) AS shell-source$", contents, re.MULTILINE)
+    stages = re.findall(r"^FROM[ \t]+(\S+)", contents, re.MULTILINE)
+    bun = bun_stage[1] if bun_stage else ""
+    base = base_stage[1] if base_stage else ""
+    shell = shell_stage[1] if shell_stage else ""
+    if not re.fullmatch(r"oven/bun:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}", bun):
+        raise ValueError("Das Bun-Quellimage braucht eine Version und einen festen Digest.")
+    if stages[-1:] != ["chiseled-base"] or not re.fullmatch(
+        r"mcr\.microsoft\.com/dotnet/runtime-deps:[0-9.]+-noble-chiseled-extra@sha256:[0-9a-f]{64}", base,
+    ):
+        raise ValueError("Das Chiseled-Laufzeitimage braucht eine Version und einen festen Digest.")
+    if not re.fullmatch(r"ubuntu:24\.04@sha256:[0-9a-f]{64}", shell):
+        raise ValueError("Das Ubuntu-Quellimage für Dash braucht einen festen Digest.")
+    return base, bun, shell
+
+
+def bun_binary(image):
+    return json.loads(docker(
+        "run", "--rm", "--pull", "never", "--network", "none", "--read-only", "--entrypoint", "bun", image, "-e",
+        "const path = process.execPath; const binary = await Bun.file(path).arrayBuffer(); "
+        "console.log(JSON.stringify({path, sha256: Bun.SHA256.hash(binary, 'hex')}));",
+    ))
 
 
 def read_runtime(dockerfile, image):
@@ -30,22 +50,29 @@ def read_runtime(dockerfile, image):
     if image not in (candidate.get("RepoDigests") or []):
         raise ValueError("Die geladene Image-Referenz stimmt nicht mit dem Kandidaten-Digest überein.")
 
-    base = runtime_base(dockerfile)
+    base, bun_source, shell_source = runtime_bases(dockerfile)
     docker("pull", "--platform", "linux/amd64", base)
-    upstream = inspect(base)
-    base_layers = upstream["RootFS"]["Layers"]
+    base_layers = inspect(base)["RootFS"]["Layers"]
     if not base_layers or candidate["RootFS"]["Layers"][:len(base_layers)] != base_layers:
-        raise ValueError("Die Schichten des Kandidaten stimmen nicht mit dem gepinnten Bun-Basisimage überein.")
+        raise ValueError("Die Schichten des Kandidaten stimmen nicht mit dem gepinnten Chiseled-Basisimage überein.")
 
     run = ("run", "--rm", "--pull", "never", "--network", "none", "--read-only")
     version = docker(*run, "--entrypoint", "bun", image, "--version")
     reported_revision = docker(*run, "--entrypoint", "bun", image, "--revision")
-    checksum = docker(*run, "--entrypoint", "sh", image, "-c", 'sha256sum "$(command -v bun)"')
-    binary = re.fullmatch(r"([0-9a-f]{64})[ \t]+(/[^\n]+)", checksum)
-    if not binary:
-        raise ValueError("Die SHA-256-Prüfsumme der ausgeführten Bun-Datei fehlt.")
-    expected_version = base.split(":", 1)[1].split("@", 1)[0].split("-", 1)[0]
-    labels = upstream["Config"]["Labels"] or {}
+    docker("pull", "--platform", "linux/amd64", bun_source)
+    binary = bun_binary(image)
+    if binary != bun_binary(bun_source):
+        raise ValueError("Die ausgeführte Bun-Datei weicht vom gepinnten Bun-Quellimage ab.")
+    docker("pull", "--platform", "linux/amd64", shell_source)
+    dash_sha256 = docker(
+        *run, "--entrypoint", "bun", image, "-e",
+        "console.log(Bun.SHA256.hash(await Bun.file('/usr/bin/dash').arrayBuffer(), 'hex'));",
+    )
+    source_sha256 = docker(*run, "--entrypoint", "sha256sum", shell_source, "/usr/bin/dash").split()[0]
+    if dash_sha256 != source_sha256:
+        raise ValueError("Dash im Kandidaten weicht vom gepinnten Ubuntu-Quellimage ab.")
+    expected_version = bun_source.split(":", 1)[1].split("@", 1)[0]
+    labels = inspect(bun_source)["Config"]["Labels"] or {}
     source = "https://github.com/oven-sh/bun"
     upstream_revision = labels.get("org.opencontainers.image.revision", "")
     if version != expected_version:
@@ -61,8 +88,11 @@ def read_runtime(dockerfile, image):
         "version": version,
         "revision": upstream_revision,
         "base_image": base,
-        "binary_path": binary[2],
-        "binary_sha256": binary[1],
+        "bun_source_image": bun_source,
+        "dash_source_image": shell_source,
+        "dash_binary_sha256": dash_sha256,
+        "binary_path": binary["path"],
+        "binary_sha256": binary["sha256"],
         "source_url": f"{source}/tree/{upstream_revision}",
         "license_url": f"{source}/blob/{upstream_revision}/LICENSE.md",
     }
@@ -71,5 +101,5 @@ def read_runtime(dockerfile, image):
 if __name__ == "__main__":
     try:
         print(json.dumps(read_runtime(Path(sys.argv[1]), sys.argv[2]), indent=2))
-    except (ValueError, subprocess.CalledProcessError) as error:
+    except (ValueError, KeyError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error)) from error

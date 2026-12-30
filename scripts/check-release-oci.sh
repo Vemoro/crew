@@ -147,9 +147,9 @@ print(json.dumps({
     "runtime": json.loads(Path(runtime).read_text()),
 }, indent=2))
 PYTHON
-python3 "$root/scripts/inventory-oci-apk.py" "http://$registry_address/v2/crew" \
-  "$output/candidate.json" "$output/crew-sbom.cdx.json" > "$workspace/apk-layer-inventory.json"
-mv "$workspace/apk-layer-inventory.json" "$output/"
+python3 "$root/scripts/inventory-oci-dpkg.py" "http://$registry_address/v2/crew" \
+  "$output/candidate.json" "$output/crew-sbom.cdx.json" > "$workspace/dpkg-layer-inventory.json"
+mv "$workspace/dpkg-layer-inventory.json" "$output/"
 python3 "$root/scripts/check-oci-bundle-notices.py" "$output/candidate.json" "$crew_image" \
   > "$workspace/bundle-license-notices.json"
 mv "$workspace/bundle-license-notices.json" "$output/"
@@ -158,9 +158,9 @@ docker run --rm --pull never --network none --read-only --entrypoint bun \
   /probe/read-oci-npm-notices.ts /evidence/candidate.json /evidence/crew-sbom.cdx.json "$crew_image" \
   > "$workspace/npm-license-inventory.json"
 mv "$workspace/npm-license-inventory.json" "$output/"
-python3 "$root/scripts/check-oci-alpine-data.py" "$output/candidate.json" "$crew_image" \
-  > "$workspace/alpine-data-inventory.json"
-mv "$workspace/alpine-data-inventory.json" "$output/"
+python3 "$root/scripts/check-oci-system-data.py" "$output/candidate.json" "$crew_image" \
+  > "$workspace/system-data-inventory.json"
+mv "$workspace/system-data-inventory.json" "$output/"
 bash "$root/scripts/check-oci-demo.sh" "$source_dir" "$crew_image" "$workspace/oci-demo-smoke.json"
 python3 - "$output/candidate.json" "$workspace/oci-demo-smoke.json" > "$output/oci-demo-smoke.json" <<'PYTHON'
 import json

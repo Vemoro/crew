@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inventory package versions from APK databases in an OCI image's layers."""
+"""Inventory Debian package versions across the verified layers of a Crew image."""
 
 import argparse
 import gzip
@@ -9,7 +9,7 @@ import re
 import subprocess
 import tarfile
 from pathlib import Path, PurePosixPath
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
 
@@ -20,7 +20,7 @@ LAYER_TYPES = {
     "application/vnd.oci.image.layer.v1.tar+gzip",
     "application/vnd.docker.image.rootfs.diff.tar.gzip",
 }
-DATABASE = PurePosixPath("lib/apk/db/installed")
+DATABASE = PurePosixPath("var/lib/dpkg/status")
 DATABASE_LIMIT = 16 * 1024 * 1024
 REMOVALS = {
     path.with_name(".wh." + path.name)
@@ -83,38 +83,11 @@ def json_blob(opener, url, descriptor):
     return json.loads(body)
 
 
-def layer_entry(archive, entry, path, contents=None):
-    fingerprint = {
-        "path": str(path),
-        "type": entry.type.decode("ascii"),
-        "mode": entry.mode,
-        "uid": entry.uid,
-        "gid": entry.gid,
-        "mtime": entry.mtime,
-        "size": entry.size,
-    }
-    if entry.pax_headers:
-        encoded = json.dumps(entry.pax_headers, sort_keys=True).encode()
-        fingerprint["pax_sha256"] = hashlib.sha256(encoded).hexdigest()
-    if entry.islnk() or entry.issym():
-        fingerprint["target"] = entry.linkname
-    elif contents is not None:
-        fingerprint["sha256"] = hashlib.sha256(contents).hexdigest()
-    elif entry.isfile():
-        checksum = hashlib.sha256()
-        with archive.extractfile(entry) as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                checksum.update(block)
-        fingerprint["sha256"] = checksum.hexdigest()
-    return fingerprint
-
-
-def apk_changes(opener, url, descriptor, diff_id, inspect_files=False):
+def layer_changes(opener, url, descriptor, diff_id):
     if descriptor["mediaType"] not in LAYER_TYPES:
         raise ValueError(f"Nicht unterstütztes Layer-Format: {descriptor['mediaType']}")
     removed = False
     database = None
-    entries = []
     with get(opener, url, "blobs", descriptor["digest"]) as response:
         blob = CheckedBlob(response, descriptor["digest"], descriptor["size"])
         stream = gzip.GzipFile(fileobj=blob) if descriptor["mediaType"].endswith("gzip") else blob
@@ -125,69 +98,89 @@ def apk_changes(opener, url, descriptor, diff_id, inspect_files=False):
                 if path in REMOVALS:
                     removed = True
                 if path in DATABASE.parents and not entry.isdir():
-                    raise ValueError(f"Unerwarteter Typ für APK-Datenbankpfad: {entry.name}")
-                if path != DATABASE:
-                    if inspect_files:
-                        entries.append(layer_entry(archive, entry, path))
-                    continue
-                if database is not None or not entry.isfile() or entry.size > DATABASE_LIMIT:
-                    raise ValueError("Unerwarteter APK-Datenbankeintrag im Image-Layer")
-                with archive.extractfile(entry) as entry_stream:
-                    database = entry_stream.read()
-                if inspect_files:
-                    entries.append(layer_entry(archive, entry, path, database))
+                    raise ValueError(f"Unerwarteter Typ für dpkg-Datenbankpfad: {entry.name}")
+                if path == DATABASE:
+                    if database is not None or not entry.isfile() or not 0 < entry.size <= DATABASE_LIMIT:
+                        raise ValueError("Unerwarteter dpkg-Datenbankeintrag im Image-Layer")
+                    with archive.extractfile(entry) as entry_stream:
+                        database = entry_stream.read()
         changeset.verify()
         blob.verify()
-    return removed, database, entries
+    return removed, database
 
 
-def apk_packages(database):
+def installed_packages(database):
     result = {}
-    fields = {"P": "name", "V": "version", "A": "architecture", "L": "license", "o": "origin", "c": "aports_commit"}
-    for stanza in re.split(r"\n[ \t]*\n", database.decode("utf-8").replace("\r\n", "\n").strip()):
+    keys = {"Package", "Version", "Architecture", "Status", "Source"}
+    for stanza in re.split(r"\n(?:[ \t]*\n)+", database.decode("utf-8").replace("\r\n", "\n").strip()):
         record = {}
         for line in stanza.splitlines():
             key, _, value = line.partition(":")
-            if key in fields:
-                if fields[key] in record:
-                    raise ValueError(f"Doppeltes Feld im APK-Datensatz: {fields[key]}")
-                record[fields[key]] = value
-        if not record.get("name") or not record.get("version") or record["name"] in result:
-            raise ValueError("Ungültiger oder doppelter APK-Paketeintrag")
-        result[record["name"]] = record
-    return sorted(result.values(), key=lambda record: record["name"])
+            if key in keys:
+                if key in record:
+                    raise ValueError(f"Doppeltes Feld in der dpkg-Datenbank: {key}")
+                record[key] = value.strip()
+        # Chisel records extracted packages in a status file without dpkg's Status field.
+        status = record.get("Status", "install ok installed").split()
+        if len(status) != 3:
+            raise ValueError("Ungültiger dpkg-Paketstatus")
+        if status[2] != "installed":
+            continue
+        name, version, architecture = (record.get(field) for field in ("Package", "Version", "Architecture"))
+        if not all((name, version, architecture)) or (name, architecture) in result:
+            raise ValueError("Ungültiger oder doppelter dpkg-Paketeintrag")
+        source = re.fullmatch(r"([^\s()]+)(?:\s+\(([^\s()]+)\))?", record.get("Source", name))
+        if not source:
+            raise ValueError(f"Ungültiges dpkg-Quellpaket: {name}")
+        result[name, architecture] = {
+            "name": name, "version": version, "architecture": architecture,
+            "source_name": source[1], "source_version": source[2] or version,
+        }
+    return [result[key] for key in sorted(result)]
 
 
-def apk_identities(packages):
-    return {(record["name"], record["version"]) for record in packages}
+def package_identities(packages):
+    return {(record["name"], record["version"], record["architecture"]) for record in packages}
 
 
-def sbom_apk_identities(sbom):
-    return {
-        (component["name"], component["version"])
-        for component in sbom["components"]
-        if component.get("purl", "").startswith("pkg:apk/")
-    }
+def sbom_deb_identities(sbom):
+    identities = set()
+    for component in sbom["components"]:
+        purl = component.get("purl", "")
+        if not purl.startswith("pkg:deb/"):
+            continue
+        architectures = parse_qs(urlsplit(purl).query, keep_blank_values=True).get("arch", [])
+        if len(architectures) != 1 or not architectures[0]:
+            raise ValueError(f"Debian-SBOM-Paket ohne eindeutige Architektur: {component['name']}")
+        identities.add((component["name"], component["version"], architectures[0]))
+    return identities
 
 
-def layer_packages(opener, url, layers, diff_ids, base_layer_count, upgrade_positions):
+def layer_packages(opener, url, layers, diff_ids, base_layer_count):
     snapshots = []
     current = []
     base = []
-    upgrade_layers = []
+    dash_added = False
     for index, (layer, diff_id) in enumerate(zip(layers, diff_ids, strict=True)):
-        inspected = index in upgrade_positions
-        removed, database, entries = apk_changes(opener, url, layer, diff_id, inspected)
+        removed, database = layer_changes(opener, url, layer, diff_id)
+        if index >= base_layer_count and removed:
+            raise ValueError("Eine Crew-Schicht entfernt die Paketdatenbank des Chiseled-Basisimages")
         if database is not None or removed:
-            current = apk_packages(database) if database is not None else []
+            current = installed_packages(database) if database is not None else []
             snapshots.append({"layer": layer["digest"], "packages": current})
+            if index >= base_layer_count:
+                retained = [record for record in current if record["name"] != "dash"]
+                added = [record for record in current if record["name"] == "dash"]
+                if dash_added or retained != base or len(added) != 1 or added[0]["architecture"] != "amd64":
+                    raise ValueError("Die Crew-Schicht muss zur Paketdatenbank ausschließlich Dash hinzufügen")
+                dash_added = True
         if index + 1 == base_layer_count:
             base = current
-        if inspected:
-            upgrade_layers.append({"layer": layer["digest"], "position": index + 1, "entries": entries})
     if not base or not current:
-        raise ValueError("APK-Paketdatenbank fehlt im Basisimage oder Kandidaten")
-    return snapshots, base, current, upgrade_layers
+        raise ValueError("dpkg-Paketdatenbank fehlt im Basisimage oder Kandidaten")
+    if not dash_added:
+        raise ValueError("Dash fehlt im Paketnachweis des Kandidaten")
+    return snapshots, base, current
 
 
 def inventory(opener, url, candidate, base, sbom):
@@ -209,30 +202,23 @@ def inventory(opener, url, candidate, base, sbom):
     base_count = len(base_diff_ids)
     if not base_count or len(diff_ids) != len(layers) or diff_ids[:base_count] != base_diff_ids:
         raise ValueError("OCI-Image enthält die gepinnten Basis-Layer nicht in der erwarteten Reihenfolge")
-    history = [entry for entry in config["history"] if not entry.get("empty_layer")]
-    upgrade_positions = {
-        index for index, entry in enumerate(history)
-        if index >= base_count and "apk upgrade --no-cache" in entry.get("created_by", "")
-    } if len(history) == len(layers) else set()
-    snapshots, base_packages, installed, upgrade_layers = layer_packages(
-        opener, url, layers, diff_ids, base_count, upgrade_positions,
-    )
-    installed_identities = apk_identities(installed)
-    if installed_identities != sbom_apk_identities(sbom):
-        raise ValueError("Installierte APK-Stände weichen von der SBOM des Kandidaten ab")
-    all_identities = set().union(*(apk_identities(snapshot["packages"]) for snapshot in snapshots))
+    snapshots, base_packages, installed = layer_packages(opener, url, layers, diff_ids, base_count)
+    installed_identities = package_identities(installed)
+    if installed_identities != sbom_deb_identities(sbom):
+        raise ValueError("Installierte Debian-Paketstände weichen von der SBOM des Kandidaten ab")
+    all_identities = set().union(*(package_identities(snapshot["packages"]) for snapshot in snapshots))
     return {
         **candidate,
         "base_image_digest": base_digest,
         "base_layer_count": base_count,
-        "apk_upgrade_layers": upgrade_layers,
+        "package_format": "deb",
         "layers": [layer["digest"] for layer in layers],
-        "apk_database_snapshots": snapshots,
+        "dpkg_database_snapshots": snapshots,
         "base_packages": base_packages,
         "installed_packages": installed,
         "only_in_earlier_layers": [
-            {"name": name, "version": version}
-            for name, version in sorted(all_identities - installed_identities)
+            {"name": name, "version": version, "architecture": architecture}
+            for name, version, architecture in sorted(all_identities - installed_identities)
         ],
     }
 
@@ -260,7 +246,7 @@ def main():
             json.loads(sbom),
         )
     except (EOFError, OSError, KeyError, ValueError, tarfile.TarError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f"APK-Layerinventar fehlgeschlagen: {error}\n")
+        parser.exit(1, f"dpkg-Layerinventar fehlgeschlagen: {error}\n")
     print(json.dumps(report, indent=2))
 
 

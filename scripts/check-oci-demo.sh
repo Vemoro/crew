@@ -143,12 +143,24 @@ bash "$config/render-route.sh" crew-b "$generation_b" > "$workspace/active/route
 chmod 644 "$workspace/active/route.next"
 mv "$workspace/active/route.next" "$workspace/active/route.conf"
 proxy exec -T proxy nginx -t -c /etc/crew-demo/nginx.conf
+workers=$(proxy exec -T proxy sh -ec '
+  read -r master < /tmp/crew-demo-nginx.pid
+  cat "/proc/$master/task/$master/children"
+')
+read -r -a old_workers <<< "$workers"
+(( ${#old_workers[@]} > 0 ))
 proxy exec -T proxy nginx -s reload -c /etc/crew-demo/nginx.conf
+# A graceful reload briefly lets old and new workers handle independent connections.
+drained=false
 for attempt in {1..10}; do
-  "${probe[@]}" --fail -b "$workspace/a.cookie" "$origin/" > "$workspace/after-switch.html"
-  if grep -q 'Personalportal ausprobieren' "$workspace/after-switch.html"; then break; fi
+  if proxy exec -T proxy sh -ec 'for pid do test ! -d "/proc/$pid" || exit 1; done' sh "${old_workers[@]}"; then
+    drained=true
+    break
+  fi
   sleep 1
 done
+test "$drained" = true
+"${probe[@]}" --fail -b "$workspace/a.cookie" "$origin/" > "$workspace/after-switch.html"
 grep -q 'Personalportal ausprobieren' "$workspace/after-switch.html"
 login_and_check "$workspace/b.cookie"
 expect_status 503 "${public_client[@]}" "$origin/"

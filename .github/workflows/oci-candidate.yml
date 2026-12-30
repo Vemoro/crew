@@ -7,6 +7,7 @@ on:
       - 'Dockerfile'
       - '.dockerignore'
       - 'LICENSE'
+      - 'licenses/oci/**'
       - 'package.json'
       - 'bun.lock'
       - 'vite.config.ts'
@@ -17,9 +18,9 @@ on:
       - 'scripts/seed-demo-preview.ts'
       - 'scripts/check-release-oci.sh'
       - 'scripts/check-oci-runtime.py'
-      - 'scripts/check-oci-alpine-data.py'
+      - 'scripts/check-oci-system-data.py'
       - 'scripts/check-oci-bundle-notices.py'
-      - 'scripts/inventory-oci-apk.py'
+      - 'scripts/inventory-oci-dpkg.py'
       - 'scripts/oci-license-references.ts'
       - 'scripts/oci-build-times.ts'
       - 'scripts/read-oci-npm-notices.ts'
@@ -117,10 +118,10 @@ jobs:
             ${{ runner.temp }}/crew-oci/compose.release.yaml
             ${{ runner.temp }}/crew-oci/compose.release.yaml.sha256
             ${{ runner.temp }}/crew-oci/crew-sbom.cdx.json
-            ${{ runner.temp }}/crew-oci/apk-layer-inventory.json
+            ${{ runner.temp }}/crew-oci/dpkg-layer-inventory.json
             ${{ runner.temp }}/crew-oci/bundle-license-notices.json
             ${{ runner.temp }}/crew-oci/npm-license-inventory.json
-            ${{ runner.temp }}/crew-oci/alpine-data-inventory.json
+            ${{ runner.temp }}/crew-oci/system-data-inventory.json
             ${{ runner.temp }}/crew-oci/oci-demo-smoke.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v7.0.2
