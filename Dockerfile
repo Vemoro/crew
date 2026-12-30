@@ -17,7 +17,8 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --production --frozen-lockfile --omit=optional
 RUN --mount=from=build,source=/app/.output,target=/compiled \
-    test -z "$(find node_modules /compiled -type f \( -name 'rolldown-binding.*.node' -o -name 'lightningcss.*.node' \) -print)"
+    bindings=$(find node_modules /compiled \( -name 'rolldown-binding.*.node' -o -name 'lightningcss.*.node' \) -print) \
+    && test -z "$bindings"
 
 FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled-extra@sha256:d5e30511cfb6103e0c80c1dd6b6e011e29c9da7e6a553b57c5ce71fc03945654 AS chiseled-base
 
