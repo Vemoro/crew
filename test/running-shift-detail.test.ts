@@ -34,7 +34,7 @@ test('Eigene laufende Schichten behalten einen lesenden Detailzugriff bis zum En
   const timezone='Europe/Berlin';
   const formContext='synthetic-form-context';
   const warning = /Fehlende geprüfte Nachweise: [Ff]unk<\/p><a href="\/#profil">Qualifikationen ansehen/;
-  const view=(person: typeof owner,id: number,time: string) => shiftView(db,person,id,timezone,formContext,undefined,time);
+  const view=(person: typeof owner,id: number,time: string) => shiftView(db,person,id,timezone,formContext,{ readingTime: time });
   const before = await view(owner,11,microsecondBefore(startMillis));
   assert.match(before ?? '', /Meine Antworten/);
   assert.match(before ?? '', /Vor der Einteilung erforderlich<\/h2><p>funk/);
