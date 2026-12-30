@@ -148,7 +148,8 @@ function QualificationReview({ qualification, formContext, staffFilter }: { qual
 export function Requests({ entries, actions }: { entries: QualificationRequest[]; actions?: (request: QualificationRequest, index: number) => ReactNode }) {
   return entries.length ? <ul className="items">{entries.map((request,index) => <li key={request.name}><strong>{request.name}</strong>
     <Status state={request.state === 'withdrawn' ? 'request_withdrawn' : request.state}/>
-    <p className="preserve">{request.note}</p>{actions?.(request,index)}</li>)}</ul> : null;
+    <p className="preserve">{request.note}</p>{request.pdf_required && <p>PDF erforderlich</p>}
+    {actions?.(request,index)}</li>)}</ul> : null;
 }
 
 export function page({ user, formContext = '', registrationOpen = true, adminSectionPath, demo = false, title, children }: {

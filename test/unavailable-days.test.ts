@@ -139,7 +139,8 @@ test('Schema 14 erhält vorhandene Einteilungen, Nachfolgetermine und Ist-Zeiten
   t.after(close);
   await pool.query(`DROP TABLE unavailable_days;
     ALTER TABLE people DROP COLUMN unavailable_revision;
-    DELETE FROM crew_schema WHERE version=14`);
+    ALTER TABLE qualification_requests DROP COLUMN pdf_required;
+    DELETE FROM crew_schema WHERE version>=14`);
   const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', 'synthetic-schema-14');
   await pool.query("UPDATE people SET availability='Wochenenden' WHERE id=$1", [mira.id]);
   await pool.query(`INSERT INTO events(id,title,location) VALUES (10,'Stadtfest','Musterhalle');

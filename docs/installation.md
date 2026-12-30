@@ -102,6 +102,10 @@ Schema 14 ergänzt nicht verfügbare Tage im Personalprofil. Die vorhandene typi
 
 Für den Rückweg auf Schema 13 sperre den Zugriff und sichere den aktuellen Schema-14-Bestand getrennt. Stelle die Vorupdate-Sicherung auf einem getrennten Ziel mit der passenden Schema-13-Anwendung wieder her. Kläre vor Freigabe mit der Dispo, wie die seit dem Update erfassten und entfernten Tage geschützt berücksichtigt werden. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 15 ergänzt die optionale PDF-Pflicht für Nachforderungen. Vorhandene Nachforderungen bleiben ohne PDF-Pflicht. Wähle nach erfolgreichem `/ready` in der Dispo für ein synthetisches Poolprofil **PDF erforderlich**. Sende die Einreichung im Personalportal ohne Datei ab. Der Feldfehler erscheint und die Aufgabe bleibt auf **Nachweis angefordert**. Nach dem Absenden mit einer gültigen PDF wechselt sie auf **In Prüfung**.
+
+Für den Rückweg sperre den Zugriff und sichere den aktuellen Bestand getrennt. Stelle auf einem getrennten Ziel die Vorupdate-Sicherung mit dem dazugehörenden älteren Crew-Stand wieder her. Nach einem Update von Schema 14 gehört dazu der gesicherte Schema-14-Stand. Bei einem direkten Update von Crew 0.1.3.0 gehört dazu der gesicherte Schema-10-Stand. Ältere Stände kennen die PDF-Pflicht nicht. Gleiche mit der Dispo vor der Freigabe ab, welche Nachforderungen und Dateien sich seit der Sicherung geändert haben. Verwende für einen Einladungsvergleich mit der Schema-15-Quelle das Werkzeug aus einem Schema-15-Stand. [Sicherung und Wiederherstellung](sicherung.md)
+
 ### Wechsel zwischen 0.1.2.0 und 0.1.3.0
 
 Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennung. Verwende dieselbe Kennung beim neuen Quellstand mit `-p`. Übernimm die bisherige Betriebsumgebung einschließlich `.env` oder `--env-file`, gegebenenfalls vorhandene Compose-Ergänzungen und dasselbe PostgreSQL-Volume. Der Standard-Projektname kann sich beim Entpacken in ein neues Verzeichnis ändern.

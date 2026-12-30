@@ -299,7 +299,8 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
         path === '/dispo/nachweis' ? 1 : 0, localCalendarDate(new Date(), timezone)), form.get('personalfilter'));
     case '/dispo/nachforderung': {
       const person = id(form, 'person');
-      await requestQualification(db, person, newQualificationName(form.get('name')), field(form, 'note', 1000));
+      await requestQualification(db, person, newQualificationName(form.get('name')), field(form, 'note', 1000),
+        form.get('pdfRequired') === 'yes');
       return `/dispo#person-${person}`;
     }
     case '/dispo/nachforderung-zuruecknehmen': {

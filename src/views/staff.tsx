@@ -3,6 +3,7 @@ import type { Person } from '../server/auth';
 import { isCalendarDate, localCalendarDate } from '../server/calendar';
 import { readDatabaseTime, rows, type Query } from '../server/db';
 import { replyFormRevision } from '../server/forms';
+import { qualificationName } from '../server/inputs';
 import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, type PortalShift, type Shift, type Requirement } from '../server/planning';
 import { portalShifts, hasPortalHistory } from '../server/staff-shifts';
 import { offerLabel, personalHistoryPath, portalShiftStatus, ReplyStatus, ResponseShiftLink, ShiftList } from './staff-responses';
@@ -43,7 +44,7 @@ export function authView(path: string, registrationOpen: boolean, details?: {
 
 const qualificationSelect = `SELECT id,person,name,valid_until,verified,revision,evidence IS NOT NULL AS has_evidence
   FROM qualifications`;
-const requestSelect = 'SELECT name,note,state,revision FROM qualification_requests';
+const requestSelect = 'SELECT name,note,state,revision,pdf_required FROM qualification_requests';
 
 async function loadQualifications(db: Query, person: number) {
   return rows<Qualification>(db, `${qualificationSelect} WHERE person=$1 ORDER BY name`, [person]);
@@ -84,8 +85,8 @@ function AvailabilityForm({ user, formContext, conflict }: { user: Person; formC
   </Form>;
 }
 
-function Profile({ user, qualifications, today, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestKey, requestMissing, legacy, legacyMissing, availabilityConflict, unavailable, demo }: ProfileOptions & {
-  user: Person; qualifications: Qualification[]; today: string; requestName?: string; requestKey?: string; requestMissing?: boolean; legacy?: ShiftQualification; legacyMissing?: boolean; unavailable: ReactNode;
+function Profile({ user, qualifications, today, formContext, evidenceFailure, qualificationError, replacementId, requestName, requestKey, requestMissing, legacy, legacyMissing, pdfRequired, availabilityConflict, unavailable, demo }: ProfileOptions & {
+  user: Person; qualifications: Qualification[]; today: string; requestName?: string; requestKey?: string; requestMissing?: boolean; legacy?: ShiftQualification; legacyMissing?: boolean; pdfRequired?: boolean; unavailable: ReactNode;
 }) {
   const failedReplacement = evidenceFailure?.form.get('qualification');
   const replacement = qualifications.find(entry => entry.id === replacementId && (!failedReplacement ||
@@ -99,12 +100,14 @@ function Profile({ user, qualifications, today, formContext, evidenceFailure, qu
     <Alert focus id="nachweis-hinweis" message={stale ? 'Der Nachweis hat sich geändert. Öffne den aktuellen Nachweis erneut.' : qualificationError}/>
     {user.status === 'rejected' && requestMissing && <Alert message="Diese Nachforderung ist nicht verfügbar."/>}
     {!demo && user.status !== 'rejected' && <QualificationForm formContext={formContext} evidenceFailure={stale ? undefined : evidenceFailure}
-      replacement={replacement} requestName={requestName} requestKey={requestKey} requestMissing={requestMissing} legacy={legacy} legacyMissing={legacyMissing}/>}
+      replacement={replacement} requestName={requestName} requestKey={requestKey} requestMissing={requestMissing}
+      legacy={legacy} legacyMissing={legacyMissing}
+      pdfRequired={pdfRequired && !requestMissing && !legacyMissing && (!stale || Boolean(requestName || legacy))}/>}
   </Box>;
 }
 
-function QualificationForm({ formContext, evidenceFailure, replacement, requestName, requestKey, requestMissing, legacy, legacyMissing }: {
-  formContext: string; evidenceFailure?: EvidenceFailure; replacement?: Qualification; requestName?: string; requestKey?: string; requestMissing?: boolean; legacy?: ShiftQualification; legacyMissing?: boolean;
+function QualificationForm({ formContext, evidenceFailure, replacement, requestName, requestKey, requestMissing, legacy, legacyMissing, pdfRequired }: {
+  formContext: string; evidenceFailure?: EvidenceFailure; replacement?: Qualification; requestName?: string; requestKey?: string; requestMissing?: boolean; legacy?: ShiftQualification; legacyMissing?: boolean; pdfRequired?: boolean;
 }) {
   const nameError = evidenceFailure?.field === 'name' ? evidenceFailure.message : undefined;
   const fixedName = requestName ?? legacy?.name;
@@ -126,7 +129,7 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
         <Hidden name="qualification" value={replacement.id}/><Hidden name="revision" value={replacement.revision}/></> : <>
         <h3>Qualifikation einreichen</h3>
         <Field title="Bezeichnung" error={nameError}>{control => <input {...control} name="name" maxLength={fixedName ? undefined : qualificationNameLimit} required
-          autoFocus={Boolean(nameError || fixedName)} readOnly={Boolean(fixedName)}
+          autoFocus={Boolean(nameError || (fixedName && !dateError && !fileError))} readOnly={Boolean(fixedName)}
           defaultValue={fixedName ?? valueOf(evidenceFailure?.form, 'name')}/>}</Field></>}
       {invalidExpiry && <p className="preserve"><strong>Ungültiges Ablaufdatum</strong> · {replacement.valid_until}</p>}
       <Field title={invalidExpiry ? 'Gültig bis' : 'Gültig bis (optional)'}
@@ -135,10 +138,11 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
           defaultValue={isCalendarDate(expiry) ? expiry : ''}/>}</Field>
       {invalidExpiry && <Field title="Unbegrenzt">{control => <input {...control} name="unlimitedExpiry" type="checkbox" value="yes"
         defaultChecked={valueOf(evidenceFailure?.form, 'unlimitedExpiry') === 'yes'}/>}</Field>}
-      {replacement?.has_evidence && <Field title="Vorhandene PDF behalten">{control =>
+      {replacement?.has_evidence && !pdfRequired && <Field title="Vorhandene PDF behalten">{control =>
         <input {...control} type="checkbox" name="keepEvidence" value="yes"
           defaultChecked={valueOf(evidenceFailure?.form, 'keepEvidence') === 'yes'}/>}</Field>}
-      <Field title="Nachweis als PDF" hint={replacement?.has_evidence ? 'Wähle hier eine neue PDF bis 2 MB, wenn du die Datei ersetzen möchtest.' : 'Optional, bis 2 MB.'} error={fileError}>{control =>
+      <Field title="Nachweis als PDF" hint={pdfRequired ? 'Für diese Nachforderung ist eine neue PDF bis 2 MB erforderlich.'
+        : replacement?.has_evidence ? 'Wähle hier eine neue PDF bis 2 MB, wenn du die Datei ersetzen möchtest.' : 'Optional, bis 2 MB.'} error={fileError}>{control =>
         <div className="file-picker">
           <input {...control} name="evidence" type="file" accept="application/pdf" autoFocus={Boolean(fileError)}/>
           <div className="file-picker-control" hidden>
@@ -146,7 +150,8 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
             <span className="muted" role="status">Keine Datei ausgewählt</span>
           </div>
         </div>}</Field>
-      {dateError && <p className="muted">Wenn du eine PDF einreichen möchtest, wähle sie vor dem erneuten Absenden aus.</p>}
+      {dateError && <p className="muted">{pdfRequired ? 'Wähle die erforderliche PDF vor dem erneuten Absenden aus.'
+        : 'Wenn du eine PDF einreichen möchtest, wähle sie vor dem erneuten Absenden aus.'}</p>}
       {replacement && <div data-confirm-fallback><Field title="Ich bestätige die Änderungen am Nachweis.">{control =>
         <input {...control} type="checkbox" name="confirmReplacement" value="yes" required/>}</Field></div>}
       {replacement && <p><a href="/#profil">Zurück zum Profil</a></p>}
@@ -208,6 +213,10 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
   const legacyMissing = legacyRef !== undefined && !legacy;
   const selectedName = requestName ?? legacy?.name;
   const requestedProof = selectedName ? qualifications.find(entry => entry.name === selectedName) : undefined;
+  const proofName = selectedName ?? qualifications.find(entry => entry.id === profileOptions.replacementId)?.name
+    ?? qualificationName(valueOf(profileOptions.evidenceFailure?.form, 'name'));
+  const pdfRequired = requests.some(request => request.name === proofName && request.pdf_required
+    && (request.state === 'open' || request.state === 'submitted' || request.state === 'replacement_required'));
   const currentAssignments = responses.filter(shift => shift.ends_in_future && portalShiftStatus(shift) === 'assigned');
   const upcoming = currentAssignments.filter(shift => shift.starts_in_future);
   const open = shifts.filter(shift => shift.offered && (shift.reply_status === null || !['assigned','interested'].includes(portalShiftStatus(shift))));
@@ -250,7 +259,7 @@ export async function staffHome(db: Query, user: Person, timezone: string, profi
     <Profile user={user} qualifications={qualifications} today={today} unavailable={unavailable} demo={demo} {...options}
       evidenceFailure={requestMissing || legacyMissing ? undefined : profileOptions.evidenceFailure}
       replacementId={requestMissing || legacyMissing ? undefined : requestedProof?.id ?? profileOptions.replacementId}
-      requestName={requestName} requestKey={requestMissing ? undefined : requestKey} requestMissing={requestMissing} legacy={legacy} legacyMissing={legacyMissing}/></> });
+      requestName={requestName} requestKey={requestMissing ? undefined : requestKey} requestMissing={requestMissing} legacy={legacy} legacyMissing={legacyMissing} pdfRequired={pdfRequired}/></> });
 }
 
 function ProofTasks({ requests, qualifications, formContext, reviewNote, tasks, timezone, demo }: {
