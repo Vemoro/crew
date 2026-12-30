@@ -1,9 +1,9 @@
 {
-  "crew_revision": "cb550d4bfbb6587f06c5aa338eb2e3b628c20db6",
-  "oci_digest": "sha256:b8729976592cfb18a9e30b738f543e062a834c1b779e85694ecfe2ba1a4486f5",
-  "crew_source_sha256": "bab050d21c2db3758001dd905b58f08d360a3ba7b1737b8763317886d44a8c0b",
+  "crew_revision": "3f625e93dd14a3971b1a26e2c9ad34cc2f13548d",
+  "oci_digest": "sha256:95d9c7654426c50ede4fdc4c5b63e5e107d18385db38440293f64470c61675ac",
+  "crew_source_sha256": "7691fcf4a59b8b679e5fb6b7462c8f47cae42f2b1402349c7a55c279f808fcbc",
   "bun_revision": "a7733435cf40429e3b35c36072769df2052b80f1",
-  "bun_binary_sha256": "cf5d285ddbe256785a5121a3c113191a6b577504976374c7cfd5aedca609b720",
+  "bun_binary_sha256": "f05d28a3862f4b84395c7fa32480b835dd47482e80b7e7a49a115227f0c06083",
   "cargo_lock_sha256": "e50fc1503af23002906856add618fb9b921a94573c9905d6b2d06a7851096860",
   "scope": "These are checksum-pinned source inputs. Some Cargo registry entries are build, test, or platform inputs.",
   "files": [

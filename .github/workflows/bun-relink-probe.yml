@@ -1,7 +1,7 @@
-name: 'Crew #434 Empfängerbuild aus Bauquellenarchiven prüfen'
+name: 'Crew #434 glibc-Empfängerbuild prüfen'
 on:
   push:
-    branches: [probe/crew-434-bun-recipient-build]
+    branches: [probe/crew-434-bun-glibc-recipient]
 permissions:
   contents: read
 concurrency:
@@ -34,15 +34,15 @@ jobs:
           docker run --rm --cpus=3 --memory=12g --memory-swap=12g \
             --mount "type=bind,src=$scratch/archives,dst=/work/archives,readonly" \
             --mount "type=bind,src=$GITHUB_WORKSPACE/scripts/probe-bun-relink,dst=/probe,readonly" \
-            alpine:3.24.4@sha256:0f49f331d9212aff11b932863be4eb01cdf962969aa86dab7d1ee21ac6f5f52b \
-            /bin/sh /probe/run-recipient.sh | tee "$scratch/recipient.log"
+            ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 \
+            /bin/bash /probe/run-recipient.sh | tee "$scratch/recipient.log"
           grep -F 'using prefetch cache: /work/native-prefetch/by-url/' "$scratch/recipient.log" > "$scratch/evidence/native-cache.log"
-          grep -E 'Modified WebKit result|Crew relink probe|ld-musl-x86_64.so.1|^([0-9a-f]{64}) +build/' \
+          grep -E 'Modified WebKit result|Crew relink probe|ld-linux-x86-64.so.2|^([0-9a-f]{64}) +build/|Candidate Bun SHA256:' \
             "$scratch/recipient.log" > "$scratch/evidence/relink.log"
           cp "$scratch/archives/"*.json "$scratch/evidence/"
           cp scripts/probe-bun-relink/recipient-SHA256SUMS "$scratch/evidence/SHA256SUMS"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: crew-empfaengerbuild-nachweis
+          name: crew-glibc-empfaengerbuild-nachweis
           path: ${{ runner.temp }}/crew-recipient/evidence/
           if-no-files-found: error
