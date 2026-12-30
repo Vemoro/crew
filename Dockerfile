@@ -17,11 +17,21 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --production --frozen-lockfile
 
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled-extra@sha256:d5e30511cfb6103e0c80c1dd6b6e011e29c9da7e6a553b57c5ce71fc03945654
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled-extra@sha256:d5e30511cfb6103e0c80c1dd6b6e011e29c9da7e6a553b57c5ce71fc03945654 AS chiseled-base
+
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS shell-source
+COPY --from=chiseled-base /var/lib/dpkg/status /shell/var/lib/dpkg/status
+RUN set -eu; \
+    install -D /usr/bin/dash /shell/usr/bin/dash; \
+    install -Dm644 /usr/share/doc/dash/copyright /shell/usr/share/doc/dash/copyright; \
+    ln -s dash /shell/usr/bin/sh; \
+    { printf '\n\n'; dpkg-query -s dash; } >> /shell/var/lib/dpkg/status
+
+FROM chiseled-base
 WORKDIR /app
-COPY --from=build /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=bun-base /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=shell-source /shell/ /
 COPY package.json bun.lock LICENSE ./
-COPY scripts/container-bunfig.toml ./bunfig.toml
 COPY --from=production-deps /app/node_modules/ ./node_modules/
 COPY --from=build /app/.output/ ./.output/
 COPY --from=build /app/.crew-oci-notices/ /usr/share/licenses/crew/bundles/
@@ -30,4 +40,4 @@ COPY src/server/ ./src/server/
 USER 1654
 ENV PORT=8080 HOST=0.0.0.0 TZ=Europe/Berlin
 EXPOSE 8080
-CMD ["bun", "src/cli/start-container.ts"]
+CMD ["sh", "-c", "bun run migrate && exec bun .output/server/index.mjs"]

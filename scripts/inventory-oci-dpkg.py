@@ -112,7 +112,7 @@ def layer_changes(opener, url, descriptor, diff_id):
 def installed_packages(database):
     result = {}
     keys = {"Package", "Version", "Architecture", "Status", "Source"}
-    for stanza in re.split(r"\n[ \t]*\n", database.decode("utf-8").replace("\r\n", "\n").strip()):
+    for stanza in re.split(r"\n(?:[ \t]*\n)+", database.decode("utf-8").replace("\r\n", "\n").strip()):
         record = {}
         for line in stanza.splitlines():
             key, _, value = line.partition(":")
@@ -160,17 +160,26 @@ def layer_packages(opener, url, layers, diff_ids, base_layer_count):
     snapshots = []
     current = []
     base = []
+    dash_added = False
     for index, (layer, diff_id) in enumerate(zip(layers, diff_ids, strict=True)):
         removed, database = layer_changes(opener, url, layer, diff_id)
-        if index >= base_layer_count and (removed or database is not None):
-            raise ValueError("Eine Crew-Schicht verändert die Paketdatenbank des Chiseled-Basisimages")
+        if index >= base_layer_count and removed:
+            raise ValueError("Eine Crew-Schicht entfernt die Paketdatenbank des Chiseled-Basisimages")
         if database is not None or removed:
             current = installed_packages(database) if database is not None else []
             snapshots.append({"layer": layer["digest"], "packages": current})
+            if index >= base_layer_count:
+                retained = [record for record in current if record["name"] != "dash"]
+                added = [record for record in current if record["name"] == "dash"]
+                if dash_added or retained != base or len(added) != 1 or added[0]["architecture"] != "amd64":
+                    raise ValueError("Die Crew-Schicht muss zur Paketdatenbank ausschließlich Dash hinzufügen")
+                dash_added = True
         if index + 1 == base_layer_count:
             base = current
     if not base or not current:
         raise ValueError("dpkg-Paketdatenbank fehlt im Basisimage oder Kandidaten")
+    if not dash_added:
+        raise ValueError("Dash fehlt im Paketnachweis des Kandidaten")
     return snapshots, base, current
 
 

@@ -225,8 +225,14 @@ async function verifyDecline(base: string, stage: string, declined: boolean) {
 }
 
 function verifyDeclineExport(project: string, timestamp: string) {
-  const exported = compose(project, ["run", "--rm", "-T", "crew", "sh", "-c",
-    "bun run people export mira@example.test /tmp/crew-restore-export >/dev/null && cat /tmp/crew-restore-export/profil.json"]);
+  const exported = compose(project, ["run", "--rm", "-T", "crew", "bun", "-e", `
+    const directory = "/tmp/crew-restore-export";
+    const result = Bun.spawnSync([process.execPath, "run", "people", "export", "mira@example.test", directory], {
+      stdout: "ignore", stderr: "inherit",
+    });
+    if (result.exitCode !== 0) process.exit(1);
+    console.log(await Bun.file(directory + "/profil.json").text());
+  `]);
   const profile: { person: { id: number }; invitations: { shift_id: number; declined_at: string | null }[] } = JSON.parse(exported);
   assert.equal(profile.person.id, declinePerson);
   assert.equal(profile.invitations.find(invitation => invitation.shift_id === declineShift)?.declined_at, new Date(timestamp).toISOString());
