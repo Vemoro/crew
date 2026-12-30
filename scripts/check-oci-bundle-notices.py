@@ -16,7 +16,8 @@ NOTICE_PATH = "/usr/share/licenses/crew/bundles"
 def read_notices(image, environment):
     return subprocess.check_output((
         "docker", "run", "--rm", "--pull", "never", "--network", "none",
-        "--read-only", "--entrypoint", "cat", image, f"{NOTICE_PATH}/{environment}.json",
+        "--read-only", "--entrypoint", "bun", image, "-e",
+        "await Bun.write(Bun.stdout, Bun.file(Bun.argv[1]));", f"{NOTICE_PATH}/{environment}.json",
     ))
 
 
