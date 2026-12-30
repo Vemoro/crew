@@ -10,9 +10,16 @@ ARG CREW_BUILD_COMMIT
 ARG SOURCE_DATE_EPOCH
 RUN CREW_OCI_BUNDLE_NOTICES=1 bun run build && bun run scripts/oci-build-times.ts
 
-FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
+FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643
 WORKDIR /app
-RUN apk upgrade --no-cache --logfile=no && apk add --no-cache --logfile=no tzdata
+RUN set -eu; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    apt-get update; \
+    apt-get upgrade -y; \
+    apt-get install -y --no-install-recommends ca-certificates netbase tzdata; \
+    apt-get clean; \
+    rm -rf /var/lib/apt/lists/*; \
+    rm -f /var/log/apt/history.log /var/log/apt/term.log /var/log/dpkg.log
 COPY --chown=bun:bun package.json bun.lock LICENSE ./
 RUN bun install --production --frozen-lockfile
 COPY --from=build --chown=bun:bun /app/.output/ ./.output/

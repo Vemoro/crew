@@ -11,10 +11,8 @@ from pathlib import Path, PurePosixPath
 
 MANIFEST_TYPE = "application/vnd.oci.image.manifest.v1+json"
 EVIDENCE_FILES = (
-    "apk-layer-inventory.json",
     "bundle-license-notices.json",
     "npm-license-inventory.json",
-    "alpine-data-inventory.json",
     "oci-demo-smoke.json",
 )
 
@@ -39,20 +37,25 @@ def evidence(folder, expected_digest):
         raise ValueError("OCI-Kandidat stimmt nicht mit dem erwarteten Image-Digest überein")
     if candidate["platform"] != "linux/amd64":
         raise ValueError("Der Kandidat hat eine abweichende Plattform")
+    alpine = "-alpine@" in candidate["runtime"]["base_image"]
+    layers_name = "apk-layer-inventory.json" if alpine else "dpkg-layer-inventory.json"
+    data_name = "alpine-data-inventory.json" if alpine else "system-data-inventory.json"
     inventories = {}
-    for name in EVIDENCE_FILES:
+    for name in (*EVIDENCE_FILES, layers_name, data_name):
         report = json.loads((folder / name).read_bytes())
         if any(report[key] != candidate[key] for key in ("revision", "digest", "source_sha256")):
             raise ValueError(f"{name} gehört zu einem anderen OCI-Kandidaten")
         inventories[name] = report
-    for name in ("apk-layer-inventory.json", "npm-license-inventory.json"):
+    if not alpine and inventories[layers_name]["package_format"] != "deb":
+        raise ValueError("Der Debian-Kandidat benötigt ein dpkg-Layerinventar")
+    for name in (layers_name, "npm-license-inventory.json"):
         if inventories[name]["sbom_sha256"] != candidate["sbom_sha256"]:
             raise ValueError(f"{name} verweist auf eine andere SBOM")
     with (folder / "crew-sbom.cdx.json").open("rb") as stream:
         if stream_sha256(stream) != candidate["sbom_sha256"]:
             raise ValueError("SBOM-Prüfsumme stimmt nicht mit dem OCI-Kandidaten überein")
     check_sidecar(folder, "compose.release.yaml")
-    return candidate, inventories["apk-layer-inventory.json"]["layers"]
+    return candidate, inventories[layers_name]["layers"]
 
 
 def regular_members(archive):

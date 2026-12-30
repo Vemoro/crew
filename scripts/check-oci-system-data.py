@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fingerprint selected Alpine data files while the tested OCI image is available."""
+"""Fingerprint selected system data files while the tested OCI image is available."""
 
 import base64
 import hashlib
@@ -32,12 +32,12 @@ def collect(candidate, image):
     data = subprocess.check_output((*docker, "--entrypoint", "tar", image, "-cf", "-", "-C", "/", *DATA_FILES))
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as archive:
         if sorted(archive.getnames()) != sorted(DATA_FILES):
-            raise ValueError("Unerwartete Dateien in der Alpine-Datenprobe")
+            raise ValueError("Unerwartete Dateien in der Systemdatenprobe")
         files = {}
         for path in DATA_FILES:
             member = archive.getmember(path)
             if not member.isfile() or not 0 < member.size <= 1024 * 1024:
-                raise ValueError(f"Unerwartete Quelldatei im Alpine-Image: {path}")
+                raise ValueError(f"Unerwartete Quelldatei im OCI-Image: {path}")
             with archive.extractfile(member) as stream:
                 content = stream.read()
             files[path] = {"size": len(content), "sha256": hashlib.sha256(content).hexdigest()}
@@ -48,7 +48,7 @@ def collect(candidate, image):
                     for cert in certs
                 ]
                 if not fingerprints or len(fingerprints) != len(set(fingerprints)):
-                    raise ValueError("Leere oder mehrdeutige CA-Zertifikatsliste im Alpine-Image")
+                    raise ValueError("Leere oder mehrdeutige CA-Zertifikatsliste im OCI-Image")
                 files[path]["certificate_der_sha256"] = sorted(fingerprints)
     programs = subprocess.check_output((
         *docker, "--entrypoint", "sh", image, "-c",
@@ -67,4 +67,4 @@ if __name__ == "__main__":
     try:
         print(json.dumps(collect(json.loads(Path(sys.argv[1]).read_bytes()), sys.argv[2]), indent=2))
     except (OSError, KeyError, ValueError, tarfile.TarError, subprocess.CalledProcessError) as error:
-        raise SystemExit(f"Alpine-Datenprobe fehlgeschlagen: {error}") from error
+        raise SystemExit(f"Systemdatenprobe fehlgeschlagen: {error}") from error
