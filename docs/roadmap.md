@@ -16,6 +16,8 @@ Die [Entscheidungsvorlage für Zeitänderungen](zeitkorrektur.md) beschreibt den
 
 Die [Entscheidungsvorlage zur Platzanzahl](kapazitaetskorrektur.md) vergleicht eine Korrektur an derselben Schicht, eine Zusatzschicht und den verknüpften Nachfolgetermin.
 
+Für die [Korrektur der Vergütung nach Veröffentlichung](verguetungskorrektur.md) liegt eine Entscheidungsvorlage mit synthetischer Probe vor.
+
 ## Board-Zustände
 
 Die [Crew Roadmap](https://github.com/orgs/Vemoro/projects/3/views/1) zeigt die Issues von Crew als Board. Anforderungen, Prüfnachweise und fachliche Entscheidungen stehen am verknüpften Issue.
