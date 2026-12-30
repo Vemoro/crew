@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { readmeLicenses, rolldownMuslLicense } from './oci-license-references';
+import { readmeLicenses, rolldownBindings, rolldownLicense } from './oci-license-references';
 
 type Property = { name: string; value: string };
 type Component = { purl?: string; version: string; properties?: Property[] };
@@ -39,15 +39,18 @@ function packageNotices(identity: string, folder: string) {
     if (file.sha256 !== readme.sha256) throw new Error(`Lizenzreferenz weicht ab: ${identity}`);
     return { files: [file], source: readme.source };
   }
-  if (identity === rolldownMuslLicense.package) {
-    const native = packageFile(join(folder, rolldownMuslLicense.nativeFile));
+  const binding = rolldownBindings.get(identity);
+  if (binding) {
+    const native = packageFile(join(folder, binding.nativeFile));
     const license = packageFile(join(modules, 'rolldown', 'LICENSE'));
-    if (native.sha256 !== rolldownMuslLicense.nativeSha256 || license.sha256 !== rolldownMuslLicense.licenseSha256) {
+    const thirdParty = packageFile(join(modules, 'rolldown', 'THIRD-PARTY-LICENSE'));
+    if (native.sha256 !== binding.nativeSha256 || license.sha256 !== rolldownLicense.licenseSha256
+        || thirdParty.sha256 !== rolldownLicense.thirdPartySha256) {
       throw new Error(`Native Datei oder Lizenzreferenz weicht ab: ${identity}`);
     }
     return {
-      files: [license, packageFile(join(modules, 'rolldown', 'THIRD-PARTY-LICENSE'))],
-      source: rolldownMuslLicense.source,
+      files: [license, thirdParty],
+      source: rolldownLicense.source,
       native,
     };
   }
