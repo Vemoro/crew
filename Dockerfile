@@ -15,7 +15,9 @@ RUN CREW_OCI_BUNDLE_NOTICES=1 bun run build && bun run scripts/oci-build-times.t
 FROM bun-base AS production-deps
 WORKDIR /app
 COPY package.json bun.lock ./
-RUN bun install --production --frozen-lockfile
+RUN bun install --production --frozen-lockfile --omit=optional
+RUN --mount=from=build,source=/app/.output,target=/compiled \
+    test -z "$(find node_modules /compiled -type f \( -name 'rolldown-binding.*.node' -o -name 'lightningcss.*.node' \) -print)"
 
 FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled-extra@sha256:d5e30511cfb6103e0c80c1dd6b6e011e29c9da7e6a553b57c5ce71fc03945654 AS chiseled-base
 
@@ -31,6 +33,8 @@ FROM chiseled-base
 WORKDIR /app
 COPY --from=bun-base /usr/local/bin/bun /usr/local/bin/bun
 COPY --from=shell-source /shell/ /
+COPY --from=shell-source /usr/share/common-licenses/ /usr/share/common-licenses/
+COPY licenses/oci/icu-74.2.LICENSE /usr/share/licenses/crew/icu-74.2.LICENSE
 COPY package.json bun.lock LICENSE ./
 COPY --from=production-deps /app/node_modules/ ./node_modules/
 COPY --from=build /app/.output/ ./.output/
