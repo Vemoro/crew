@@ -19,6 +19,7 @@ import { loadProofSnapshot, proofSnapshotColumns, type ProofSnapshot } from './s
 import { ActualShiftTimeForm, type ActualTimeFailure } from './actual-shift-time';
 import { PlacementDecisions } from './placement-decisions';
 import { EditShiftCapacity } from './shift-capacity';
+import { EventCorrection } from './event-correction';
 import { unavailableDayLabel } from './unavailable-days';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, ambiguousShiftIds, date, page, valueOf, visibleText } from './ui';
@@ -82,26 +83,6 @@ async function staffReview(db: Query, person: Staff, formContext: string, today:
         <Hidden name="action" value={suspended ? 'resume' : 'suspend'}/><Hidden name="formContext" value={formContext}/>
       </Confirmation>}
   </details></li>;
-}
-
-function Correction({ event, shifts, timezone, formContext, failure }: {
-  event: CrewEvent; shifts: Shift[]; timezone: string; formContext: string; failure?: Failure;
-}) {
-  const form = failure?.form;
-  const locationError = failure?.field === 'location' ? failure.message : undefined;
-  const instructionsError = failure?.field === 'instructions' ? failure.message : undefined;
-  return <details open={Boolean(failure)}><summary>Ort und Hinweise korrigieren</summary>
-    <Alert message={locationError || instructionsError ? undefined : failure?.message}/>
-    {shifts.length ? <><p>Die Änderung betrifft diese Schichten</p><ul>{shifts.map(shift => <li key={shift.id}>{shift.title} · {date(shift.starts,timezone)}</li>)}</ul></>
-      : <p>Derzeit sind keine bevorstehenden Schichten betroffen.</p>}
-    <p>Begonnene, vergangene und zurückgenommene Schichten behalten ihre bisherigen Angaben.</p>
-    <Form action="/dispo/einsatz-korrigieren"><Hidden name="event" value={event.id}/><Hidden name="revision" value={event.revision}/>
-      <Hidden name="formContext" value={formContext}/>
-      <Field title="Korrigierter Ort" error={locationError}>{control => <input {...control} name="location" required
-        maxLength={180} autoFocus={Boolean(locationError)} defaultValue={valueOf(form,'location',event.location)}/>}</Field>
-      <Field title="Korrigierter Treffpunkt und Hinweise" error={instructionsError}>{control => <textarea {...control} name="instructions"
-        maxLength={2000} autoFocus={Boolean(instructionsError)} defaultValue={valueOf(form,'instructions',event.instructions)}/>}</Field>
-      <Submit>Angaben aktualisieren</Submit></Form></details>;
 }
 
 function Invitation({ shift, staff, formContext }: { shift: Shift; staff: InvitationStaff[]; formContext: string }) {
@@ -177,7 +158,7 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
-async function planningShift(db: Query, shift: PlanningShift, staff: InvitationStaff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure, conflictBase?: string) {
+async function planningShift(db: Query, shift: PlanningShift, currentEventTitle: string, staff: InvitationStaff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure, conflictBase?: string) {
   const { replies: responses, invited } = shift;
   const upcoming = shift.starts_in_future && !shift.cancelled_at && !failure?.shiftStarted;
   const needsQualification = shift.ends_in_future && !shift.cancelled_at;
@@ -218,6 +199,7 @@ async function planningShift(db: Query, shift: PlanningShift, staff: InvitationS
   const alert = draftFieldError && !editableDraft ? 'Der Schichtentwurf kann nicht mehr bearbeitet werden. Prüfe den aktuellen Stand.' : failure?.message;
   const cancelLabel = repeated ? shiftLabel(shift, timezone) : label;
   return <div className="shift" id={`shift-${shift.id}`} tabIndex={-1} key={shift.id}><h3>{title}</h3>
+    {shift.event_title !== currentEventTitle && <p className="muted">Damals unter „{shift.event_title}“</p>}
     <Alert message={audienceError || capacityError || (draftFieldError && editableDraft) ? undefined : alert} focus={Boolean(capacityFailure)}/>
     <p><Status state={shift.cancelled_at ? 'cancelled' : shift.visibility}/>{running && <> <Status state="running"/></>}</p>
     <ShiftFacts shift={shift} timezone={timezone}/>
@@ -335,12 +317,12 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     const active = onlyFree ? selected.filter(hasFreePlaces) : selected;
     const template = templateState(event, events, templates, filters);
     if (onlyFree && !active.length && !template.prepared) return null;
-    const activeViews = await Promise.all(active.map(shift => planningShift(db,shift,staff,timezone,formContext,
+    const activeViews = await Promise.all(active.map(shift => planningShift(db,shift,event.title,staff,timezone,formContext,
       ambiguous.has(shift.id), failure?.shift === shift.id ? failure : undefined, conflictBase)));
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       {event.desk_project && <p><a href={event.desk_origin + '/#projects/' + event.desk_project}>Desk-Projekt öffnen</a></p>}
-      <Correction event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts_in_future)} timezone={timezone} formContext={formContext}
+      <EventCorrection event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts_in_future)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id, template.template)}
@@ -385,7 +367,7 @@ export async function adminShiftPage(db: Query, user: Person, timezone: string, 
   const staff = inviting ? await rows<InvitationStaff>(db,
     "SELECT id,name,email,status,access_suspended FROM people WHERE role='staff' AND status='active' ORDER BY name,id") : [];
   const repeated = ambiguousShiftIds(shifts, shift => shiftLabel(shift, timezone));
-  const cards = await Promise.all(shifts.map(shift => planningShift(db, shift, staff, timezone, formContext, repeated.has(shift.id), failure)));
+  const cards = await Promise.all(shifts.map(shift => planningShift(db, shift, event.title, staff, timezone, formContext, repeated.has(shift.id), failure)));
   const title = scope.shift ? 'Schicht' : 'Frühere und zurückgenommene Schichten';
   return page({ user, formContext, title, children: <>
     <h1>{title}</h1>

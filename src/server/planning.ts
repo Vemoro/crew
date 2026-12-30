@@ -49,8 +49,10 @@ export interface Reply {
 export interface Requirement { name: string; timing: Timing }
 type VerifiedQualification = { name: string; valid_until: string };
 
+export const shiftEventTitle = 'coalesce(s.locked_event_title,e.title) AS event_title';
+
 export const shiftsFrom = (source: 'shifts' | 'selected_shifts') => `
-  SELECT s.*,e.title AS event_title,coalesce(s.locked_location,e.location) AS location,
+  SELECT s.*,${shiftEventTitle},coalesce(s.locked_location,e.location) AS location,
     coalesce(s.locked_instructions,e.instructions) AS instructions,
     s.anonymous_assigned+(SELECT count(*)::integer FROM responses r WHERE r.shift=s.id AND r.status='assigned') AS filled
   FROM ${source} s JOIN events e ON e.id=s.event
@@ -207,15 +209,18 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
   await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shiftId]);
 }
 
-export async function correctEvent(db: Query, event: number, revision: number, location: string, instructions: string) {
+export async function correctEvent(db: Query, event: number, revision: number, { title, location, instructions }: Pick<CrewEvent, 'title' | 'location' | 'instructions'>) {
   const previous = await first<CrewEvent>(db, 'SELECT * FROM events WHERE id=$1 FOR UPDATE', [event]);
   requireInput(previous?.revision === revision, 'Der Einsatz hat sich geändert. Bitte öffne die aktuellen Angaben.');
-  await db.query('SELECT id FROM shifts WHERE event=$1 AND locked_location IS NULL ORDER BY id FOR UPDATE', [event]);
+  const unlocked = 'locked_event_title IS NULL OR locked_location IS NULL';
+  await db.query(`SELECT id FROM shifts WHERE event=$1 AND (${unlocked}) ORDER BY id FOR UPDATE`, [event]);
   await db.query(`WITH correction AS MATERIALIZED (SELECT clock_timestamp() AS at)
-    UPDATE shifts SET locked_location=$1,locked_instructions=$2 FROM correction
-    WHERE event=$3 AND locked_location IS NULL AND (starts::timestamptz<=correction.at OR cancelled_at IS NOT NULL)`,
-  [previous.location, previous.instructions, event]);
-  await db.query('UPDATE events SET location=$1,instructions=$2,revision=revision+1 WHERE id=$3', [location, instructions, event]);
+    UPDATE shifts SET locked_event_title=coalesce(locked_event_title,$1),
+      locked_location=coalesce(locked_location,$2),
+      locked_instructions=CASE WHEN locked_location IS NULL THEN $3 ELSE locked_instructions END
+    FROM correction WHERE event=$4 AND (${unlocked}) AND (starts::timestamptz<=correction.at OR cancelled_at IS NOT NULL)`,
+  [previous.title, previous.location, previous.instructions, event]);
+  await db.query('UPDATE events SET title=$1,location=$2,instructions=$3,revision=revision+1 WHERE id=$4', [title, location, instructions, event]);
 }
 
 export async function cancelShift(db: Query, shift: number, revision: number) {

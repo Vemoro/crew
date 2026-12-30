@@ -141,6 +141,7 @@ const migrations = [schema,
     UNIQUE (person,day)
   )`,
   `ALTER TABLE qualification_requests ADD COLUMN pdf_required boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE shifts ADD COLUMN locked_event_title text`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {

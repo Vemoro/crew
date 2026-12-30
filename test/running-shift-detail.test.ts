@@ -38,7 +38,7 @@ test('Eigene laufende Schichten behalten einen lesenden Detailzugriff bis zum En
   const before = await view(owner,11,microsecondBefore(startMillis));
   assert.match(before ?? '', /Meine Antworten/);
   assert.match(before ?? '', /Vor der Einteilung erforderlich<\/h2><p>funk/);
-  await writeTransaction(db, tx => correctEvent(tx,10,1,'Anderer Ort','Anderer Treffpunkt'));
+  await writeTransaction(db, tx => correctEvent(tx,10,1,{ title:'Stadtfest Nord', location:'Anderer Ort', instructions:'Anderer Treffpunkt' }));
   const snapshot = (await db.query('SELECT * FROM responses ORDER BY shift,person')).rows;
   const rates = (await db.query('SELECT id,cents FROM shifts ORDER BY id')).rows;
   for (const id of [11,12]) {

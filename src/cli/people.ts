@@ -5,8 +5,9 @@ import type { Person } from '../server/auth';
 import { createPool, first, rows, writeTransaction, type Query } from '../server/db';
 import { normalizeEmail, requireInput } from '../server/inputs';
 import { unavailableProfile } from '../server/unavailable-days';
+import { shiftEventTitle } from '../server/planning';
 
-const context = 's.id AS shift_id,s.title AS shift_title,s.starts,s.ends,s.cancelled_at,e.title AS event_title';
+const context = `s.id AS shift_id,s.title AS shift_title,s.starts,s.ends,s.cancelled_at,${shiftEventTitle}`;
 async function profile(db: Query, email: string) {
   const person = await first<Pick<Person, 'id' | 'role'>>(db, `SELECT id,email,name,availability,status,review_note,access_suspended,role
     FROM people WHERE email=$1`, [email]);
