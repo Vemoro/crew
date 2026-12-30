@@ -17,7 +17,7 @@ test('Persönliche Ablehnung bindet Einladung und Sitzung und bleibt nach Neusta
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     ALTER TABLE shifts DROP COLUMN predecessor;
     DROP TABLE placement_decisions;
-    DROP TABLE IF EXISTS actual_shift_times; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=7;
+    DROP TABLE IF EXISTS actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=7;
     INSERT INTO events (id,title,location,instructions) VALUES
     (10,'Stadtfest West','Musterhalle','Treffpunkt Tor 4'),(20,'Markt Nord','Marktplatz','Interner Einlass');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)

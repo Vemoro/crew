@@ -16,7 +16,7 @@ test('Eine Einzelrücknahme trennt alte Einladungen und Antworten von späteren 
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     ALTER TABLE shifts DROP COLUMN predecessor;
     DROP TABLE placement_decisions;
-    DROP TABLE IF EXISTS actual_shift_times; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=6;
+    DROP TABLE IF EXISTS actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DELETE FROM crew_schema WHERE version>=6;
     INSERT INTO events (id,title,location) VALUES (10,'Stadtfest West','Musterhalle');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     VALUES (11,10,'Aufbau','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',2,8000,'[]','["Welche Aufgabe?"]','invite')`);

@@ -48,6 +48,7 @@ test("Der Betreiber exportiert und bereinigt genau ein Profil und erhält histor
       SELECT auth_id,CASE WHEN id=3 THEN 'mira-session' ELSE 'leni-session' END,now()+interval '1 day' FROM people WHERE id IN (2,3);
     INSERT INTO qualification_requests (person,name,note,state) VALUES (3,'stufe 2','Miras Nachforderung','replacement_required'),
       (3,'stufe 4','Miras zurückgenommene Nachforderung','withdrawn'),(2,'stufe 3','Lenis Nachforderung','open');`);
+  await db.query("UPDATE qualification_requests SET pdf_required=true WHERE person=3 AND name='stufe 2'");
   const pdf = Buffer.from("%PDF-1.4\nMiras synthetischer Inhalt\n%%EOF\n");
   const qualification = (...values: [id: number, person: number, name: string, evidence: Buffer]) => db.query("INSERT INTO qualifications (id,person,name,evidence) VALUES ($1,$2,$3,$4)", values);
   await qualification(19, 3, "stufe 2", pdf);
@@ -66,6 +67,8 @@ test("Der Betreiber exportiert und bereinigt genau ein Profil und erhält histor
   assert.equal(manifest.responses[0].status, "assigned");
   assert.deepEqual(manifest.responses[0].answers, ["Miras Antwort"]);
   assert.equal(manifest.qualification_requests[0].state, "replacement_required");
+  assert.equal(manifest.qualification_requests[0].pdf_required, true);
+  assert.equal(manifest.qualification_requests[1].pdf_required, false);
   assert.equal(manifest.qualification_requests[1].state, "withdrawn");
   assert.doesNotMatch(json, /leni|mira-hash|mira-session|secret/i);
   assert.equal(call("export", mira, output).status, 1);

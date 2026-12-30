@@ -4,9 +4,9 @@ Die Betreiber-CLI benötigt Zugriff auf den Crew-Datenbestand. Stelle bei einer 
 
 ## Ein Profil exportieren
 
-Aufgezeichnete Einteilungen und Platzfreigaben des Profils stehen in `placement_decisions` in `profil.json`. Jeder Eintrag enthält die betroffene Schicht, die Entscheidung und den Zeitpunkt. Erfasste Ist-Zeiten stehen in `responses` als `actual_started` und `actual_ended` bei der zugehörigen Einteilung. Beide Werte sind `null`, solange die Dispo keine Ist-Zeit erfasst hat.
+Einladungen, Rückmeldungen und Besetzungsentscheidungen verwenden in `event_title` den zur jeweiligen Schicht angezeigten Einsatznamen. Aufgezeichnete Einteilungen und Platzfreigaben des Profils stehen in `placement_decisions` in `profil.json`. Jeder Eintrag enthält die betroffene Schicht, die Entscheidung und den Zeitpunkt. Erfasste Ist-Zeiten stehen in `responses` als `actual_started` und `actual_ended` bei der zugehörigen Einteilung. Beide Werte sind `null`, solange die Dispo keine Ist-Zeit erfasst hat.
 
-Crew kann während des Exports weiterlaufen. Die CLI liest Profil und Nachweise aus demselben PostgreSQL-Datenstand beim ersten Lesen und beendet die Lesetransaktion vor der Dateiausgabe. Wähle einen neuen Ordner innerhalb eines geschützten, bereits vorhandenen Verzeichnisses. Begrenze den Zugriff auf das übergeordnete Verzeichnis per Dateisystemberechtigung. Der Export enthält ein lesbares JSON-Profil und vorhandene PDF-Nachweise. Unter `unavailable_days` stehen die im Profil gespeicherten nicht verfügbaren Tage.
+Crew kann während des Exports weiterlaufen. Die CLI liest Profil und Nachweise aus demselben PostgreSQL-Datenstand beim ersten Lesen und beendet die Lesetransaktion vor der Dateiausgabe. Wähle einen neuen Ordner innerhalb eines geschützten, bereits vorhandenen Verzeichnisses. Begrenze den Zugriff auf das übergeordnete Verzeichnis per Dateisystemberechtigung. Der Export enthält ein lesbares JSON-Profil und vorhandene PDF-Nachweise. Unter `unavailable_days` stehen die im Profil gespeicherten nicht verfügbaren Tage. Ein Eintrag in `qualification_requests` enthält `pdf_required` mit der gespeicherten Einstellung für die PDF-Pflicht.
 
 ```sh
 bun run people export mira@example.test /geschuetzt/crew-export/mira
