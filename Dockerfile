@@ -34,7 +34,7 @@ WORKDIR /app
 COPY --from=bun-base /usr/local/bin/bun /usr/local/bin/bun
 COPY --from=shell-source /shell/ /
 COPY --from=shell-source /usr/share/common-licenses/ /usr/share/common-licenses/
-COPY licenses/oci/icu-74.2.LICENSE /usr/share/licenses/crew/icu-74.2.LICENSE
+COPY licenses/oci/ /usr/share/licenses/crew/
 COPY package.json bun.lock LICENSE ./
 COPY --from=production-deps /app/node_modules/ ./node_modules/
 COPY --from=build /app/.output/ ./.output/
