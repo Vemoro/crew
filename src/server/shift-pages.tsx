@@ -3,6 +3,7 @@ import { adminShiftPage } from '../views/admin';
 import { cancelledShiftView } from '../views/cancelled-shift';
 import { personalCancellationPage } from '../views/cancel-personal-shift';
 import { shiftView } from '../views/staff';
+import { readOfferFilters } from '../views/offer-filters';
 import { page } from '../views/ui';
 import type { Person } from './auth';
 import { recordId } from './forms';
@@ -36,7 +37,7 @@ export async function serveShift(db: Pool, path: string, user: Person | undefine
   }
   if (!user) return respond(null, 303, { Location: `/anmelden?schicht=${shift}` });
   if (user.role === 'staff' && user.status === 'active') {
-    const body = await shiftView(db, user, shift, timezone, context, undefined, undefined, demo)
+    const body = await shiftView(db, user, shift, timezone, context, { demo, filters: readOfferFilters(query) })
       ?? await cancelledShiftView(db, user, shift, timezone, context, demo);
     if (body) return respond(body, 200);
   }

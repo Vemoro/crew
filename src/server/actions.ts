@@ -262,7 +262,9 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
     case '/dispo/einsatz-referenz': return updateEventReference(db, form);
     case '/dispo/einsatz-korrigieren': {
       const event = id(form, 'event');
-      await correctEvent(db, event, id(form, 'revision'), field(form, 'location', 180), multilineField(form, 'instructions', 2000, false));
+      await correctEvent(db, event, id(form, 'revision'), {
+        title: field(form, 'title', 120), location: field(form, 'location', 180), instructions: multilineField(form, 'instructions', 2000, false),
+      });
       return `/dispo#event-${event}`;
     }
     case '/dispo/schicht-zuruecknehmen':
@@ -299,7 +301,8 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
         path === '/dispo/nachweis' ? 1 : 0, localCalendarDate(new Date(), timezone)), form.get('personalfilter'));
     case '/dispo/nachforderung': {
       const person = id(form, 'person');
-      await requestQualification(db, person, newQualificationName(form.get('name')), field(form, 'note', 1000));
+      await requestQualification(db, person, newQualificationName(form.get('name')), field(form, 'note', 1000),
+        form.get('pdfRequired') === 'yes');
       return `/dispo#person-${person}`;
     }
     case '/dispo/nachforderung-zuruecknehmen': {

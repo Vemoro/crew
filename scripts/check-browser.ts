@@ -317,7 +317,8 @@ try {
   await secondShift.getByText("Eingeteilt", { exact: true }).waitFor();
   await staff.reload();
   assert.match(await staff.locator(".overview").innerText(), /125,00\s€/);
-  await admin.getByText("Ort und Hinweise korrigieren", { exact: true }).click();
+  await admin.getByText("Einsatzangaben korrigieren", { exact: true }).click();
+  assert.equal(await admin.getByLabel("Korrigierter Einsatzname").inputValue(), "Stadtfest West");
   await admin.getByText("Die Änderung betrifft diese Schichten", { exact: true }).waitFor();
   await admin.getByText(/^Aufbau ·/).waitFor();
   await show(admin, "einsatzkorrektur-dunkel");
@@ -480,6 +481,9 @@ try {
   await openDetails(requestToggle);
   await profile.getByLabel("Bezeichnung (wie im Personalnachweis)").fill("Heben und Tragen");
   await profile.getByLabel("Anforderung für das Personalportal").fill("Bitte reiche den aktuellen Nachweis ein.");
+  const requiredPdf = profile.getByRole("checkbox", { name: "PDF erforderlich" });
+  await requiredPdf.press("Space");
+  assert.equal(await requiredPdf.isChecked(), true);
   await admin.setViewportSize({ width: 390, height: 844 });
   await show(admin, "nachforderung-dispo-handy");
   await profile.getByRole("button", { name: "Nachweis anfordern", exact: true }).press("Enter");
@@ -494,6 +498,7 @@ try {
   await staff.reload();
   await staff.getByText("Nachweis angefordert", { exact: true }).waitFor();
   await staff.setViewportSize({ width: 390, height: 844 });
+  await staff.emulateMedia({ colorScheme: "light" });
   await show(staff, "nachforderung-personal-handy-hell");
   await staff.emulateMedia({ colorScheme: "dark" });
   await show(staff, "nachforderung-personal-handy-dunkel");
@@ -502,6 +507,11 @@ try {
   await staff.keyboard.press("Tab");
   await staff.getByRole("link", { name: "Bezeichnung übernehmen: heben und tragen", exact: true })
     .and(staff.locator(":focus")).waitFor();
+  await staff.keyboard.press("Enter");
+  await staff.getByText("Für diese Nachforderung ist eine neue PDF bis 2 MB erforderlich.", { exact: true }).waitFor();
+  await staff.getByRole("button", { name: "Qualifikation einreichen", exact: true }).press("Enter");
+  await staff.getByText("Reiche für diese Nachforderung eine neue PDF ein.", { exact: true }).waitFor();
+  await staff.getByRole("button", { name: "Nachweis als PDF Datei wählen" }).and(staff.locator(":focus")).waitFor();
   await staff.goto(origin);
 
   const availability = staff.getByLabel("Typische Verfügbarkeit oder Hinweis");

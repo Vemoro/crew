@@ -66,7 +66,7 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.deepEqual(await correctionSnapshot(), beforeCorrection);
   const renderedCorrection = /<form action="\/dispo\/einsatz-korrigieren"[^>]*>(.*?)<\/form>/s.exec(home);
   assert.ok(renderedCorrection);
-  const correction = { event: 1, revision: 1, location: "Neue Halle", instructions: "Nur für Eingeteilte: Tor 4\nKontakt vor Ort: Musterteam",
+  const correction = { event: 1, revision: 1, title: "Stadtfest", location: "Neue Halle", instructions: "Nur für Eingeteilte: Tor 4\nKontakt vor Ort: Musterteam",
     formContext: profileFormContext(renderedCorrection[1]) };
   const invalid = await visit("/dispo/einsatz-korrigieren", { cookie: admin,
     data: { ...correction, location: " ", instructions: "Entwurf bei Eingabefehler" }, expected: 422 });

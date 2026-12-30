@@ -5,8 +5,9 @@ import type { Person } from '../server/auth';
 import { createPool, first, rows, writeTransaction, type Query } from '../server/db';
 import { normalizeEmail, requireInput } from '../server/inputs';
 import { unavailableProfile } from '../server/unavailable-days';
+import { shiftEventTitle } from '../server/planning';
 
-const context = 's.id AS shift_id,s.title AS shift_title,s.starts,s.ends,s.cancelled_at,e.title AS event_title';
+const context = `s.id AS shift_id,s.title AS shift_title,s.starts,s.ends,s.cancelled_at,${shiftEventTitle}`;
 async function profile(db: Query, email: string) {
   const person = await first<Pick<Person, 'id' | 'role'>>(db, `SELECT id,email,name,availability,status,review_note,access_suspended,role
     FROM people WHERE email=$1`, [email]);
@@ -25,7 +26,7 @@ async function readProfile(db: Query, email: string) {
     a.started AS actual_started,a.ended AS actual_ended
     FROM responses r JOIN shifts s ON s.id=r.shift JOIN events e ON e.id=s.event
     LEFT JOIN actual_shift_times a ON a.shift=r.shift AND a.person=r.person WHERE r.person=$1 ORDER BY s.starts,s.id`, [person.id]);
-  const requests = await rows(db, 'SELECT name,note,state FROM qualification_requests WHERE person=$1 ORDER BY name', [person.id]);
+  const requests = await rows(db, 'SELECT name,note,state,pdf_required FROM qualification_requests WHERE person=$1 ORDER BY name', [person.id]);
   const decisions = await rows(db, `SELECT ${context},d.decision,d.occurred_at FROM placement_decisions d
     JOIN shifts s ON s.id=d.shift JOIN events e ON e.id=s.event WHERE d.person=$1 ORDER BY d.id`, [person.id]);
   const unavailable = await unavailableProfile(db, person.id);

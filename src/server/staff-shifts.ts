@@ -1,5 +1,5 @@
 import { first, rows, type Query } from './db';
-import { shiftsFrom, type PortalShift, type Shift } from './planning';
+import { shiftEventTitle, shiftsFrom, type PortalShift, type Shift } from './planning';
 
 const replies = `r.status AS reply_status,r.revision AS reply_revision,r.released_by_dispo,
   r.shift IS NULL AND i.declined_at IS NOT NULL AS declined`;
@@ -30,7 +30,7 @@ export function portalShifts(db: Query, person: number, now: string) {
 
 export function personalCancellationShift(db: Query, shift: number, person: number, session: string) {
   return first<Pick<Shift, 'id' | 'event_title' | 'title' | 'starts' | 'ends'> & { revision: number }>(db, `SELECT
-    s.id,s.title,s.starts,s.ends,e.title AS event_title,r.revision
+    s.id,s.title,s.starts,s.ends,${shiftEventTitle},r.revision
     FROM auth_sessions a JOIN people p ON p.auth_id=a."userId"
     JOIN responses r ON r.person=p.id JOIN shifts s ON s.id=r.shift JOIN events e ON e.id=s.event
     WHERE a.id=$3 AND a."expiresAt">statement_timestamp()

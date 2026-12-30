@@ -1,5 +1,5 @@
 import { adminFailure } from './admin-failure';
-import { isCalendarDate } from './calendar';
+import { readOfferFilters } from '../views/offer-filters';
 import type { Pool } from 'pg';
 import { passwordView, versionView } from '../views/account';
 import { adminHome, adminShiftPage } from '../views/admin';
@@ -19,7 +19,7 @@ import { createReadinessHandler } from './readiness';
 import { qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
 import { requirePublishableQualifications } from './qualification-names';
 import { shiftQualificationRef } from './shift-qualification';
-import { shiftCapacityPath } from './planning';
+import { shiftCapacityPath, shiftEventTitle } from './planning';
 import { submitUnavailableDay, UnavailableDayError, unavailableDayPath } from './unavailable-days';
 import { getShiftReplacement, submitShiftReplacement } from './shift-replacement-route';
 import { servePersonalHistory } from './staff-history-route';
@@ -84,7 +84,7 @@ function requireCurrentFormSession(user: Person, path: string, form: FormData, s
   if (user.role === 'admin' && (path === '/dispo/einsatz-korrigieren' || path === '/dispo/einsatz-referenz')) {
     const message = path === '/dispo/einsatz-referenz'
       ? 'Das Formular gehört zu einer früheren Sitzung. Öffne die externe Referenz erneut am aktuellen Einsatz.'
-      : 'Das Formular gehört zu einer früheren Sitzung. Prüfe Ort und Hinweise erneut am aktuellen Einsatz.';
+      : 'Das Formular gehört zu einer früheren Sitzung. Prüfe die Einsatzangaben erneut am aktuellen Einsatz.';
     requireFormSession(form, formSessionContext(session), message);
   }
   if (user.role === 'admin' && path === '/dispo/einteilen') {
@@ -123,11 +123,9 @@ function returnShift(value: unknown) {
 
 function profileQuery(context: string, query: URLSearchParams) {
   const requestKey = query.get('nachforderung') ?? undefined;
-  const day = query.get('schichttag');
-  const offerDay = day && isCalendarDate(day) ? day : undefined;
   const replacementId = requestKey === undefined ? recordId(query.get('nachweis')) : undefined;
   const legacyRef = !requestKey && !replacementId ? shiftQualificationRef(query.get('nachweis-schicht'), query.get('anforderung')) : undefined;
-  return { formContext: context, replacementId, requestKey, legacyRef, offerDay, invalidOfferDay: Boolean(day && !offerDay) };
+  return { formContext: context, replacementId, requestKey, legacyRef, offerFilters: readOfferFilters(query) };
 }
 
 const pdfHeaders = { 'Content-Type': 'application/pdf', 'Content-Disposition': 'attachment; filename="qualifikationsnachweis.pdf"' };
@@ -151,7 +149,7 @@ async function reviewPublication(pool: Pool, session: string, form: FormData, ti
   const audience = publishAudience(form.get('audience'));
   const revision = id(form, 'revision');
   const draft = await first<PublishDraft & { requirements: string }>(pool,
-    `SELECT s.title,e.title AS event_title,s.starts,s.ends,s.requirements FROM shifts s JOIN events e ON e.id=s.event
+    `SELECT s.title,${shiftEventTitle},s.starts,s.ends,s.requirements FROM shifts s JOIN events e ON e.id=s.event
      WHERE s.id=$1 AND s.placement_revision=$2 AND s.visibility='draft'
        AND s.starts::timestamptz>statement_timestamp() AND s.cancelled_at IS NULL`, [shift, revision]);
   requireInput(draft, 'Der Schichtentwurf hat sich geändert, wurde bereits veröffentlicht oder hat begonnen.');
@@ -274,7 +272,7 @@ function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, tim
 function createFailureHandler(pool: Pool, config: ReturnType<typeof webConfig>, timezone: string, secret: string,
   notice: (message: string, user?: Person, context?: string, link?: { href: string; label: string }) => string) {
   const { registrationOpen } = config;
-  return async function failure(path: string, error: InputError, user?: Person, form?: FormData, context = '', staleSession?: string) {
+  return async function failure(path: string, error: InputError, query: URLSearchParams, user?: Person, form?: FormData, context = '', staleSession?: string) {
     const { message } = error;
     if (path === '/konto/passwort' && user) return passwordView(user, context, error);
     if (error instanceof AvailabilityConflictError && user?.role === 'staff') {
@@ -293,7 +291,9 @@ function createFailureHandler(pool: Pool, config: ReturnType<typeof webConfig>, 
     if (planning) return planning;
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
-      return (error instanceof ShiftStartedError ? null : await shiftView(pool, user, shift, timezone, context, interestFailure(error, form))) ?? notice(message, user, context, responseReturn);
+      return (error instanceof ShiftStartedError ? null : await shiftView(pool, user, shift, timezone, context, {
+        failure: interestFailure(error, form), filters: readOfferFilters(query),
+      })) ?? notice(message, user, context, responseReturn);
     }
     return notice(message, user, context, failureReturn(user, path, error, form));
   }
@@ -376,7 +376,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         return demoFailure(respond, error, returnShift(form?.get('schicht')), accounts.staleSessionProof(request));
       if (error instanceof InputError) {
         const current = await sessionOwner(pool, session);
-        return respond(await failure(path, error, current, form, formSessionContext(session),
+        return respond(await failure(path, error, searchParams, current, form, formSessionContext(session),
           current ? undefined : accounts.staleSessionProof(request)), 422);
       }
       console.error('Crew-Anfrage fehlgeschlagen.', error instanceof Error ? error.name : typeof error);

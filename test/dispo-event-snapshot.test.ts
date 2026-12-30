@@ -53,7 +53,7 @@ test('Dispo liest Einsatzkopf, Korrekturformular und Schichten aus demselben Sta
   }
   const initial = (await visit('/dispo',200,admin)).html;
   const writerPage = (await visit('/dispo',200,writer)).html;
-  const intended = { event:10,revision:1,location:'Neue Musterhalle',instructions:'Tor Neu',formContext:profileFormContext(form(writerPage)) };
+  const intended = { event:10,revision:1,title:'Stadtfest',location:'Neue Musterhalle',instructions:'Tor Neu',formContext:profileFormContext(form(writerPage)) };
   const stored = Promise.withResolvers<void>();
   let committed = false;
   const overlapping: typeof pool = Object.create(pool);

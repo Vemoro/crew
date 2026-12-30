@@ -51,7 +51,7 @@ test('Offene Schichten lassen sich auf den lokalen Kalendertag begrenzen', async
   assert.match(filtered, /name="schichttag"[^>]*value="2099-10-25"/);
   assert.match(filtered, /Über Mitternacht[^]*Offener Funkdienst[^]*Einladung spät am Abend/);
   assert.doesNotMatch(filtered, /Ende um Mitternacht|Beginn am Folgetag|Fremde Einladung|Unveröffentlichter Entwurf|Bestätigter Abbau/);
-  assert.match(filtered, /href="\/schichten\/14"/);
+  assert.match(filtered, /href="\/schichten\/14\?schichttag=2099-10-25"/);
   assert.equal((await visit('/schichten/14')).status, 200);
   assert.match(html.split('<section id="schichten"')[0], /Bestätigter Abbau/);
   assert.match(html, /Erwartete Vergütung[^]*80,00/);

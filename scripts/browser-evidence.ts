@@ -3,7 +3,7 @@ import type { ShowScreenshot } from "./check-browser";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-function fixturePdf() {
+export function fixturePdf() {
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>"];
   let source = "%PDF-1.4\n";

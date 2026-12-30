@@ -102,6 +102,14 @@ Schema 14 ergänzt nicht verfügbare Tage im Personalprofil. Die vorhandene typi
 
 Für den Rückweg auf Schema 13 sperre den Zugriff und sichere den aktuellen Schema-14-Bestand getrennt. Stelle die Vorupdate-Sicherung auf einem getrennten Ziel mit der passenden Schema-13-Anwendung wieder her. Kläre vor Freigabe mit der Dispo, wie die seit dem Update erfassten und entfernten Tage geschützt berücksichtigt werden. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 15 ergänzt die optionale PDF-Pflicht für Nachforderungen. Vorhandene Nachforderungen bleiben ohne PDF-Pflicht. Wähle nach erfolgreichem `/ready` in der Dispo für ein synthetisches Poolprofil **PDF erforderlich**. Sende die Einreichung im Personalportal ohne Datei ab. Der Feldfehler erscheint und die Aufgabe bleibt auf **Nachweis angefordert**. Nach dem Absenden mit einer gültigen PDF wechselt sie auf **In Prüfung**.
+
+Für den Rückweg sperre den Zugriff und sichere den aktuellen Bestand getrennt. Stelle auf einem getrennten Ziel die Vorupdate-Sicherung mit dem dazugehörenden älteren Crew-Stand wieder her. Nach einem Update von Schema 14 gehört dazu der gesicherte Schema-14-Stand. Bei einem direkten Update von Crew 0.1.3.0 gehört dazu der gesicherte Schema-10-Stand. Ältere Stände kennen die PDF-Pflicht nicht. Gleiche mit der Dispo vor der Freigabe ab, welche Nachforderungen und Dateien sich seit der Sicherung geändert haben. Verwende für einen Einladungsvergleich mit der Schema-15-Quelle das Werkzeug aus einem Schema-15-Stand. [Sicherung und Wiederherstellung](sicherung.md)
+
+Schema 16 speichert den bisherigen Einsatznamen bei bereits begonnenen oder zurückgenommenen Schichten, sobald die Dispo die Einsatzangaben korrigiert. Ältere Schichten zeigen bis zur ersten Korrektur den bisherigen Einsatznamen. Prüfe nach der Migration mit synthetischen Schichten die Einsatzüberschrift in der Dispo, den Schichtverlauf und den Profilexport nach einer Namensänderung.
+
+Für den Rückweg sperre den Zugriff und sichere den aktuellen Bestand getrennt. Stelle die Vorupdate-Sicherung mit dem dazugehörenden älteren Crew-Stand auf einem getrennten Ziel wieder her. Berücksichtige beim Abgleich mit der Dispo, welche Einsatznamen seit der Sicherung korrigiert wurden und welche früheren Namen im aktuellen Schichtverlauf stehen. Verwende für einen Einladungsvergleich mit der Schema-16-Quelle das Werkzeug aus einem Schema-16-Stand. [Sicherung und Wiederherstellung](sicherung.md)
+
 ### Wechsel zwischen 0.1.2.0 und 0.1.3.0
 
 Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennung. Verwende dieselbe Kennung beim neuen Quellstand mit `-p`. Übernimm die bisherige Betriebsumgebung einschließlich `.env` oder `--env-file`, gegebenenfalls vorhandene Compose-Ergänzungen und dasselbe PostgreSQL-Volume. Der Standard-Projektname kann sich beim Entpacken in ein neues Verzeichnis ändern.
@@ -112,7 +120,7 @@ Beide Versionen verwenden PostgreSQL-Schema 10. Für die Rückkehr auf 0.1.2.0 s
 
 ### Wechsel von 0.1.3.0 auf 0.2.0.0
 
-Crew 0.1.3.0 verwendet PostgreSQL-Schema 10. Das Update auf 0.2.0.0 führt die Migrationen bis Schema 14 aus. Stoppe vor der Vorupdate-Sicherung den Webdienst und halte den externen Zugang geschlossen. Sichere auch die verwendeten Compose-Dateien, die geschützte Betriebsumgebung und den bisherigen Quellstand. Verwende für das Update dieselbe Compose-Projektkennung und das vorhandene PostgreSQL-Volume.
+Crew 0.1.3.0 verwendet PostgreSQL-Schema 10. Das Update auf 0.2.0.0 führt die Migrationen bis Schema 14 aus. Verwende für neuere Quellstände die Migrations- und Rückweghinweise zum jeweiligen Schema weiter oben. Stoppe vor der Vorupdate-Sicherung den Webdienst und halte den externen Zugang geschlossen. Sichere auch die verwendeten Compose-Dateien, die geschützte Betriebsumgebung und den bisherigen Quellstand. Verwende für das Update dieselbe Compose-Projektkennung und das vorhandene PostgreSQL-Volume.
 
 Führe Build, Migration und Start wie oben mit dem neuen Quellstand aus. Wenn dein geprüftes Release ein OCI-Image enthält, verwende stattdessen den [Updateablauf für OCI](oci.md#update-und-rückweg). Prüfe `/ready`, die Anmeldung beider Rollen, eine vorhandene Einteilung und ihren persönlichen Schichtlink sowie einen vorhandenen PDF-Nachweis. Gleiche in der Versionsansicht die angezeigte Crew-Version und den vollständigen Git-Commit mit dem neuen Quellpaket oder OCI-Kandidaten ab. Prüfe schon vor dem Betriebsupdate die Migration und die neuen Abläufe für Nachfolgetermine, Besetzungsentscheidungen, Ist-Zeiten und nicht verfügbare Tage in einem getrennten Prüfprojekt mit eigenem PostgreSQL-Volume und synthetischen Daten.
 
