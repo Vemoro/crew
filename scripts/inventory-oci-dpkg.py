@@ -83,38 +83,11 @@ def json_blob(opener, url, descriptor):
     return json.loads(body)
 
 
-def layer_entry(archive, entry, path, contents=None):
-    fingerprint = {
-        "path": str(path),
-        "type": entry.type.decode("ascii"),
-        "mode": entry.mode,
-        "uid": entry.uid,
-        "gid": entry.gid,
-        "mtime": entry.mtime,
-        "size": entry.size,
-    }
-    if entry.pax_headers:
-        encoded = json.dumps(entry.pax_headers, sort_keys=True).encode()
-        fingerprint["pax_sha256"] = hashlib.sha256(encoded).hexdigest()
-    if entry.islnk() or entry.issym():
-        fingerprint["target"] = entry.linkname
-    elif contents is not None:
-        fingerprint["sha256"] = hashlib.sha256(contents).hexdigest()
-    elif entry.isfile():
-        checksum = hashlib.sha256()
-        with archive.extractfile(entry) as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                checksum.update(block)
-        fingerprint["sha256"] = checksum.hexdigest()
-    return fingerprint
-
-
-def layer_changes(opener, url, descriptor, diff_id, inspect_files=False):
+def layer_changes(opener, url, descriptor, diff_id):
     if descriptor["mediaType"] not in LAYER_TYPES:
         raise ValueError(f"Nicht unterstütztes Layer-Format: {descriptor['mediaType']}")
     removed = False
     database = None
-    entries = []
     with get(opener, url, "blobs", descriptor["digest"]) as response:
         blob = CheckedBlob(response, descriptor["digest"], descriptor["size"])
         stream = gzip.GzipFile(fileobj=blob) if descriptor["mediaType"].endswith("gzip") else blob
@@ -126,19 +99,14 @@ def layer_changes(opener, url, descriptor, diff_id, inspect_files=False):
                     removed = True
                 if path in DATABASE.parents and not entry.isdir():
                     raise ValueError(f"Unerwarteter Typ für dpkg-Datenbankpfad: {entry.name}")
-                if path != DATABASE:
-                    if inspect_files:
-                        entries.append(layer_entry(archive, entry, path))
-                    continue
-                if database is not None or not entry.isfile() or entry.size > DATABASE_LIMIT:
-                    raise ValueError("Unerwarteter dpkg-Datenbankeintrag im Image-Layer")
-                with archive.extractfile(entry) as entry_stream:
-                    database = entry_stream.read()
-                if inspect_files:
-                    entries.append(layer_entry(archive, entry, path, database))
+                if path == DATABASE:
+                    if database is not None or not entry.isfile() or not 0 < entry.size <= DATABASE_LIMIT:
+                        raise ValueError("Unerwarteter dpkg-Datenbankeintrag im Image-Layer")
+                    with archive.extractfile(entry) as entry_stream:
+                        database = entry_stream.read()
         changeset.verify()
         blob.verify()
-    return removed, database, entries
+    return removed, database
 
 
 def installed_packages(database):
@@ -152,7 +120,8 @@ def installed_packages(database):
                 if key in record:
                     raise ValueError(f"Doppeltes Feld in der dpkg-Datenbank: {key}")
                 record[key] = value.strip()
-        status = record.get("Status", "").split()
+        # Chisel records extracted packages in a status file without dpkg's Status field.
+        status = record.get("Status", "install ok installed").split()
         if len(status) != 3:
             raise ValueError("Ungültiger dpkg-Paketstatus")
         if status[2] != "installed":
@@ -187,24 +156,22 @@ def sbom_deb_identities(sbom):
     return identities
 
 
-def layer_packages(opener, url, layers, diff_ids, base_layer_count, upgrade_positions):
+def layer_packages(opener, url, layers, diff_ids, base_layer_count):
     snapshots = []
     current = []
     base = []
-    upgrade_layers = []
     for index, (layer, diff_id) in enumerate(zip(layers, diff_ids, strict=True)):
-        inspected = index in upgrade_positions
-        removed, database, entries = layer_changes(opener, url, layer, diff_id, inspected)
+        removed, database = layer_changes(opener, url, layer, diff_id)
+        if index >= base_layer_count and (removed or database is not None):
+            raise ValueError("Eine Crew-Schicht verändert die Paketdatenbank des Chiseled-Basisimages")
         if database is not None or removed:
             current = installed_packages(database) if database is not None else []
             snapshots.append({"layer": layer["digest"], "packages": current})
         if index + 1 == base_layer_count:
             base = current
-        if inspected:
-            upgrade_layers.append({"layer": layer["digest"], "position": index + 1, "entries": entries})
     if not base or not current:
         raise ValueError("dpkg-Paketdatenbank fehlt im Basisimage oder Kandidaten")
-    return snapshots, base, current, upgrade_layers
+    return snapshots, base, current
 
 
 def inventory(opener, url, candidate, base, sbom):
@@ -226,26 +193,16 @@ def inventory(opener, url, candidate, base, sbom):
     base_count = len(base_diff_ids)
     if not base_count or len(diff_ids) != len(layers) or diff_ids[:base_count] != base_diff_ids:
         raise ValueError("OCI-Image enthält die gepinnten Basis-Layer nicht in der erwarteten Reihenfolge")
-    history = [entry for entry in config["history"] if not entry.get("empty_layer")]
-    upgrade_positions = {
-        index for index, entry in enumerate(history)
-        if index >= base_count and "apt-get upgrade -y" in entry.get("created_by", "")
-    } if len(history) == len(layers) else set()
-    snapshots, base_packages, installed, upgrade_layers = layer_packages(
-        opener, url, layers, diff_ids, base_count, upgrade_positions,
-    )
+    snapshots, base_packages, installed = layer_packages(opener, url, layers, diff_ids, base_count)
     installed_identities = package_identities(installed)
     if installed_identities != sbom_deb_identities(sbom):
         raise ValueError("Installierte Debian-Paketstände weichen von der SBOM des Kandidaten ab")
-    if not upgrade_layers:
-        raise ValueError("APT-Aktualisierung fehlt in der Schichtfolge")
     all_identities = set().union(*(package_identities(snapshot["packages"]) for snapshot in snapshots))
     return {
         **candidate,
         "base_image_digest": base_digest,
         "base_layer_count": base_count,
         "package_format": "deb",
-        "apt_upgrade_layers": upgrade_layers,
         "layers": [layer["digest"] for layer in layers],
         "dpkg_database_snapshots": snapshots,
         "base_packages": base_packages,

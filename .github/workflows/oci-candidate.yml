@@ -27,6 +27,8 @@ on:
       - 'scripts/verify-oci-distribution.py'
       - 'scripts/package-release-source.py'
       - 'scripts/container-login.sh'
+      - 'scripts/container-bunfig.toml'
+      - 'src/cli/start-container.ts'
   workflow_dispatch:
     inputs:
       commit:
