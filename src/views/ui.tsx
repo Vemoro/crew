@@ -32,13 +32,13 @@ export function visibleText(value: string) {
   return value.normalize().replace(/\s+/g, ' ').trim();
 }
 
-export function ambiguousShiftIds(shifts: Shift[], labelOf: (shift: Shift) => string) {
+export function ambiguousLabelIds<Entry extends { id: number }>(entries: Entry[], labelOf: (entry: Entry) => string) {
   const idsByLabel = new Map<string, number[]>();
-  for (const shift of shifts) {
-    const label = visibleText(labelOf(shift));
+  for (const entry of entries) {
+    const label = visibleText(labelOf(entry));
     const ids = idsByLabel.get(label);
-    if (ids) ids.push(shift.id);
-    else idsByLabel.set(label, [shift.id]);
+    if (ids) ids.push(entry.id);
+    else idsByLabel.set(label, [entry.id]);
   }
   return new Set([...idsByLabel.values()].filter(ids => ids.length > 1).flat());
 }
@@ -110,8 +110,9 @@ export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;
 }
 
-export function Qualifications({ entries, today, reviewContext, editable = false, downloadable = true, focusId, staffFilter }: {
+export function Qualifications({ entries, today, reviewContext, editable = false, downloadable = true, focusId, staffFilter, personLabel }: {
   entries: Qualification[]; today: string; reviewContext?: string; editable?: boolean; downloadable?: boolean; focusId?: number; staffFilter?: string;
+  personLabel?: string;
 }) {
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
   return <ul className="items">{entries.map(q => <li key={q.id} id={reviewContext !== undefined ? `nachweis-${q.id}` : undefined}
@@ -120,8 +121,9 @@ export function Qualifications({ entries, today, reviewContext, editable = false
     <span className="muted"><span>{q.verified ? 'Geprüft' : 'Prüfung offen'}</span>
       <QualificationValidity value={q.valid_until} today={today} adviseStaff={reviewContext !== undefined}/></span>
     {downloadable && q.has_evidence && <>{' '}<a href={reviewContext !== undefined ? `/nachweis/${q.id}/pruefung/${q.revision}` : `/nachweis/${q.id}`}
-      aria-label={`PDF herunterladen: ${q.name}`}>PDF herunterladen</a></>}
-    {reviewContext !== undefined && <QualificationReview qualification={q} formContext={reviewContext} staffFilter={staffFilter}/>}
+      aria-label={`PDF herunterladen: ${q.name}${personLabel ? ` · ${personLabel}` : ''}`}>PDF herunterladen</a></>}
+    {reviewContext !== undefined && <QualificationReview qualification={q} formContext={reviewContext}
+      staffFilter={staffFilter} personLabel={personLabel}/>}
     {q.id === focusId && staffFilter && <p><a href={`/dispo?${staffFilter}#personal`}>Zur gefilterten Personalliste</a></p>}
     {editable && <>{' '}<a href={`/?nachweis=${q.id}#nachweis-ersetzen`} aria-label={`Nachweis bearbeiten: ${q.name}`}>Nachweis bearbeiten</a></>}</li>)}</ul>;
 }
@@ -135,14 +137,18 @@ function QualificationValidity({ value, today, adviseStaff }: { value: string; t
   return <> · Gültig bis {value}{value < today && <>{' '}<Status state="expired"/></>}</>;
 }
 
-function QualificationReview({ qualification, formContext, staffFilter }: { qualification: Qualification; formContext: string; staffFilter?: string }) {
+function QualificationReview({ qualification, formContext, staffFilter, personLabel }: {
+  qualification: Qualification; formContext: string; staffFilter?: string; personLabel?: string;
+}) {
+  const actionTarget = personLabel ? `${qualification.name} · ${personLabel}` : undefined;
   const fields = <><Hidden name="qualification" value={qualification.id}/><Hidden name="revision" value={qualification.revision}/>
     {staffFilter && <Hidden name="personalfilter" value={staffFilter}/>}
     <Hidden name="formContext" value={formContext}/></>;
   return qualification.verified ? <Confirmation id={`revoke-${qualification.id}`} toggle="Prüfung zurücknehmen" title="Prüfung zurücknehmen?"
+    toggleLabel={actionTarget ? `Prüfung zurücknehmen: ${actionTarget}` : undefined}
     detail={<p>„{qualification.name}“ gilt danach als ungeprüft. Neue Bewerbungen oder Einteilungen können dadurch gesperrt sein. Bestehende Zusagen bleiben erhalten.</p>}
     action="/dispo/nachweis-zuruecknehmen" submit="Rücknahme bestätigen">{fields}</Confirmation>
-    : <Form action="/dispo/nachweis">{fields}<Submit>Als geprüft markieren</Submit></Form>;
+    : <Form action="/dispo/nachweis">{fields}<Submit label={actionTarget ? `Als geprüft markieren: ${actionTarget}` : undefined}>Als geprüft markieren</Submit></Form>;
 }
 
 export function Requests({ entries, actions }: { entries: QualificationRequest[]; actions?: (request: QualificationRequest, index: number) => ReactNode }) {

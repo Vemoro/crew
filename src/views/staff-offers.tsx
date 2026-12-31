@@ -4,7 +4,7 @@ import type { Qualification } from '../server/qualifications';
 import { AssignmentConflicts } from './assignment-conflicts';
 import { locationFilterValue, offerFilterQuery, OfferFilters, type readOfferFilters } from './offer-filters';
 import { offerLabel, ShiftList } from './staff-responses';
-import { ambiguousShiftIds, Box } from './ui';
+import { ambiguousLabelIds, Box } from './ui';
 
 function Offer({ shift, missing, timezone, repeated, demo, query }: {
   shift: Shift; missing: string[]; timezone: string; repeated: boolean; demo: boolean; query: string;
@@ -29,7 +29,7 @@ export function OpenOffers({ open, timezone, filters, verified, demo, assignment
   const shown = open.filter(shift => (!location || locationFilterValue(shift.location) === location)
     && (!day || (localCalendarDate(new Date(shift.starts), timezone) <= day
       && localCalendarDate(new Date(Date.parse(shift.ends) - 1), timezone) >= day)));
-  const ambiguous = ambiguousShiftIds(shown, shift => offerLabel(shift, timezone));
+  const ambiguous = ambiguousLabelIds(shown, shift => offerLabel(shift, timezone));
   const empty = location && !locations.includes(location) ? 'Dieser Einsatzort ist für offene Schichten nicht mehr verfügbar.'
     : location && day ? 'Keine offenen Schichtangebote für diesen Tag an diesem Einsatzort.'
     : day ? 'Keine offenen Schichtangebote für diesen Tag.' : 'Zurzeit gibt es keine neuen Schichtangebote für dich.';
