@@ -23,7 +23,7 @@ test('Manuelle Portalvorgänge behalten Fassung, Kanal, Prüfung und bestätigte
           "compensation":"18 EUR je Stunde","starts":"2099-01-03T11:00:00.000Z","ends":"2099-01-03T13:00:00.000Z",
           "available":2,"timezone":"Europe/Berlin"}','synthetic-old-hash');
     DROP TABLE public_advertisements; DROP TABLE advertisement_portals;
-    DROP INDEX advertisement_approval_identity; DELETE FROM crew_schema WHERE version>=19`);
+    DROP INDEX advertisement_approval_identity; ALTER TABLE shifts DROP COLUMN calendar_uid, DROP COLUMN calendar_updated_at; DELETE FROM crew_schema WHERE version>=19`);
   const before = (await db.query('SELECT * FROM advertisement_approvals')).rows;
   await Promise.all([migrate(db), migrate(db)]);
   assert.deepEqual((await db.query('SELECT * FROM advertisement_approvals')).rows, before);

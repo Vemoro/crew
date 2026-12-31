@@ -61,6 +61,17 @@ async function view(base: string, path: string, cookie: string) {
   return response.text();
 }
 
+async function calendarUid(base: string, cookie: string) {
+  const file = await fetch(base + '/schichten/1/kalender.ics', { headers: { Cookie: cookie } });
+  assert.equal(file.status, 200);
+  assert.match(file.headers.get('content-type') ?? '', /^text\/calendar\b/);
+  const body = await file.text();
+  assert.doesNotMatch(body, /Treffpunkt|@example\.test/);
+  const uid = /^UID:([0-9a-f-]{36})\r$/m.exec(body)?.[1];
+  assert.ok(uid);
+  return uid;
+}
+
 async function submit(base: string, path: string, cookie: string, fields: Record<string, string> | FormData) {
   const response = await fetch(base + path, { method: "POST", redirect: "manual",
     headers: { Cookie: cookie, Origin: origin }, body: fields instanceof FormData ? fields : new URLSearchParams(fields) });
@@ -278,6 +289,7 @@ try {
   const original = requestSnapshot(source);
   assert.deepEqual(original, { person: 2, name: "staplerschein", state: "replacement_required",
     request_revision: 3, pdf_required: true, proof_id: 1, proof_revision: 4, verified: 1, valid_until: "2000-01-01" });
+  const originalCalendarUid = await calendarUid(sourceBase, await login(sourceBase, 'mira@example.test'));
   compose(source, ["stop", "crew"]);
   const backup = dump(source);
   assert.match(backup, /PostgreSQL database dump/);
@@ -286,6 +298,7 @@ try {
   sql(fallback, backup);
 
   const liveSource = await start(source);
+  assert.equal(await calendarUid(liveSource, await login(liveSource, 'mira@example.test')), originalCalendarUid);
   const liveAdvertisements = await updateSourceAdvertisements(source, liveSource);
   const oldPortal = await fetch(liveSource, { headers: oldCookie });
   assert.equal(oldPortal.status, 200);
@@ -314,6 +327,8 @@ try {
   await verifyRestoredAdvertisements(targetBase);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: oldCookie })).status, 404);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: untouchedCookie })).status, 404);
+  assert.equal((await fetch(targetBase + '/schichten/1/kalender.ics', { headers: untouchedCookie })).status, 404);
+  assert.equal(await calendarUid(targetBase, await login(targetBase, 'mira@example.test')), originalCalendarUid);
   await verifyInvitation(targetBase, 200, "Wiederanlauf vor dem Abgleich");
   assert.deepEqual(invitationSnapshot(target), invitationsInDump);
   await withdrawInvitation(targetBase);
@@ -352,7 +367,7 @@ try {
   assert.deepEqual(invitationSnapshot(fallback, declineShift), originalDeclineSnapshot);
   verifyDeclineConflicts(fallback, recordedDecline);
   const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim();
-  console.log("Compose-Restore: Anzeigenlinks, Sitzungen, Konten, PDF, Einladungen, Rückmeldungen, Besetzung und Ersatznachforderung geprüft.");
+  console.log("Compose-Restore: Anzeigenlinks, Sitzungen, Konten, PDF, Einladungen, Rückmeldungen, Besetzung, Ersatznachforderung und Kalenderkennung geprüft.");
   console.log("Einzelrücknahme: Quelle 200 → 404, Wiederanlauf 200 → 404, Vergleichskopie 200. Weitere Einladung 200, fremdes Konto 404.");
   console.log("Persönliche Ablehnung: Angebot vor Abgleich, Ablehnung in Personalportal, Dispo und Export danach. Zeitstempel erhalten, Wiederholung und abweichender oder fehlender Versuch ohne Änderung.");
   console.log(`Quellstand ${commit}, Laufzeitimage ${compose(source, ["images", "-q", "crew"])}.`);

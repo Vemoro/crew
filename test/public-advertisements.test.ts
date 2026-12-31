@@ -15,7 +15,7 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   const shift = '/dispo/anzeigenentwurf/11';
   await pool.query(`DROP TABLE public_advertisements;
     DROP INDEX advertisement_approval_identity;
-    DELETE FROM crew_schema WHERE version=20;
+    ALTER TABLE shifts DROP COLUMN calendar_uid, DROP COLUMN calendar_updated_at; DELETE FROM crew_schema WHERE version>=20;
     INSERT INTO events (id,title,location,instructions,reference)
       VALUES (10,'Internes Stadtfest','Interner Ort','Interner Treffpunkt','Interne Kennung');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)

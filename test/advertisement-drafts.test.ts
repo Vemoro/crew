@@ -12,7 +12,7 @@ test('Anzeigenentwurf hält öffentliche Texte getrennt, prüft Revision und fre
   const { pool, close } = await createTestDatabase();
   t.after(close);
   await pool.query(`DROP TABLE public_advertisements; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts;
-    DELETE FROM crew_schema WHERE version>=17;
+    ALTER TABLE shifts DROP COLUMN calendar_uid, DROP COLUMN calendar_updated_at; DELETE FROM crew_schema WHERE version>=17;
     INSERT INTO events (id,title,location,instructions,reference)
     VALUES (10,'Internes Stadtfest','Interner Ort','Interner Treffpunkt','Interne Kennung');
     INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)

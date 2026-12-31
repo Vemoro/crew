@@ -187,6 +187,8 @@ const migrations = [schema,
   );
   CREATE UNIQUE INDEX public_advertisements_open ON public_advertisements(shift,channel_key) WHERE closed_at IS NULL;
   CREATE INDEX public_advertisements_history ON public_advertisements(shift,id DESC)`,
+  `ALTER TABLE shifts ADD COLUMN calendar_uid uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+    ADD COLUMN calendar_updated_at timestamptz NOT NULL DEFAULT now()`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {
@@ -213,7 +215,7 @@ export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | '
         'crew_schema_pkey','people_pkey','people_auth_id_key','people_email_key',
         'qualifications_pkey','qualifications_person_name_key','qualification_requests_pkey',
         'events_pkey','events_creation_request_key','event_desk_projects_pkey','advertisement_drafts_pkey','shifts_pkey','shifts_draft_request_key','shifts_predecessor_key',
-        'invitations_pkey','invitations_attempt_key','responses_pkey','erased_ids_pkey','sqlite_import_pkey',
+        'invitations_pkey','invitations_attempt_key','responses_pkey','erased_ids_pkey','sqlite_import_pkey','shifts_calendar_uid_key',
         'actual_shift_times','actual_shift_times_pkey','placement_decisions_id_seq','placement_decisions_pkey','placement_decisions_shift','placement_decisions_person',
         'unavailable_days_pkey','unavailable_days_person_day_key','unavailable_days_id_seq',
         'auth_sessions_pkey','auth_sessions_token_key','auth_accounts_pkey',

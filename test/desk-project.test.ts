@@ -12,7 +12,7 @@ test('Migration 9 ergänzt den Desk-Bezug und erhält Einladungen, Rücknahmen u
   await pool.query(`DROP TABLE event_desk_projects;
     ALTER TABLE shifts DROP COLUMN predecessor;
     DROP TABLE placement_decisions;
-    DROP TABLE IF EXISTS actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DROP TABLE public_advertisements; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; DELETE FROM crew_schema WHERE version>=9;
+    DROP TABLE IF EXISTS actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DROP TABLE public_advertisements; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; ALTER TABLE shifts DROP COLUMN IF EXISTS calendar_uid, DROP COLUMN IF EXISTS calendar_updated_at; DELETE FROM crew_schema WHERE version>=9;
     INSERT INTO events(id,title,location,reference) VALUES (10,'Aufbau','Halle','Alt-10');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     VALUES (11,10,'Aufbau','2099-01-03T11:00:00.000Z','2099-01-03T12:00:00.000Z',2,8000,'[]','[]','invite'),
@@ -25,7 +25,7 @@ test('Migration 9 ergänzt den Desk-Bezug und erhält Einladungen, Rücknahmen u
   await migrate(pool);
   await migrate(pool);
   assert.deepEqual((await pool.query('SELECT version FROM crew_schema ORDER BY version')).rows.map(row => row.version),
-    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+    [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
   assert.deepEqual((await pool.query('SELECT * FROM invitations')).rows, invitations);
   assert.deepEqual((await pool.query('SELECT * FROM responses')).rows, replies);
   assert.deepEqual((await pool.query('SELECT reference FROM events WHERE id=10')).rows, [{ reference: 'Alt-10' }]);

@@ -27,7 +27,7 @@ test('Dispo speichert getrennte Ist-Zeiten nur an beendeten Einteilungen', async
   const snapshot = () => pool.query('SELECT r.*,s.starts,s.ends,s.cents,s.slots FROM responses r JOIN shifts s ON s.id=r.shift ORDER BY r.shift,r.person')
     .then(result => result.rows);
   const oldSchema = await snapshot();
-  await pool.query('DROP TABLE actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DROP TABLE public_advertisements; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; DELETE FROM crew_schema WHERE version>=13');
+  await pool.query('DROP TABLE actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DROP TABLE public_advertisements; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; ALTER TABLE shifts DROP COLUMN IF EXISTS calendar_uid, DROP COLUMN IF EXISTS calendar_updated_at; DELETE FROM crew_schema WHERE version>=13');
   await migrate(pool);
   assert.deepEqual(await snapshot(), oldSchema);
   assert.equal((await pool.query('SELECT * FROM placement_decisions')).rowCount, 0);

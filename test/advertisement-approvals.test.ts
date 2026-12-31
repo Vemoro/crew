@@ -12,7 +12,7 @@ test('Anzeigenfreigabe hält bestätigte Fassungen je Kanal fest und weist alte 
   await seedPerson(db, 'nord@example.test', 'Dispo Nord', password, 'admin');
   const staff = await seedPerson(db, 'mira@example.test', 'Mira Beispiel', password);
   await db.query(`DROP TABLE public_advertisements; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals;
-    DELETE FROM crew_schema WHERE version>=18;
+    ALTER TABLE shifts DROP COLUMN calendar_uid, DROP COLUMN calendar_updated_at; DELETE FROM crew_schema WHERE version>=18;
     INSERT INTO events (id,title,location,instructions,reference)
       VALUES (10,'Internes Stadtfest','Interner Ort','Interner Treffpunkt','Interne Kennung');
     INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)

@@ -7,6 +7,7 @@ import { readOfferFilters } from '../views/offer-filters';
 import { page } from '../views/ui';
 import type { Person } from './auth';
 import { recordId } from './forms';
+import { serveCalendar } from './shift-calendar';
 import { personalCancellationShift } from './staff-shifts';
 
 type Respond = (body: string | null, status: number, headers?: Record<string, string>) => Response;
@@ -26,9 +27,13 @@ export async function serveShift(db: Pool, path: string, user: Person | undefine
     }
     return respond(page({ user, formContext: context, title: 'Schicht nicht verfügbar', children: unavailable }), 404);
   }
-  const personal = /^\/schichten\/(\d+)(\/absage)?$/.exec(path);
+  const personal = /^\/schichten\/(\d+)(\/absage|\/kalender\.ics)?$/.exec(path);
   const shift = recordId(personal?.[1]);
   if (!shift) return;
+  if (personal?.[2] === '/kalender.ics') {
+    if (session && user?.role === 'staff' && user.status === 'active') return serveCalendar(db, shift, user.id, session, respond);
+    return;
+  }
   if (personal?.[2]) {
     if (!session || user?.role !== 'staff' || user.status !== 'active') return;
     const target = await personalCancellationShift(db, shift, user.id, session);
