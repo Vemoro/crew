@@ -5,17 +5,17 @@ import { CancelPlanningShift, cancelPlanningShiftPage } from './cancel-planning-
 import { planningEvents, planningTemplates, type NamedReply, type PlanningShift } from '../server/dispo-read';
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
-import { prepareStaffFilters, reviewStaffFilter } from '../server/staff-filters';
+import { prepareStaffFilters, readEventSearch, reviewStaffFilter } from '../server/staff-filters';
 import { first, readDatabaseTime, rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import { deskEventPath, type DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
 import { assignmentOverlapNotice, missingQualifications, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
-import { templateState } from './shift-template';
+import { shiftTemplateLink, templateState } from './shift-template';
 import { InvitationWithdrawals } from './invitation-withdrawals';
 import { InvitationStatuses, replyState } from './invitation-statuses';
-import { FreePlaceFilter, hasFreePlaces, planningPath, StaffFilters } from './admin-filters';
+import { EventSearch, FreePlaceFilter, hasFreePlaces, planningPath, StaffFilters, withEventSearch } from './admin-filters';
 import { proofSnapshotColumns } from './staff';
 import { staffReview, type Staff } from './staff-review';
 import { ActualShiftTimeForm, type ActualTimeFailure } from './actual-shift-time';
@@ -111,7 +111,7 @@ function DraftQuestions({ stored }: { stored: string }) {
   </details>;
 }
 
-async function planningShift(db: Query, shift: PlanningShift, currentEventTitle: string, staff: InvitationStaff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure, conflictBase?: string) {
+async function planningShift(db: Query, shift: PlanningShift, currentEventTitle: string, staff: InvitationStaff[], timezone: string, formContext: string, repeated: boolean, failure?: Failure, conflictBase?: string, filters = '') {
   const { replies: responses, invited } = shift;
   const upcoming = shift.starts_in_future && !shift.cancelled_at && !failure?.shiftStarted;
   const needsQualification = shift.ends_in_future && !shift.cancelled_at;
@@ -161,7 +161,7 @@ async function planningShift(db: Query, shift: PlanningShift, currentEventTitle:
     {shift.predecessor && <p><a className="planning-link" href={planningShiftPath(shift.predecessor)}>Vorgängerschicht #{shift.predecessor}</a></p>}
     {shift.successor && <p><a className="planning-link" href={planningShiftPath(shift.successor)}>Nachfolgeschicht #{shift.successor}</a></p>}
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
-    <p><a href={`/dispo?einsatz=${shift.event}&schichtvorlage=${shift.id}#schicht-anlegen-${shift.event}`}
+    <p><a href={shiftTemplateLink(shift.event,filters,{ schichtvorlage:String(shift.id) })}
       aria-label={`${label} als Vorlage verwenden`}>Als Vorlage verwenden</a></p>
     {(shift.has_advertisement || upcoming && shift.filled < shift.slots) &&
       <p><a href={`/dispo/anzeigenentwurf/${shift.id}`} aria-label={`Anzeigenentwurf: ${label}`}>Anzeigenentwurf</a></p>}
@@ -237,6 +237,8 @@ function nameMatches(person: Pick<Staff, 'name' | 'email'>, needle: string) {
   return !needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle));
 }
 
+const eventSearchText = (value: string) => value.normalize('NFC').toLocaleLowerCase('de-DE');
+
 async function readStaff(db: Query, { filters, qualificationKey, originalKey }: ReturnType<typeof prepareStaffFilters>,
   today: string, needle: string, selectedPerson: number | undefined, keepSelection: boolean) {
   // Match names with the same locale rules as the list. Recheck the matched identity in the detail query.
@@ -270,6 +272,9 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
   const prepared = prepareStaffFilters(staffParameters);
   const { filters: staffFilters, qualificationError, listFilter } = prepared;
   const { query, status, proofPending, qualification } = staffFilters;
+  const eventQuery = readEventSearch(staffParameters?.get('einsatzsuche'));
+  const eventNeedle = eventSearchText(eventQuery);
+  const overviewQuery = withEventSearch(listFilter,eventQuery);
   const today = localCalendarDate(new Date(now), timezone);
   const needle = query.toLocaleLowerCase('de-DE');
   const keepSelection = Boolean(returnFilter || failure?.person);
@@ -282,12 +287,12 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     person.proof_matches && nameMatches(person,needle));
   const reviewTarget = failure?.qualification?.toString() ?? filters?.get('nachweis') ?? undefined;
   const onlyFree = !failure?.event && !failure?.shift && staffParameters?.get('plaetze') === 'frei';
-  const conflictBase = onlyFree ? planningPath(listFilter) : '';
+  const conflictBase = eventQuery ? undefined : onlyFree ? planningPath(listFilter) : '';
   const ambiguousNames = ambiguousLabelIds(staff, person => person.name);
   const retained = keepSelection ? staff.find(person => person.id === selectedPerson) : undefined;
-  const profileFilter = onlyFree ? new URLSearchParams(listFilter) : undefined;
+  const profileFilter = onlyFree ? new URLSearchParams(overviewQuery) : undefined;
   profileFilter?.set('plaetze','frei');
-  const staffFilter = profileFilter?.toString() ?? listFilter;
+  const staffFilter = profileFilter?.toString() ?? overviewQuery;
   const people = (retained && !matchingStaff.includes(retained) ? [retained,...matchingStaff] : matchingStaff)
     .map(person => staffReview(person,formContext,today,{
       failure: failure?.person === person.id ? failure : undefined, selected: person.id === selectedPerson,
@@ -300,9 +305,11 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     const selected = event.shifts;
     const active = onlyFree ? selected.filter(hasFreePlaces) : selected;
     const template = templateState(event, events, templates, filters);
+    if (eventNeedle && !template.prepared && failure?.event !== event.id &&
+      ![event.title,event.location,event.reference].some(value => eventSearchText(value ?? '').includes(eventNeedle))) return null;
     if (onlyFree && !active.length && !template.prepared) return null;
     const activeViews = await Promise.all(active.map(shift => planningShift(db,shift,event.title,staff,timezone,formContext,
-      ambiguous.has(shift.id), failure?.shift === shift.id ? failure : undefined, conflictBase)));
+      ambiguous.has(shift.id), failure?.shift === shift.id ? failure : undefined, conflictBase, staffFilter)));
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       {event.desk_project && <p><a href={event.desk_origin + '/#projects/' + event.desk_project}>Desk-Projekt öffnen</a></p>}
@@ -312,12 +319,12 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>
       <ShiftForm event={event} timezone={timezone} attempt={newShiftAttempt(shiftSecret, event.id, user.auth_id, template.template)}
-        formContext={formContext} state={template} hasOtherTemplates={events.some(other => other.id !== event.id && other.has_shifts)}
+        formContext={formContext} state={template} filters={staffFilter} hasOtherTemplates={events.some(other => other.id !== event.id && other.has_shifts)}
         failure={failure?.type === 'shift' && failure.event === event.id ? failure : undefined}/>{activeViews}
       {!onlyFree && event.has_history && <p><a className="planning-link" href={planningHistoryPath(event.id)}>Frühere und zurückgenommene Schichten</a></p>}</article>;
   }));
   const newEventFailure = failure?.type === 'event' ? failure : undefined;
-  return page({ user, formContext, title: 'Disposition', adminSectionPath: onlyFree || qualification ? '' : undefined, children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
+  return page({ user, formContext, title: 'Disposition', adminSectionPath: onlyFree || overviewQuery ? '' : undefined, children: <><p className="eyebrow">Disposition</p><h1>Personal und Einsätze</h1>
     {failure?.event && (failure.type === 'reference'
       ? <p><a href={`#${failure.field === 'reference' ? 'reference-input' : 'event-reference'}-${failure.event}`}>Zur externen Referenz mit der Fehlermeldung</a></p>
       : <p><a href={`#event-${failure.event}`}>{failure.type === 'correction' ? 'Zur Korrektur' : 'Zum Schichtformular'} mit der Fehlermeldung</a></p>)}
@@ -327,15 +334,17 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     <div className="overview"><div><span className="muted">Bewerbungen in Prüfung</span><strong>{staff.filter(p => p.status === 'pending').length}</strong></div>
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
     <Box title="Personal" id="personal">{(staff.length > 0 || proofPending || qualification) &&
-      <StaffFilters {...staffFilters} onlyFree={onlyFree} qualificationError={qualificationError}/>}
+      <StaffFilters {...staffFilters} onlyFree={onlyFree} eventQuery={eventQuery} qualificationError={qualificationError}/>}
       {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar. <a href={`${planningPath(staffFilter)}#personal`}>Zur Personalliste</a></p>}
       {people.length ? <ul className="items">{people}</ul> : <Empty>{proofPending ? 'Keine Personen mit Nachweis in Prüfung passen zu den Filtern.'
         : staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
     <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext}
       failure={newEventFailure} desk={desk} existing={events.filter(event => desk?.draft
         && event.desk_origin === desk.draft.origin && event.desk_project === desk.draft.id)}/>
-      {(events.length > 0 || onlyFree) && <FreePlaceFilter staffQuery={listFilter} onlyFree={onlyFree}/>}
-      {onlyFree && !shifts.some(hasFreePlaces) && <Empty>Keine künftige veröffentlichte Schicht mit freien Plätzen passt zur Auswahl.</Empty>}
+      {(events.length > 0 || eventQuery) && <EventSearch eventQuery={eventQuery} staffQuery={listFilter} onlyFree={onlyFree}/>}
+      {(events.length > 0 || onlyFree) && <FreePlaceFilter staffQuery={overviewQuery} onlyFree={onlyFree}/>}
+      {eventViews.every(view => view === null) && (onlyFree ? <Empty>Keine künftige veröffentlichte Schicht mit freien Plätzen passt zur Auswahl.</Empty>
+        : eventQuery && <Empty>Keine Einsätze passen zur Suche.</Empty>)}
       {eventViews}</Box></> });
 }
 

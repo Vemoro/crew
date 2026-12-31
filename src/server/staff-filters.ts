@@ -7,6 +7,11 @@ const staffFilterRedirectLimit = 2700;
 // Ältere Eingaben wurden vor der Normalisierung begrenzt und können gespeichert deutlich länger sein.
 const qualificationSearchLimit = 2000;
 const filterTransportLimit = 21_000;
+export const eventSearchLimit = 250;
+
+export function readEventSearch(value: FormDataEntryValue | null | undefined) {
+  return typeof value === 'string' ? value.trim().slice(0,eventSearchLimit).replace(/[\uD800-\uDBFF]$/u,'').trimEnd() : '';
+}
 
 function unpackStaffFilters(encoded: string | null | undefined) {
   if (!encoded || encoded.length > staffFilterRedirectLimit || !/^[A-Za-z0-9_-]+$/.test(encoded)) return;
@@ -69,7 +74,10 @@ export function staffFilterSubmission(form: FormData) {
     qualifikation: filters.qualification,
   }) : new URLSearchParams(search);
   if (form.get('plaetze') === 'frei') params.set('plaetze','frei');
-  return { params, location: tooLong ? undefined : `${staffFilterPath}${params.size ? '?' + params : ''}#personal` };
+  const eventQuery = readEventSearch(form.get('einsatzsuche'));
+  if (eventQuery) params.set('einsatzsuche',eventQuery);
+  return { params, location: tooLong || params.toString().length > staffFilterRedirectLimit
+    ? undefined : `${staffFilterPath}${params.size ? '?' + params : ''}#personal` };
 }
 
 export function reviewStaffFilter(value: FormDataEntryValue | null | undefined) {
@@ -77,6 +85,8 @@ export function reviewStaffFilter(value: FormDataEntryValue | null | undefined) 
   const source = new URLSearchParams(value);
   const filters = new URLSearchParams(prepareStaffFilters(source).listFilter);
   if (source.get('plaetze') === 'frei') filters.set('plaetze','frei');
+  const eventQuery = readEventSearch(source.get('einsatzsuche'));
+  if (eventQuery) filters.set('einsatzsuche',eventQuery);
   return filters.toString();
 }
 

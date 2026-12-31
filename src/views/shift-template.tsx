@@ -24,13 +24,19 @@ export function templateState(event: CrewEvent, events: CrewEvent[], shifts: Tem
 
 const sourceValue = (shift: TemplateShift) => `${shift.event}:${shift.id}`;
 export const templateEventLabel = (event: CrewEvent) => `${event.title} · ${event.location} · Einsatz ${event.id}`;
-export const emptyDraftLink = (event: CrewEvent) => `/dispo?einsatz=${event.id}#schicht-anlegen-${event.id}`;
+export function shiftTemplateLink(event: number, filters: string, options?: Record<string,string>) {
+  const params = new URLSearchParams(filters);
+  params.set('einsatz',String(event));
+  for (const [name,value] of Object.entries(options ?? {})) params.set(name,value);
+  return `/dispo?${params}#schicht-anlegen-${event}`;
+}
 
-export function TemplateSelector({ event, choices, timezone }: {
-  event: CrewEvent; choices: NonNullable<ReturnType<typeof templateState>['choices']>; timezone: string;
+export function TemplateSelector({ event, choices, timezone, filters }: {
+  event: CrewEvent; choices: NonNullable<ReturnType<typeof templateState>['choices']>; timezone: string; filters: string;
 }) {
   return <>
     {choices.length > 0 ? <form method="get" action={`/dispo#schicht-anlegen-${event.id}`}>
+      {[...new URLSearchParams(filters)].map(([name,value]) => <Hidden key={name} name={name} value={value}/>)}
       <Hidden name="einsatz" value={event.id}/>
       <Field title="Herkunftsschicht" hint="Wähle die Vorlage nach Einsatz, Schichtname und Termin.">
         {control => <select {...control} name="herkunftsschicht" required defaultValue="">
@@ -44,6 +50,6 @@ export function TemplateSelector({ event, choices, timezone }: {
       </Field>
       <Submit>Vorlage übernehmen</Submit>
     </form> : <p>In anderen Einsätzen stehen keine Schichtvorlagen zur Auswahl.</p>}
-    <p><a href={emptyDraftLink(event)}>Ohne Vorlage fortfahren</a></p>
+    <p><a href={shiftTemplateLink(event.id,filters)}>Ohne Vorlage fortfahren</a></p>
   </>;
 }
