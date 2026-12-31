@@ -71,6 +71,19 @@ export function offerLabel(shift: Shift, timezone: string) {
   return `${shift.event_title} · ${shift.title} · ${date(shift.starts, timezone)} bis ${date(shift.ends, timezone)}`;
 }
 
+export function AssignedShiftLinks({ shift, timezone, repeated }: { shift: PortalShift; timezone: string; repeated: boolean }) {
+  const number = `Schicht #${shift.id}`;
+  const label = `${offerLabel(shift, timezone)}${repeated ? ` · ${number}` : ''}`;
+  const href = `/schichten/${shift.id}`;
+  return <>
+    {repeated && <p className="muted">{number}</p>}
+    {shift.assignment_detail_visible && <>
+      <p><a href={href} aria-label={`Schicht ansehen: ${label}`}>Schicht ansehen</a></p>
+      <p><a href={`${href}/kalender.ics`} aria-label={`Kalenderdatei herunterladen: ${label}`}>Kalenderdatei herunterladen</a></p>
+    </>}
+  </>;
+}
+
 export function ResponseShiftLink({ shift, status, timezone }: {
   shift: PortalShift; status: StatusName; timezone: string;
 }) {

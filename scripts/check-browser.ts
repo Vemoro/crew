@@ -349,7 +349,7 @@ try {
   assert.match(calendar, /BEGIN:VEVENT\r\nUID:/);
   assert.doesNotMatch(calendar, /Treffpunkt|@example\.test/);
   await calendarDownload.delete();
-  const assignedLink = staffMobile.locator("#einteilungen").getByRole("link", { name: "Schicht ansehen", exact: true });
+  const assignedLink = staffMobile.locator("#einteilungen").getByRole("link", { name: /^Schicht ansehen: / });
   await assignedLink.tap();
   await staffMobile.waitForURL(origin + "/schichten/1");
   await staffMobile.getByRole("heading", { name: "Meine Antworten" }).waitFor();
