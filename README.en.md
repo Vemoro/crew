@@ -62,6 +62,15 @@ unset CREW_ADMIN_PASSWORD
 3. As the scheduler, create a sample event with **Einsatz anlegen** and a future shift with **Schicht hinzufügen**. Set a flat rate, choose **Aktiver Pool** in the publishing form, then review and confirm publication.
 4. As the pool member, open the shift and choose **Interesse melden**. As the scheduler, choose **Besetzung bestätigen** for the response. Refresh the staff portal to check the assignment and expected pay.
 
+Run `docker compose stop` to pause the trial. Compose keeps the containers and the PostgreSQL volume. Resume from the same project folder and with the same Compose project name. If you passed `-p` at startup, pass the same name to `stop` and `start`. Use the same shell or load the original `CREW_DB_PASSWORD` and `CREW_AUTH_SECRET` values from your protected configuration in a new shell.
+
+```sh
+docker compose start
+curl --fail --retry 5 --retry-all-errors http://localhost:8080/ready
+```
+
+Once `/ready` responds successfully, sign in with your existing scheduler account and open the sample event.
+
 [Installation and upgrades (German)](docs/installation.md) · [HTTPS setup (German)](docs/installation.md#https-hinter-einem-reverse-proxy) · [Backup and restore (German)](docs/sicherung.md)
 
 ## Get involved

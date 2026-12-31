@@ -129,6 +129,15 @@ unset CREW_ADMIN_PASSWORD
 2. Registriere in einem zweiten Browserprofil eine fiktive Person und nimm sie in den Pool auf.
 3. Lege einen Mustereinsatz und eine Schicht an. Veröffentliche sie für den Pool, melde als Personal Interesse und teile die Person als Dispo ein.
 
+Zum Anhalten führst du `docker compose stop` aus. Die Container und das PostgreSQL-Volume bleiben erhalten. Starte später im selben Projektordner und mit derselben Compose-Projektkennung. Falls du beim Start `-p` verwendet hast, übergib dieselbe Kennung auch an `stop` und `start`. Verwende dieselbe Shell oder lade in einer neuen Shell die ursprünglichen Werte für `CREW_DB_PASSWORD` und `CREW_AUTH_SECRET` aus deiner geschützten Konfiguration.
+
+```sh
+docker compose start
+curl --fail --retry 5 --retry-all-errors http://localhost:8080/ready
+```
+
+Sobald `/ready` wieder erfolgreich antwortet, melde dich mit deinem bestehenden Dispo-Konto an und öffne den Mustereinsatz.
+
 [Nativer Start mit Bun und PostgreSQL](docs/installation.md#nativer-betrieb-mit-bun) · [HTTPS und Reverse-Proxy](docs/installation.md#https-hinter-einem-reverse-proxy) · [SQLite-Migration](docs/migration.md) · [Sicherung und Wiederanlauf](docs/sicherung.md)
 
 ## Häufige Fragen
