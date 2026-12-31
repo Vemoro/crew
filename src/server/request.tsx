@@ -16,7 +16,7 @@ import { eventCreationRequest, field, formSessionContext, id, readForm, recordId
 import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
 import { AvailabilityConflictError, EventRepeatError, EvidenceInputError, FormFieldError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError } from './inputs';
 import { createReadinessHandler } from './readiness';
-import { qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
+import { isReplacementRequestKey, qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
 import { requirePublishableQualifications } from './qualification-names';
 import { shiftQualificationRef } from './shift-qualification';
 import { shiftCapacityPath, shiftEventTitle } from './planning';
@@ -37,9 +37,11 @@ const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
 function staffFormReturn(user: Person, path: string, form?: FormData) {
   if (path === '/absagen' || path === '/interesse' || path === '/einladung-ablehnen') return responseReturn;
   if (path === '/qualifikation' && form?.has('qualificationShift')) return { href: '/#schichten', label: 'Zu den offenen Schichten' };
-  if (path === '/qualifikation' && form?.has('requestKey')) return user.status === 'active'
-    ? { href: '/#aufgaben', label: 'Zu den aktuellen Nachweisaufgaben' }
-    : { href: '/#bewerbungen', label: 'Zu meiner Bewerbung' };
+  if (path === '/qualifikation' && form?.has('requestKey')) {
+    if (user.status !== 'active') return { href: '/#bewerbungen', label: 'Zu meiner Bewerbung' };
+    if (isReplacementRequestKey(qualificationFormKey(form))) return profileReturn;
+    return { href: '/#aufgaben', label: 'Zu den aktuellen Nachweisaufgaben' };
+  }
   if (path === unavailableDayPath) return { href: '/#nicht-verfuegbar', label: 'Zu meinen nicht verfügbaren Tagen' };
   if (profileFormPath(path)) return profileReturn;
 }
