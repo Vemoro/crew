@@ -37,13 +37,15 @@ test('Angebot und Detail zeigen nur tatsächlich zeitgleiche eigene Einteilungen
   assert.doesNotMatch(offers, /Fremde Einladung|Fremde Einteilung|Entwurf|Eigener Anschluss|Eigene Rücknahme|Eigenes Interesse|Eigene Platzfreigabe/);
   const detail = (db: Query = pool) => shiftView(db, user, 20, 'Europe/Berlin', 'synthetic-context', {
     filters: { day: '2099-10-25', location: 'Musterhalle', invalidDay: false },
+    readingTime: time.toISOString(),
   });
   const view = await detail();
   assert.match(view ?? '', /Bisheriges Stadtfest · Eigener Aufbau.*Eigener Einlass.*href="\/\?schichttag=2099-10-25&amp;ort=Musterhalle#einteilungen">Meine Einteilungen ansehen/s);
   assert.doesNotMatch(view ?? '', /Fremde Einteilung|Eigener Anschluss|Eigene Rücknahme|Eigenes Interesse|Eigene Platzfreigabe/);
   assert.equal(await shiftView(pool, user, 21, 'Europe/Berlin', 'synthetic-context'), null);
-  const self = await shiftView(pool, user, 11, 'Europe/Berlin', 'synthetic-context');
-  assert.doesNotMatch(self ?? '', /Du bist zeitgleich bereits eingeteilt\./);
+  const self = await shiftView(pool, user, 11, 'Europe/Berlin', 'synthetic-context', { readingTime: time.toISOString() });
+  assert.ok(self);
+  assert.doesNotMatch(self, /Du bist zeitgleich bereits eingeteilt\./);
   await writeTransaction(pool, db => respond(db, 20, mira.id, 0, [], 'Europe/Berlin', null));
   await assert.rejects(writeTransaction(pool, db => assign(db, 20, mira.id, 1, 'Europe/Berlin', 1)), /zeitgleich bereits eingeteilt/);
   assert.equal((await pool.query('SELECT status FROM responses WHERE shift=20 AND person=$1', [mira.id])).rows[0].status, 'interested');
