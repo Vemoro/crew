@@ -1,4 +1,5 @@
 import './file-picker';
+import './invitation-search';
 import { planningShiftPath } from '../planning-links';
 
 const deskPreview = document.querySelector<HTMLButtonElement>('#neuer-einsatz button[formaction="/dispo/desk-projekt"]');
@@ -136,7 +137,7 @@ window.addEventListener('popstate', updateLocation);
 updateLocation();
 
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (event.defaultPrevented || event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
   if (mobileMenu?.open) {
     event.preventDefault();
     mobileMenu.open = false;
