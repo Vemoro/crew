@@ -129,7 +129,7 @@ unset CREW_ADMIN_PASSWORD
 2. Registriere in einem zweiten Browserprofil eine fiktive Person und nimm sie in den Pool auf.
 3. Lege einen Mustereinsatz und eine Schicht an. Veröffentliche sie für den Pool, melde als Personal Interesse und teile die Person als Dispo ein.
 
-Zum Anhalten führst du `docker compose stop` aus. Die Container und das PostgreSQL-Volume bleiben erhalten. Falls du die Shell schließen willst, hinterlege vorher die beiden bereits erzeugten Werte für `CREW_DB_PASSWORD` und `CREW_AUTH_SECRET` in der [geschützten lokalen `.env`](docs/installation.md#docker-compose). Verwende eine vorhandene geschützte Datei weiter. Bei der Neuanlage unter Bash auf einem Linux-Dateisystem setzt du vorher `umask 077`, damit die Datei nur für dein Konto zugänglich ist.
+Zum Anhalten führst du `docker compose stop` aus. Die Container und das PostgreSQL-Volume bleiben erhalten. Falls du die Shell schließen willst, hinterlege vorher die beiden bereits erzeugten Werte für `CREW_DB_PASSWORD` und `CREW_AUTH_SECRET` in der [geschützten lokalen `.env`](docs/installation.md#docker-compose). Verwende eine vorhandene geschützte Datei weiter. Legst du auf einem Linux-Dateisystem eine neue Datei an, schütze die leere Datei mit `chmod 600 .env`, bevor du die Werte einträgst.
 
 Compose liest die Datei beim nächsten Aufruf im selben Projektordner. Nutze für `stop` und `start` dieselbe Compose-Projektkennung wie beim ersten Start. Falls du sie mit `-p` oder `COMPOSE_PROJECT_NAME` gesetzt hast, gib sie erneut an.
 
