@@ -7,6 +7,8 @@ const projectHash = new RegExp('^#projects/(' + uuid + ')(?:/(?:overview|tasks|p
 export type DeskConfig = { origin: string; token: string };
 export type DeskProject = { origin: string; id: string; name: string };
 export type DeskDraft = DeskProject & { proof: string };
+export type DeskEvent = { id: number; title: string; revision: number; desk_origin: string | null; desk_project: string | null };
+export const deskEventPath = '/dispo/desk-bezug';
 
 export function deskConfig(env: NodeJS.ProcessEnv): { config?: DeskConfig; warning?: string } {
   const rawOrigin = env.CREW_DESK_ORIGIN ?? '';
@@ -46,7 +48,7 @@ export async function fetchDeskProject(config: DeskConfig | undefined, link: str
   const project = await response.json().catch(() => null);
   requireInput(project?.id === id && typeof project.name === 'string' && project.name.trim() && project.name.length <= 2048,
     'Desk hat kein gültiges Projekt zurückgegeben.');
-  return { origin: config.origin, id, name: project.name };
+  return { origin: config.origin, id, name: project.name.replace(/\r\n?/g, '\n') };
 }
 
 function signature(project: DeskProject, request: string, context: string, secret: string) {
@@ -60,7 +62,13 @@ export function prepareDeskDraft(project: DeskProject, request: string, context:
 export function readDeskDraft(form: FormData, request: string, context: string, secret: string): DeskDraft | undefined {
   const [origin, id, name, proof] = ['deskOrigin','deskProject','deskTitle','deskProof'].map(key => form.get(key));
   if (typeof origin !== 'string' || typeof id !== 'string' || typeof name !== 'string' || typeof proof !== 'string' ||
-      !/^[0-9a-f]{64}$/.test(proof) || origin.length > 300 || id.length !== 36 || name.length > 2048) return;
-  const project = { origin, id, name };
-  if (timingSafeEqual(signature(project, request, context, secret), Buffer.from(proof, 'hex'))) return { ...project, proof };
+      !/^[0-9a-f]{64}$/.test(proof) || origin.length > 300 || id.length !== 36 || name.length > 4096) return;
+  const project = { origin, id, name: name.replace(/\r\n?/g, '\n') };
+  if (project.name.length > 2048) return;
+  const given = Buffer.from(proof, 'hex');
+  if (timingSafeEqual(signature(project, request, context, secret), given)) return { ...project, proof };
+  // Ältere Vorschauen können noch den ursprünglichen CRLF-Wert enthalten.
+  if (project.name !== name && timingSafeEqual(signature({ ...project, name }, request, context, secret), given)) {
+    return prepareDeskDraft(project, request, context, secret);
+  }
 }
