@@ -47,8 +47,10 @@ async function readExport(pool: Pool, email: string) {
 function saveExport({ person, qualifications, invitations, responses, requests, decisions, unavailableDays }: Awaited<ReturnType<typeof readProfile>>, destination: string) {
   requireUnusedExportTarget(destination);
   const parent = realpathSync.native(dirname(destination));
-  const target = join(parent, basename(destination));
-  const staging = mkdtempSync(join(parent, '.crew-profilexport-'));
+  const name = basename(destination);
+  const target = join(parent, name);
+  const prefix = name.toLowerCase().startsWith('.crew-profilexport-') ? '.crew-profilexport_' : '.crew-profilexport-';
+  const staging = mkdtempSync(join(parent, prefix));
   const files: string[] = [];
   const write = (name: string, content: string | Buffer) => {
     const path = join(staging, name);

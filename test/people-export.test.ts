@@ -137,10 +137,10 @@ test('Ein Profil-Export erscheint erst vollständig und ersetzt auch bei Konkurr
     }
   }
 
-  const interruptedTarget = join(parent, 'unterbrochen');
+  const interruptedTarget = join(parent, '.CREW-PROFILEXPORT-ABC123');
   const interrupted = await pauseAfterPdf(join(parent, 'abbruch-signale'), interruptedTarget);
   assert.equal(existsSync(interruptedTarget), false);
-  const staging = readdirSync(parent).filter(name => name.startsWith('.crew-profilexport-'));
+  const staging = readdirSync(parent).filter(name => name.startsWith('.crew-profilexport_'));
   assert.equal(staging.length, 1);
   assert.deepEqual(readdirSync(join(parent, staging[0])), ['nachweis-1.pdf']);
   if (process.platform !== 'win32') assert.equal(statSync(join(parent, staging[0])).mode & 0o777, 0o700);
@@ -181,5 +181,5 @@ test('Ein Profil-Export erscheint erst vollständig und ersetzt auch bei Konkurr
     assertComplete(join(parent, 'tatsaechlich', 'Export'), mira.email, 1, firstPdf);
     assert.equal(existsSync(join(parent, 'sichtbar', 'Export')), false);
   }
-  assert.deepEqual(readdirSync(parent).filter(name => name.startsWith('.crew-profilexport-')), staging);
+  assert.deepEqual(readdirSync(parent).filter(name => /^\.crew-profilexport[-_]/.test(name)), staging);
 });

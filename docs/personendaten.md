@@ -12,15 +12,15 @@ Crew kann während des Exports weiterlaufen. Die CLI liest Profil und Nachweise 
 bun run people export mira@example.test /geschuetzt/crew-export/mira
 ```
 
-Bei Compose verwende ein zusätzliches Bind-Mount auf ein geschütztes Verzeichnis des Hosts. Das Dienstkonto aus dem Container muss dort schreiben können. Führe die Befehle mit demselben Compose-Projekt wie der Dienst aus. Wenn du den Projektnamen mit `-p` gesetzt hast, gib ihn weiter an.
+Bei Compose verwende ein zusätzliches Bind-Mount auf ein geschütztes Verzeichnis des Hosts. Das Dienstkonto aus dem Container muss dort schreiben können. Verwende dieselbe Compose-Projektkennung, Compose-Datei und Betriebsumgebung wie beim Dienst. Bei der OCI-Installation gehört dazu `-f compose.release.yaml`.
 
 ```sh
 docker compose run --rm --no-deps -v /geschuetzt/crew-export:/export crew bun run people export mira@example.test /export/mira
 ```
 
-Crew schreibt zuerst in einen geschützten Zwischenordner im selben übergeordneten Verzeichnis. Sobald `profil.json` und alle Nachweise vollständig geschrieben sind, erscheint der Export unter dem gewünschten Zielnamen. Ein vorhandenes Ziel bleibt erhalten. Das Dateisystem muss ein Umbenennen ohne Überschreiben unterstützen. Prüfe bei einem Bereitstellungsfehler die Berechtigungen und verwende bei Bedarf ein geeignetes lokales Dateisystem.
+Crew schreibt zuerst in einen geschützten Zwischenordner im selben übergeordneten Verzeichnis. Sobald `profil.json` und alle Nachweise vollständig geschrieben sind, erscheint der Export unter dem gewünschten Zielnamen. Ein vorhandenes Ziel bleibt erhalten. System und Dateisystem müssen ein Umbenennen ohne Überschreiben unterstützen. Die CLI unterstützt dafür Windows, macOS und Linux auf x64 oder arm64 mit `renameat2`. Verwende bei einem Bereitstellungsfehler einen lokalen Zielpfad mit passenden Rechten. Für Docker in WSL eignet sich ein Zielpfad im Linux-Dateisystem der Distribution.
 
-Nach einem harten Abbruch vor der Bereitstellung kann neben dem gewünschten Ziel ein Zwischenordner mit dem Präfix `.crew-profilexport-` verbleiben. Blende bei Bedarf versteckte Dateien ein. Der Ordner kann bereits Personendaten enthalten. Halte den Zugriff beschränkt und lösche den Ordner erst, wenn du ihn dem abgebrochenen Export zugeordnet hast und kein laufender Export ihn verwendet. Das Präfix allein reicht für die Zuordnung nicht aus, da ein gewählter Zielname genauso beginnen kann. Solange das gewünschte Ziel noch frei ist, kannst du den Export mit demselben Ziel erneut ausführen.
+Verwende einen eigenen geschützten Elternordner pro Export, damit Zwischenordner eindeutig einer Ausführung zugeordnet werden können. Vermeide `.crew-profilexport-` und `.crew-profilexport_` als Anfang des Zielnamens. Nach einem harten Abbruch können versteckte Zwischenordner mit diesen Präfixen bereits Personendaten enthalten. Halte den Zugriff beschränkt und lösche einen Zwischenordner erst, wenn kein laufender Export ihn verwendet und seine Zuordnung geklärt ist. Solange das gewünschte Ziel noch frei ist, kannst du den Export mit demselben Ziel erneut ausführen.
 
 Prüfe nach erfolgreichem Abschluss `profil.json` und die dort aufgeführten PDF-Dateien. Die Kopie kann Daten eines Profils enthalten, das nach dem ersten Lesen bereits bereinigt wurde. Schütze auch diese Kopie bei Übergabe und Aufbewahrung. Bestimme als Betreiber, wie lange du die Exportkopie brauchst und wann du sie entfernst.
 
