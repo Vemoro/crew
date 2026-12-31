@@ -18,6 +18,7 @@ test('Dispo lädt Nachweisdetails nur für das geöffnete Profil', async t => {
     const result = await pool.query(statement, values);
     for (const row of result.rows) {
       if (row.proofs) projected.push(row.id);
+      assert.ok(!('review_note' in row) && !('availability' in row));
     }
     if (statement.includes('ARRAY(SELECT to_json(q)') && !statement.includes("FROM people WHERE role='staff'")) detailQueries.push(values);
     return result;
@@ -42,6 +43,15 @@ test('Dispo lädt Nachweisdetails nur für das geöffnete Profil', async t => {
   assert.match(selected, /Synthetische Aufgabe Alpha/);
   assert.doesNotMatch(selected, /Synthetische Aufgabe Beta/);
   assert.deepEqual(projected, [mira.id]);
+
+  projected.length = 0;
+  const excludedByName = await read(mira.id, new URLSearchParams({suche:other.email}));
+  assert.match(excludedByName, /Das Personalprofil ist nicht mehr verfügbar/);
+  assert.deepEqual(projected, []);
+  await pool.query('UPDATE people SET access_suspended=1 WHERE id=$1', [mira.id]);
+  const excludedByStatus = await read(mira.id, filters);
+  assert.match(excludedByStatus, /Das Personalprofil ist nicht mehr verfügbar/);
+  assert.deepEqual(projected, []);
 });
 
 test('Profilaktionen öffnen das betroffene Profil und erhalten die ursprünglichen Filter', async t => {

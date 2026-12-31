@@ -98,7 +98,7 @@ export function Confirmation({ id, title, toggle, toggleLabel, descriptionId, ac
   if (profile?.cancel) return <section aria-labelledby={`${id}-title`}>
     <h3 id={`${id}-title`}>{title}</h3>{detail}
     <Form action={action}>{children}<div className="dialog-actions">
-      <a href={profile.cancel} autoFocus data-entry-focus>Abbrechen</a>
+      <a href={profile.cancel} autoFocus data-entry-focus data-confirmation-cancel>Abbrechen</a>
       <button className={danger ? 'danger' : undefined} type="submit">{submit}</button>
     </div></Form>
   </section>;

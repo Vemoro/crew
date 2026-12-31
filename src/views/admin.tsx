@@ -6,7 +6,7 @@ import { planningEvents, planningTemplates, type NamedReply, type PlanningShift 
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { prepareStaffFilters, reviewStaffFilter } from '../server/staff-filters';
-import { readDatabaseTime, rows, type Query } from '../server/db';
+import { first, readDatabaseTime, rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import { deskEventPath, type DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
@@ -233,38 +233,58 @@ function NewEvent({ open, formContext, failure, desk, existing }: {
       <Submit>Einsatz anlegen</Submit></Form></details>;
 }
 
-export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions, readingTime?: Date) {
-  const now = readingTime?.toISOString() ?? await readDatabaseTime(db);
-  const selectedPerson = failure?.person ?? openPerson;
-  const returnFilter = selectedPerson ? reviewStaffFilter(filters?.get('personalfilter')) : '';
-  const staffParameters = returnFilter ? new URLSearchParams(returnFilter) : filters;
-  const { filters: staffFilters, qualificationError, qualificationKey, originalKey, listFilter } = prepareStaffFilters(staffParameters);
-  const { query, status, proofPending, qualification } = staffFilters;
-  const today = localCalendarDate(new Date(now), timezone);
-  const [staff,events,templates] = await Promise.all([
-    rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
+function nameMatches(person: Pick<Staff, 'name' | 'email'>, needle: string) {
+  return !needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle));
+}
+
+async function readStaff(db: Query, { filters, qualificationKey, originalKey }: ReturnType<typeof prepareStaffFilters>,
+  today: string, needle: string, selectedPerson: number | undefined, keepSelection: boolean) {
+  // Match names with the same locale rules as the list. Recheck the matched identity in the detail query.
+  const identity = selectedPerson && needle && !keepSelection
+    ? await first<Pick<Staff, 'name' | 'email'>>(db, "SELECT name,email FROM people WHERE id=$1 AND role='staff'", [selectedPerson]) : undefined;
+  const detailId = needle && !keepSelection && (!identity || !nameMatches(identity,needle)) ? null : selectedPerson ?? null;
+  return rows<Staff>(db, `WITH listed AS (
+      SELECT id,name,email,status,access_suspended,
       (NOT $1 OR EXISTS (
         SELECT 1 FROM qualification_requests request WHERE request.person=people.id AND request.state='submitted'
       )) AND ($2='' OR EXISTS (
         SELECT 1 FROM qualifications q WHERE q.person=people.id AND q.name IN ($2,$4) AND q.verified=1
           AND (q.valid_until='' OR (q.valid_until >= $3 AND q.valid_until ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
             AND pg_input_is_valid(q.valid_until,'date')))
-      )) AS proof_matches,
-      CASE WHEN id=$5 THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
-      FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`,
-      [proofPending, qualificationKey, today, originalKey, selectedPerson ?? null]),
+      )) AS proof_matches FROM people WHERE role='staff'
+    ) SELECT listed.*, CASE WHEN id=$5 AND ($6 OR (
+      proof_matches AND ($7='' OR status=$7 AND ($7<>'active' OR access_suspended=0))
+      AND ($8::text IS NULL OR (name,email)=($8,$9))
+    )) THEN (SELECT row_to_json(snapshot) FROM (
+      SELECT availability,access_revision,review_note,application_revision,${proofSnapshotColumns('people.id', true)}
+      FROM people WHERE people.id=listed.id
+    ) snapshot) END AS proofs FROM listed ORDER BY status='pending' DESC,name`,
+  [filters.proofPending, qualificationKey, today, originalKey, detailId, keepSelection, filters.status, identity?.name ?? null, identity?.email ?? null]);
+}
+
+export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions, readingTime?: Date) {
+  const now = readingTime?.toISOString() ?? await readDatabaseTime(db);
+  const selectedPerson = failure?.person ?? openPerson;
+  const returnFilter = selectedPerson ? reviewStaffFilter(filters?.get('personalfilter')) : '';
+  const staffParameters = returnFilter ? new URLSearchParams(returnFilter) : filters;
+  const prepared = prepareStaffFilters(staffParameters);
+  const { filters: staffFilters, qualificationError, listFilter } = prepared;
+  const { query, status, proofPending, qualification } = staffFilters;
+  const today = localCalendarDate(new Date(now), timezone);
+  const needle = query.toLocaleLowerCase('de-DE');
+  const keepSelection = Boolean(returnFilter || failure?.person);
+  const [staff,events,templates] = await Promise.all([
+    readStaff(db,prepared,today,needle,selectedPerson,keepSelection),
     planningEvents(db, now, timezone), planningTemplates(db, filters),
   ]);
   const shifts = events.flatMap(event => event.shifts);
-  const needle = query.toLocaleLowerCase('de-DE');
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
-    person.proof_matches &&
-    (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
+    person.proof_matches && nameMatches(person,needle));
   const reviewTarget = failure?.qualification?.toString() ?? filters?.get('nachweis') ?? undefined;
   const onlyFree = !failure?.event && !failure?.shift && staffParameters?.get('plaetze') === 'frei';
   const conflictBase = onlyFree ? planningPath(listFilter) : '';
   const ambiguousNames = ambiguousLabelIds(staff, person => person.name);
-  const retained = returnFilter || failure?.person ? staff.find(person => person.id === selectedPerson) : undefined;
+  const retained = keepSelection ? staff.find(person => person.id === selectedPerson) : undefined;
   const profileFilter = onlyFree ? new URLSearchParams(listFilter) : undefined;
   profileFilter?.set('plaetze','frei');
   const staffFilter = profileFilter?.toString() ?? listFilter;
