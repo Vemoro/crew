@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { cleanup, compose, database, dump, maintenance, origin, repository, sql, start } from "./restore-compose";
+import { closeRestoredAdvertisements, seedAdvertisements, updateSourceAdvertisements, verifyAdvertisementComparison, verifyRestoredAdvertisements } from "./restore-advertisements";
 
 const name = "crew-restore-" + randomBytes(5).toString("hex");
 const source = name + "-source";
 const target = name + "-target";
 const broken = name + "-invalid";
 const fallback = name + "-fallback";
-const origin = "http://localhost:8080";
 const password = "synthetic-restore-password";
 const requestNote = "Bitte aktuellen Staplernachweis einreichen.";
 const evidence = "%PDF-1.4\n% Crew synthetischer Nachweis\n%%EOF\n";
@@ -18,43 +17,6 @@ const withdrawnPerson = 2;
 const declineShift = 4;
 const declinePerson = 2;
 const declinePath = `/schichten/${declineShift}`;
-const repository = fileURLToPath(new URL("../", import.meta.url));
-const composeArgs = (project: string, args: string[]) => ["compose", "-f", fileURLToPath(new URL("../compose.yaml", import.meta.url)), "-p", project, ...args];
-const composeOptions = {
-  env: { ...process.env, CREW_PORT: "0", CREW_ORIGIN: origin, CREW_REGISTRATION: "open", CREW_TRUSTED_PROXY: "",
-    CREW_DB_PASSWORD: "synthetic-restore-db-password", CREW_AUTH_SECRET: "synthetic-restore-auth-secret-for-tests",
-    CREW_DESK_ORIGIN: "", CREW_DESK_READ_TOKEN: "" },
-  cwd: repository,
-  encoding: "utf8" as const,
-  windowsHide: true,
-};
-const compose = (project: string, args: string[], input?: string) => execFileSync("docker", composeArgs(project, args), {
-  ...composeOptions, input, stdio: ["pipe", "pipe", "pipe"],
-}).trim();
-const maintenance = (project: string, ...args: string[]) => compose(project, ["run", "--rm", "-T", "crew", "bun", "run", "admin", ...args]);
-const sql = (project: string, input: string, ...outputOptions: string[]) => compose(project, ["exec", "-T", "postgres", "psql",
-  "-X", "-U", "crew", "-d", "crew", "--single-transaction", "-v", "ON_ERROR_STOP=1", ...outputOptions], input);
-const dump = (project: string) => compose(project, ["exec", "-T", "postgres", "pg_dump", "-U", "crew", "--no-owner", "--no-acl", "crew"]);
-const database = (project: string) => compose(project, ["up", "-d", "--wait", "postgres"]);
-
-async function start(project: string) {
-  compose(project, ["up", "-d"]);
-  const base = "http://" + compose(project, ["port", "crew", "8080"]).replace("\r", "");
-  for (let attempt = 0; attempt < 30; attempt += 1) {
-    try {
-      const ready = await fetch(base + "/ready", { signal: AbortSignal.timeout(1000) });
-      if (ready.ok) {
-        await ready.text();
-        return base;
-      }
-    } catch {
-      // Der Container kann bereits gebunden sein, bevor Crew bereit ist.
-    }
-    await delay(500);
-  }
-  throw new Error("Crew wurde im Compose-Prüfprojekt nicht bereit.");
-}
-
 async function login(base: string, email: string) {
   const result = await fetch(base + "/anmelden", { method: "POST", redirect: "manual", headers: { origin },
     body: new URLSearchParams({ email, password }) });
@@ -301,6 +263,7 @@ try {
     INSERT INTO advertisement_drafts (shift,title,work,requirements,location,compensation)
       VALUES (2,'Synthetische Abbauhilfe','Beim Abbau helfen','','Öffentliche Musterstadt','45 EUR pro Schicht');
   `);
+  const backedUpAdvertisements = await seedAdvertisements(source, sourceBase);
   const oldCookie = { Cookie: await login(sourceBase, "mira@example.test") };
   const untouchedCookie = { Cookie: await login(sourceBase, "mira@example.test") };
   await verify(sourceBase);
@@ -323,6 +286,7 @@ try {
   sql(fallback, backup);
 
   const liveSource = await start(source);
+  const liveAdvertisements = await updateSourceAdvertisements(source, liveSource);
   const oldPortal = await fetch(liveSource, { headers: oldCookie });
   assert.equal(oldPortal.status, 200);
   const context = formContext(await oldPortal.text());
@@ -344,8 +308,10 @@ try {
   assert.equal(declinedSnapshot.revision, originalDeclineSnapshot.revision + 1);
   assert.deepEqual(declinedSnapshot.invitations[1], originalDeclineSnapshot.invitations[1]);
   await verifyDecline(liveSource, "Quelle nach Ablehnung", true);
+  closeRestoredAdvertisements(target, backedUpAdvertisements);
   maintenance(target, "invalidate-sessions");
   const targetBase = await start(target);
+  await verifyRestoredAdvertisements(targetBase);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: oldCookie })).status, 404);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: untouchedCookie })).status, 404);
   await verifyInvitation(targetBase, 200, "Wiederanlauf vor dem Abgleich");
@@ -377,6 +343,7 @@ try {
   assert.deepEqual(requestSnapshot(source), original);
   maintenance(fallback, "invalidate-sessions");
   const fallbackBase = await start(fallback);
+  await verifyAdvertisementComparison(fallbackBase, source, liveSource, liveAdvertisements);
   await verify(fallbackBase);
   await verifyInvitation(fallbackBase, 200, "Unveränderte Vergleichskopie");
   assert.deepEqual(invitationSnapshot(fallback), invitationsInDump);
@@ -385,16 +352,10 @@ try {
   assert.deepEqual(invitationSnapshot(fallback, declineShift), originalDeclineSnapshot);
   verifyDeclineConflicts(fallback, recordedDecline);
   const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repository, encoding: "utf8" }).trim();
-  console.log("Compose-Restore: Sitzungen, Konten, PDF, Einladungen, Rückmeldungen, Besetzung und Ersatznachforderung geprüft.");
+  console.log("Compose-Restore: Anzeigenlinks, Sitzungen, Konten, PDF, Einladungen, Rückmeldungen, Besetzung und Ersatznachforderung geprüft.");
   console.log("Einzelrücknahme: Quelle 200 → 404, Wiederanlauf 200 → 404, Vergleichskopie 200. Weitere Einladung 200, fremdes Konto 404.");
   console.log("Persönliche Ablehnung: Angebot vor Abgleich, Ablehnung in Personalportal, Dispo und Export danach. Zeitstempel erhalten, Wiederholung und abweichender oder fehlender Versuch ohne Änderung.");
   console.log(`Quellstand ${commit}, Laufzeitimage ${compose(source, ["images", "-q", "crew"])}.`);
 } finally {
-  for (const project of [target, broken, fallback, source]) {
-    const cleanup = spawnSync("docker", composeArgs(project, ["down", "-v", "--remove-orphans", "--rmi", "local"]), composeOptions);
-    if (cleanup.status !== 0) {
-      process.exitCode = 1;
-      console.error(`Aufräumen des Prüfprojekts ${project} fehlgeschlagen.`);
-    }
-  }
+  cleanup([target, broken, fallback, source]);
 }
