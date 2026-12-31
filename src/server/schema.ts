@@ -156,6 +156,21 @@ const migrations = [schema,
     approved_at timestamptz NOT NULL DEFAULT clock_timestamp()
   );
   CREATE INDEX advertisement_approvals_shift ON advertisement_approvals(shift,id DESC)`,
+  `CREATE TABLE advertisement_portals (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    shift integer NOT NULL REFERENCES shifts(id),
+    channel_key text NOT NULL,
+    approval uuid NOT NULL UNIQUE REFERENCES advertisement_approvals(attempt),
+    reference text NOT NULL,
+    state text NOT NULL DEFAULT 'submitted' CHECK (state IN ('submitted','public','closed')),
+    closure text CHECK (closure IN ('deactivated','moderation-withdrawn')),
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    revision integer NOT NULL DEFAULT 1,
+    CHECK ((state='closed') = (closure IS NOT NULL))
+  );
+  CREATE UNIQUE INDEX advertisement_portals_active ON advertisement_portals(shift,channel_key) WHERE state<>'closed';
+  CREATE INDEX advertisement_portals_shift ON advertisement_portals(shift,id DESC)`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {
@@ -173,7 +188,8 @@ export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | '
       ) AND relname IN ('crew_schema','people','qualifications','qualification_requests','events','shifts','invitations',
         'responses','erased_ids','sqlite_import','event_desk_projects','placement_decisions','unavailable_days','advertisement_drafts',
         'advertisement_approvals','advertisement_approvals_pkey','advertisement_approvals_attempt_key','advertisement_approvals_id_seq',
-        'advertisement_approvals_shift','auth_users','auth_sessions','auth_accounts','auth_verifications',
+        'advertisement_approvals_shift','advertisement_portals','advertisement_portals_pkey','advertisement_portals_approval_key',
+        'advertisement_portals_active','advertisement_portals_shift','advertisement_portals_id_seq','auth_users','auth_sessions','auth_accounts','auth_verifications',
         'events_id_seq','shifts_id_seq','responses_person_status','invitations_person','auth_sessions_user',
         'auth_accounts_user','auth_verifications_identifier',
         'crew_schema_pkey','people_pkey','people_auth_id_key','people_email_key',

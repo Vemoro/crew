@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { advertisementState, AdvertisementSnapshot, reviewAdvertisementApproval } from '../server/advertisement-approvals';
 import type { Person } from '../server/auth';
 import { Box, Form, Hidden, Submit, date, page } from './ui';
@@ -15,15 +16,19 @@ export function AdvertisementContent({ snapshot }: { snapshot: AdvertisementSnap
     <p>{compensation}</p></>;
 }
 
-export function AdvertisementApprovalHistory({ history, timezone }: { history: ApprovalHistory; timezone: string }) {
+export function AdvertisementApprovalHistory({ history, timezone, openAttempt, transmission }: {
+  history: ApprovalHistory; timezone: string; openAttempt?: FormDataEntryValue | null;
+  transmission: (approval: ApprovalHistory[number]) => ReactNode;
+}) {
   if (!history.length) return null;
   return <Box title="Freigaben zur Weitergabe"><ul className="items">
-    {history.map((approval, index) => <li key={approval.attempt}><details open={index === 0}>
+    {history.map((approval, index) => <li key={approval.attempt}><details open={openAttempt ? openAttempt === approval.attempt : index === 0}>
       <summary>{approval.channel} · {date(approval.approved_at, timezone)}
         {' · '}{approval.latest ? 'Letzte Freigabe' : 'Frühere Freigabe'}
         {approval.changed && ' · Überholt'}
         {!approval.eligible && ' · Nicht mehr zur Weitergabe geeignet'}</summary>
       <AdvertisementContent snapshot={approval.snapshot}/>
+      {transmission(approval)}
     </details></li>)}
   </ul></Box>;
 }

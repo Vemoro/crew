@@ -124,6 +124,8 @@ Schema 18 ergänzt freigegebene Anzeigenfassungen je Schicht und Kanal. Die Bere
 
 Für den Rückweg stoppe den Webdienst und halte den Zugang geschlossen. Sichere den Schema-18-Bestand getrennt und stelle die Vorupdate-Sicherung mit dem passenden älteren Crew-Stand auf einem getrennten Ziel wieder her. Nutze zum Abgleich späterer Freigaben einen abgeschotteten Wiederanlauf des gesicherten Schema-18-Stands. Prüfe dabei die synthetische Freigabe mit Kanal, Zeitpunkt und Originalinhalt. Der ältere Stand kann diese Freigaben nicht anzeigen. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 19 speichert manuell erfasste Portalvorgänge zu bestehenden Freigaben. Prüfe nach erfolgreichem `/ready` mit einem fiktiven Kanal die Erfassung einer Referenz, die Bestätigung der Sichtbarkeit und den Abschluss im Bereich **Portalstatus**. Bei zurückgenommener, begonnener oder voller Schicht muss der noch offene Vorgang als **Schließung ausstehend** erscheinen. Stelle für den Rückweg die Vorupdate-Sicherung mit Schema 18 getrennt wieder her. Gleiche seit der Sicherung erfasste Vorgänge, bestätigte Status und ausstehende Schließungen vor dem Wiederanlauf mit der Dispo ab. [Sicherung und Wiederherstellung](sicherung.md)
+
 ### Wechsel zwischen 0.1.2.0 und 0.1.3.0
 
 Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennung. Verwende dieselbe Kennung beim neuen Quellstand mit `-p`. Übernimm die bisherige Betriebsumgebung einschließlich `.env` oder `--env-file`, gegebenenfalls vorhandene Compose-Ergänzungen und dasselbe PostgreSQL-Volume. Der Standard-Projektname kann sich beim Entpacken in ein neues Verzeichnis ändern.

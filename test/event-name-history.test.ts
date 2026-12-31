@@ -23,7 +23,7 @@ test('Zwei Einsatzkorrekturen erhalten die früheren Namen in Dispo, Personalpor
     (14,10,'Abbau','2099-06-02T16:00:00Z','2099-06-02T18:00:00Z',1,8300,'[]','[]','pool',NULL,NULL,NULL)`);
   await pool.query("INSERT INTO responses(shift,person,status,answers) SELECT id,$1,'assigned','[]' FROM shifts WHERE id<>13", [owner.id]);
   await pool.query("INSERT INTO invitations(shift,person) VALUES (13,$1)",[owner.id]);
-  await pool.query('ALTER TABLE shifts DROP COLUMN locked_event_title; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; DELETE FROM crew_schema WHERE version>=16');
+  await pool.query('ALTER TABLE shifts DROP COLUMN locked_event_title; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; DELETE FROM crew_schema WHERE version>=16');
   assert.equal(await schemaStatus(pool),'pending');
   await migrate(pool);
   await migrate(pool);

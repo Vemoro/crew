@@ -217,6 +217,11 @@ try {
   await admin.getByRole("button", { name: "Freigabe prüfen", exact: true }).click();
   await admin.getByRole("button", { name: "Fassung freigeben", exact: true }).press("Enter");
   await admin.getByText(/Fiktiver Kanal West.*Letzte Freigabe/).waitFor();
+  await admin.getByLabel("Externe Anzeigenreferenz").fill("Synthetische Anzeige 1");
+  await admin.getByRole("button", { name: "Übermittlung vermerken", exact: true }).press("Enter");
+  await admin.getByText(/Synthetische Anzeige 1.*Sichtprüfung offen/).click();
+  await admin.getByRole("button", { name: /^Sichtbarkeit bestätigen:/ }).click();
+  await admin.getByText(/Synthetische Anzeige 1.*Sichtbarkeit bestätigt/).waitFor();
   await admin.getByRole("link", { name: "Zur Schicht", exact: true }).click();
   await admin.locator("#shift-1:focus").waitFor();
   await staffMobile.goto(origin);
