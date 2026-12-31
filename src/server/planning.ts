@@ -81,12 +81,20 @@ interface PortalShiftDetail extends Shift {
   declined: boolean;
   reply: Reply | null;
   running: boolean;
+  conflicts: AssignmentConflict[];
 }
 
 export function portalShiftDetail(db: Query, shift: number, person: number, readingTime?: string) {
   return first<PortalShiftDetail>(db, `WITH reading AS (SELECT coalesce($3::timestamptz,statement_timestamp()) AS at)
     SELECT s.*,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined,row_to_json(r) AS reply,
-    s.starts::timestamptz<=reading.at AS running
+    s.starts::timestamptz<=reading.at AS running,
+    coalesce((SELECT json_agg(conflict ORDER BY conflict.starts,conflict.id)
+      FROM (SELECT planned.id,planned.title,planned.starts,planned.ends,
+        coalesce(planned.locked_event_title,(SELECT title FROM events WHERE id=planned.event)) AS event_title
+        ${assignmentOverlapQuery('s.ends', 's.starts')}
+        AND booked.person=$2 AND booked.released_by_dispo=0 AND planned.id<>s.id AND planned.visibility<>'draft'
+        AND s.starts::timestamptz>reading.at AND r.status IS DISTINCT FROM 'assigned' AND i.declined_at IS NULL
+      ) conflict),'[]'::json) AS conflicts
     FROM (${shiftQuery}) s CROSS JOIN reading
     LEFT JOIN responses r ON r.shift=s.id AND r.person=$2
     LEFT JOIN invitations i ON s.visibility='invite' AND i.shift=s.id AND i.person=$2
@@ -101,6 +109,13 @@ export const assignmentOverlapWindow = (endExpression: string, startExpression: 
 const assignmentOverlapQuery = (endExpression: string, startExpression: string) => `FROM responses booked JOIN shifts planned ON planned.id=booked.shift
   WHERE booked.status='assigned' AND ${assignmentOverlapWindow(endExpression, startExpression)}`;
 export const assignmentOverlapNotice = 'Die Person ist zeitgleich bereits eingeteilt.';
+
+export type AssignmentConflict = Pick<Shift, 'id' | 'title' | 'starts' | 'ends' | 'event_title'>;
+
+export function overlappingAssignments(shift: Shift, assignments: PortalShift[]) {
+  return assignments.filter(assigned => assigned.id !== shift.id && assigned.visibility !== 'draft'
+    && assigned.starts < shift.ends && assigned.ends > shift.starts);
+}
 
 export async function missingRequirements(db: Query, shift: Shift, person: number, timezone: string) {
   const verified = await rows<VerifiedQualification>(db,
