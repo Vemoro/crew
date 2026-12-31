@@ -10,7 +10,26 @@ Für reguläre neue Entwicklungsstände erhöht Crew nach Desk-Vorbild die zweit
 
 ## Paket prüfen und installieren
 
-Lege das Quellarchiv und `SHA256SUMS` aus demselben Release in einen Ordner. Prüfe dort mit `sha256sum --check SHA256SUMS`, dass der Inhalt zum angegebenen Hash passt. Unter PowerShell vergleichst du den Wert aus `Get-FileHash -Algorithm SHA256` für das Archiv mit dem ersten Feld der Datei. Entpacke das Archiv nach erfolgreicher Prüfung und folge der [Installationsanleitung](installation.md). Die Laufzeit benötigt Bun 1.4.5 und PostgreSQL 18. Docker Compose stellt beide über die im Paket angegebenen Images bereit.
+Lege das Quellarchiv und `SHA256SUMS` aus demselben Release in einen Ordner. Prüfe dort mit `sha256sum --check SHA256SUMS`, dass der Inhalt zum angegebenen Hash passt. Unter PowerShell führst du im Downloadordner diesen Block aus.
+
+```powershell
+$checksums = Get-Content -LiteralPath 'SHA256SUMS' -Raw -ErrorAction Stop
+$entry = [regex]::Match([string]$checksums, '\A(?<hash>[0-9a-fA-F]{64})  (?<name>crew-[0-9]+(?:\.[0-9]+){3}-[0-9a-f]{40}\.tar\.gz)(?:\r?\n)?\z')
+if (-not $entry.Success) {
+    throw 'SHA256SUMS muss genau einen Eintrag mit einem Crew-Quellarchiv enthalten.'
+}
+$archive = $entry.Groups['name'].Value
+if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
+    throw "Das erwartete Archiv fehlt unter seinem Originalnamen: $archive"
+}
+$actualHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256 -ErrorAction Stop).Hash
+if ($actualHash -ne $entry.Groups['hash'].Value) {
+    throw "Die SHA-256-Pruefsumme von $archive stimmt nicht. Lade das Archiv erneut herunter."
+}
+Write-Output "Archiv geprueft: $archive"
+```
+
+Entpacke das bestätigte Archiv nach erfolgreicher Prüfung und folge der [Installationsanleitung](installation.md). Die Laufzeit benötigt Bun 1.4.5 und PostgreSQL 18. Docker Compose stellt beide über die im Paket angegebenen Images bereit.
 
 Übernimm für den Bau aus dem geprüften Quellpaket die vollständige Commit-ID zwischen der letzten Trennmarke `-` und `.tar.gz` im Dateinamen aus `SHA256SUMS`. Setze `CREW_BUILD_COMMIT` vor `docker compose up --build -d` oder `bun run build` auf diese ID. Unter PowerShell setzt du die Variable mit `$env:CREW_BUILD_COMMIT = '<vollständige-commit-id>'`. Ein vorhandenes Archiv behält den Ablauf aus seiner mitgelieferten Anleitung.
 
