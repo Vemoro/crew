@@ -1,7 +1,8 @@
 import { first, rows, type Query } from './db';
 import { localCalendarDate } from './calendar';
 import { qualificationValidThrough } from './qualifications';
-import { FormFieldError, InterestAnswerCountError, InterestAnswerError, requireInput, ShiftStartedError } from './inputs';
+import { normalizeLineEndings } from './forms';
+import { FormFieldError, InterestAnswerCountError, InterestAnswerError, maxInterestAnswerLength, requireInput, ShiftStartedError } from './inputs';
 import type { ProfileStatus } from './auth';
 
 export type Timing = 'apply' | 'assign';
@@ -134,6 +135,17 @@ const invitationAttempt = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const shiftForDecision = `SELECT current_shift.*, starts::timestamptz<=clock_timestamp() AS started
   FROM (${shiftQuery}) current_shift WHERE id=$1`;
 
+function sameInterestAnswers(saved: string, answers: string[]) {
+  let values: unknown;
+  try { values = JSON.parse(saved); }
+  catch (error) {
+    if (error instanceof SyntaxError) return false;
+    throw error;
+  }
+  return Array.isArray(values) && values.length === answers.length &&
+    values.every((value, index) => typeof value === 'string' && normalizeLineEndings(value) === answers[index]);
+}
+
 export async function respond(db: Query, shiftId: number, person: number, revision: number, answers: string[], timezone: string,
   invitation: FormDataEntryValue | null) {
   await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shiftId]);
@@ -145,8 +157,8 @@ export async function respond(db: Query, shiftId: number, person: number, revisi
   requireInput(!access.invitation || access.invitation === invitation, changedInvitation);
   requireInput(!access.declined, invitationDeclined);
   const current = await first<Reply>(db, 'SELECT * FROM responses WHERE shift=$1 AND person=$2', [shiftId, person]);
-  const submittedAnswers = JSON.stringify(answers);
-  const replay = current?.status === 'interested' && current.revision === revision + 1 && current.answers === submittedAnswers;
+  const normalizedAnswers = answers.map(normalizeLineEndings);
+  const replay = current?.status === 'interested' && current.revision === revision + 1 && sameInterestAnswers(current.answers, normalizedAnswers);
   if (!replay && shift.started) throw new ShiftStartedError();
   requireInput(replay || (current ? current.status === 'withdrawn' && current.revision === revision : revision === 0), changedInterest);
   requireInput((await missingQualifications(db, shift, person, 'apply', timezone)).length === 0,
@@ -154,13 +166,13 @@ export async function respond(db: Query, shiftId: number, person: number, revisi
   if (replay) return;
   const questions = JSON.parse(shift.questions) as string[];
   const answerError = 'Bitte beantworte alle Fragen mit höchstens 2.000 Zeichen pro Antwort.';
-  if (answers.length !== questions.length) throw new InterestAnswerCountError(answerError);
-  const invalid = questions.findIndex((_, index) => !answers[index] || answers[index].length > 2000);
+  if (normalizedAnswers.length !== questions.length) throw new InterestAnswerCountError(answerError);
+  const invalid = normalizedAnswers.findIndex(answer => !answer || answer.length > maxInterestAnswerLength);
   if (invalid >= 0) throw new InterestAnswerError(answerError, invalid);
   const updated = await db.query(`INSERT INTO responses (shift,person,status,answers)
     SELECT id,$2,'interested',$3 FROM shifts WHERE id=$1 AND starts::timestamptz>clock_timestamp()
     ON CONFLICT (shift,person) DO UPDATE SET status='interested',answers=excluded.answers,revision=responses.revision+1,released_by_dispo=0,withdrawn_from=NULL
-    WHERE responses.status='withdrawn' AND responses.revision=$4`, [shiftId, person, submittedAnswers, revision]);
+    WHERE responses.status='withdrawn' AND responses.revision=$4`, [shiftId, person, JSON.stringify(normalizedAnswers), revision]);
   if (!updated.rowCount) throw new ShiftStartedError();
 }
 
