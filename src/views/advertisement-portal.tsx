@@ -24,11 +24,13 @@ function PortalActions({ portal, shift, context }: { portal: PortalRecord; shift
   const action = `/dispo/anzeigenentwurf/${shift}`;
   const name = `${portal.channel} · ${portal.reference}`;
   return <>
-    {portal.state === 'submitted' && <Form action={action}>
-      <p>Bestätige die Sichtbarkeit, wenn die öffentlich sichtbaren Angaben mit der übertragenen Fassung übereinstimmen.</p>
+    {portal.state === 'submitted' && <Confirmation id={`portal-public-${portal.id}`} toggle="Sichtbarkeit bestätigen"
+      title="Sichtbarkeit bestätigen?" toggleLabel={`Sichtbarkeit bestätigen: ${name}`} action={action}
+      submit="Sichtbarkeit bestätigen" danger={false} descriptionId={`portal-public-${portal.id}-details`}
+      detail={<div id={`portal-public-${portal.id}-details`}><p><strong>{name}</strong></p>
+        <p>Bestätige, dass die sichtbaren Angaben mit der übertragenen Fassung übereinstimmen. Crew speichert den bestätigten Portalstatus.</p></div>}>
       <PortalFields portal={portal} context={context} operation="portal-public"/>
-      <Submit label={`Sichtbarkeit bestätigen: ${name}`}>Sichtbarkeit bestätigen</Submit>
-    </Form>}
+    </Confirmation>}
     <Confirmation id={`portal-close-${portal.id}`} toggle="Deaktivierung bestätigen" title="Deaktivierung bestätigen?"
       toggleLabel={`Deaktivierung bestätigen: ${name}`} action={action} submit="Schließung bestätigen"
       descriptionId={`portal-close-${portal.id}-details`}

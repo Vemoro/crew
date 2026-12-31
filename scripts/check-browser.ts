@@ -220,7 +220,15 @@ try {
   await admin.getByLabel("Externe Anzeigenreferenz").fill("Synthetische Anzeige 1");
   await admin.getByRole("button", { name: "Übermittlung vermerken", exact: true }).press("Enter");
   await admin.getByText(/Synthetische Anzeige 1.*Sichtprüfung offen/).click();
-  await admin.getByRole("button", { name: /^Sichtbarkeit bestätigen:/ }).click();
+  const portalVisibility = admin.getByRole("button", { name: /^Sichtbarkeit bestätigen:/ });
+  await portalVisibility.press("Enter");
+  await admin.getByRole("heading", { name: "Sichtbarkeit bestätigen?", exact: true }).waitFor();
+  await admin.getByRole("button", { name: "Abbrechen", exact: true }).and(admin.locator(":focus")).waitFor();
+  await admin.keyboard.press("Escape");
+  await portalVisibility.and(admin.locator(":focus")).waitFor();
+  await admin.getByText(/Synthetische Anzeige 1.*Sichtprüfung offen/).waitFor();
+  await portalVisibility.press("Enter");
+  await admin.getByRole("button", { name: "Sichtbarkeit bestätigen", exact: true }).press("Enter");
   await admin.getByText(/Synthetische Anzeige 1.*Sichtbarkeit bestätigt/).waitFor();
   await admin.getByRole("link", { name: "Zur Schicht", exact: true }).click();
   await admin.locator("#shift-1:focus").waitFor();
