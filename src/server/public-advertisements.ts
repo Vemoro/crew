@@ -74,11 +74,18 @@ export async function withdrawPublicAdvertisement(db: Query, shift: number, entr
   requireInput(result.rowCount === 1, changed);
 }
 
+export const publicAdvertisementOpen = `p.closed_at IS NULL AND p.expires_at>clock_timestamp() AND s.cancelled_at IS NULL
+  AND s.starts::timestamptz>clock_timestamp()
+  AND s.anonymous_assigned+(SELECT count(*) FROM responses r WHERE r.shift=s.id AND r.status='assigned')<s.slots`;
+
+export function activeAdvertisedShift(db: Query, reference: string) {
+  return first<{ shift: number }>(db, `SELECT p.shift FROM public_advertisements p JOIN shifts s ON s.id=p.shift
+    WHERE p.reference=$1 AND ${publicAdvertisementOpen}`, [reference]);
+}
+
 export async function readPublicAdvertisement(db: Query, reference: string) {
   return first<{ snapshot: AdvertisementSnapshot | null }>(db, `SELECT CASE
-    WHEN p.closed_at IS NULL AND p.expires_at>clock_timestamp() AND s.cancelled_at IS NULL
-      AND s.starts::timestamptz>clock_timestamp()
-      AND s.anonymous_assigned+(SELECT count(*) FROM responses r WHERE r.shift=s.id AND r.status='assigned')<s.slots
+    WHEN ${publicAdvertisementOpen}
     THEN a.snapshot ELSE NULL END AS snapshot
     FROM public_advertisements p JOIN advertisement_approvals a ON a.attempt=p.approval
     JOIN shifts s ON s.id=p.shift WHERE p.reference=$1`, [reference]);
