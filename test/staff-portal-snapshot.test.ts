@@ -53,7 +53,7 @@ test('Ein konkurrierendes Interesse lässt die Schicht im Personalportal sichtba
 });
 
 function section(html: string, id: 'schichten' | 'bewerbungen') {
-  const match = html.split(`<section id="${id}">`)[1]?.split('</section>')[0];
+  const match = html.split(`<section id="${id}"`)[1]?.split('</section>')[0];
   assert.ok(match);
   return match;
 }

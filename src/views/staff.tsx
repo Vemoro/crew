@@ -215,7 +215,8 @@ export async function staffHome(db: Query, user: Person, timezone: string,
   const tasks = responses.filter(shift => portalShiftStatus(shift) === 'interested' && shift.starts_in_future)
     .map(shift => ({ shift, missing: [...new Set(missingNames(shift))] })).filter(task => task.missing.length > 0);
   const current = shifts.filter(shift => shift.reply_status !== null || shift.closed_invitation);
-  return page({ user, formContext: profileOptions.formContext, demo, title: 'Meine Einsätze', children: <>{heading}
+  return page({ user, formContext: profileOptions.formContext, demo, title: 'Meine Einsätze',
+    staffSectionPath: '/' + offerFilterQuery(offerFilters.day, offerFilters.location), children: <>{heading}
     {openQualificationTasks > 0 && <p><a href="#aufgaben">{openQualificationTasks === 1
       ? '1 offene Nachweisaufgabe' : `${openQualificationTasks} offene Nachweisaufgaben`}</a></p>}
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
@@ -229,7 +230,7 @@ export async function staffHome(db: Query, user: Person, timezone: string,
           {!demo && shift.starts_in_future && <PersonalCancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext} timezone={timezone}/>}</>;
       }}/></Box>
     <OpenOffers open={open} timezone={timezone} filters={offerFilters} verified={verified} demo={demo} assignments={currentAssignments}/>
-    <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
+    <Box title="Meine Rückmeldungen" id="bewerbungen" tabIndex={-1}><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
       render={shift => <><ReplyStatus shift={shift}/>
         <ResponseShiftLink shift={shift} status={portalShiftStatus(shift)} timezone={timezone}/>
         {!demo && portalShiftStatus(shift) === 'interested' && shift.starts_in_future && <Form action="/absagen" secondary>

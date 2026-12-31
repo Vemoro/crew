@@ -49,3 +49,27 @@ export async function checkMobileNavigation(page: Page, show: ShowScreenshot) {
   await page.setViewportSize(viewport);
   await page.waitForFunction(() => document.activeElement?.matches('.mobile-nav summary'));
 }
+
+export async function checkFilteredMobileNavigation(page: Page, day: string, place: string) {
+  const previous = page.url();
+  const selection = new URLSearchParams({ schichttag: day, ort: place });
+  await page.goto(new URL('/', previous).href);
+  await page.getByLabel('Schichttag').fill(day);
+  await page.getByLabel('Einsatzort').selectOption(place);
+  await page.getByRole('button', { name: 'Schichten filtern', exact: true }).click();
+  await page.waitForURL(url => url.search === '?' + selection && url.hash === '#schichten');
+  const menu = page.locator('.mobile-nav');
+  for (const [label, id] of [['Bewerbungen', 'bewerbungen'], ['Aufgaben', 'aufgaben'], ['Profil', 'profil'], ['Schichten', 'schichten']]) {
+    await menu.locator('summary').click();
+    const link = menu.getByRole('link', { name: label, exact: true, includeHidden: true });
+    await link.click();
+    assert.equal(new URL(page.url()).search, '?' + selection);
+    assert.equal(await menu.getAttribute('open'), null);
+    assert.equal(await link.getAttribute('aria-current'), 'location');
+    assert.ok(await page.locator('#' + id).evaluate(node => document.activeElement === node));
+  }
+  await page.reload();
+  assert.equal(await page.getByLabel('Schichttag').inputValue(), day);
+  assert.equal(await page.getByLabel('Einsatzort').inputValue(), place);
+  await page.goto(previous);
+}
