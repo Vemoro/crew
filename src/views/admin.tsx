@@ -294,7 +294,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       reviewTarget: person.id === selectedPerson ? reviewTarget : undefined, staffFilter,
       ambiguousName: ambiguousNames.has(person.id), focus: Boolean(returnFilter), confirmation: filters?.get('bestaetigen'),
     }));
-  const missingProfile = selectedPerson && !retained && !matchingStaff.some(person => person.id === selectedPerson);
+  const missingProfile = selectedPerson && !(retained ?? matchingStaff.find(person => person.id === selectedPerson))?.proofs;
   const ambiguous = ambiguousLabelIds(shifts, shift => shiftLabel(shift, timezone));
   const eventViews = await Promise.all(events.map(async event => {
     const selected = event.shifts;

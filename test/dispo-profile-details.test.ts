@@ -94,6 +94,9 @@ test('Profilaktionen öffnen das betroffene Profil und erhalten die ursprünglic
   assert.match(suspended,/Zugang gesperrt/);
   assert.match(suspended,/href="\/dispo\?suche=Mira&amp;status=active#personal">Zur Personalliste/);
   assert.doesNotMatch(suspended,/Synthetische Aufgabe Beta/);
+  const staleConfirmation = await (await request(confirmation,admin)).text();
+  assert.match(staleConfirmation,/role="alert"[^>]+data-error-focus="true">Die Rückfrage ist nicht mehr aktuell/);
+  assert.doesNotMatch(staleConfirmation,/<section aria-labelledby="access-\d+-title">[\s\S]+Sperre bestätigen/);
   const refreshed = await (await request(`/dispo?${list}#personal`,admin)).text();
   assert.doesNotMatch(refreshed,new RegExp(`id="person-${mira.id}"`));
   const excluded = await (await request(profile,admin)).text();
@@ -104,6 +107,11 @@ test('Profilaktionen öffnen das betroffene Profil und erhalten die ursprünglic
   const staleView = await stale.text();
   assert.match(staleView,/role="alert"[^>]+data-error-focus="true"/);
   assert.match(staleView,/href="\/dispo\?suche=Mira&amp;status=active#personal"/);
+  const hiddenRequest = await request('/dispo/nachforderung',admin,{...context,name:'Funk',note:'x'.repeat(1001)});
+  assert.equal(hiddenRequest.status,422);
+  const hiddenRequestView = await hiddenRequest.text();
+  assert.match(hiddenRequestView,/role="alert"[^>]+data-error-focus="true"/);
+  assert.doesNotMatch(hiddenRequestView,/action="\/dispo\/nachforderung"/);
   const resume = await request('/dispo/kontozugang',admin,{...context,action:'resume',revision:2});
   assert.equal(resume.status,303);
   const resumed = await (await request(resume.headers.get('location')!,admin)).text();
@@ -115,5 +123,10 @@ test('Profilaktionen öffnen das betroffene Profil und erhalten die ursprünglic
   const approvedView = await (await request(approved.headers.get('location')!,admin)).text();
   assert.match(approvedView,new RegExp(`id="person-${pending.id}"[^>]*><details open=""`));
   assert.match(approvedView,/href="\/dispo\?status=pending#personal"/);
+  const hiddenDecision = await request('/dispo/freigabe',admin,{...legacy,note:'x'.repeat(1001)});
+  assert.equal(hiddenDecision.status,422);
+  const hiddenDecisionView = await hiddenDecision.text();
+  assert.match(hiddenDecisionView,/role="alert"[^>]+data-error-focus="true"/);
+  assert.doesNotMatch(hiddenDecisionView,/action="\/dispo\/freigabe"/);
   assert.doesNotMatch(await (await request('/dispo?status=pending',admin)).text(),new RegExp(`id="person-${pending.id}"`));
 });

@@ -157,11 +157,13 @@ test('Der ursprüngliche Anzeigenlink verbindet Poolaufnahme, Schichtzugriff und
     return { formContext: field(reviewForm, 'formContext'), advertisementAction: 'withdraw-public-link', entry: row.id };
   };
   async function waitForLock(connection: typeof locker, advisory = false) {
+    const { rows: [{ pid }] } = await connection.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
     const deadline = Date.now() + 3000;
     for (;;) {
-      const { waiting } = (await connection.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+      // Observe from an autocommit connection so consecutive polls use fresh statistics.
+      const { waiting } = (await db.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
         WHERE datname=current_database() AND wait_event_type='Lock' AND (CASE WHEN $1 THEN wait_event='advisory'
-          ELSE pg_backend_pid()=ANY(pg_blocking_pids(pid)) END)) AS waiting`, [advisory])).rows[0];
+          ELSE $2::integer=ANY(pg_blocking_pids(pid)) END)) AS waiting`, [advisory,pid])).rows[0];
       if (waiting) return;
       assert.ok(Date.now() < deadline, 'Der konkurrierende Schreibvorgang muss an einer Sperre warten.');
       await Bun.sleep(20);
