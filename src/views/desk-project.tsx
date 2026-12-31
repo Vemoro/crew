@@ -18,6 +18,12 @@ export function DeskProjectSource({ draft, existing }: { draft: DeskDraft; exist
     {existing.length > 0 && <p>Bereits verknüpft mit {existing.map(event => <span key={event.id}>
       <a href={'/dispo#event-' + event.id}>{event.title}</a>{' '}
     </span>)}</p>}
+    <DeskProjectFields draft={draft}/>
+  </>;
+}
+
+export function DeskProjectFields({ draft }: { draft: DeskDraft }) {
+  return <>
     <Hidden name="deskOrigin" value={draft.origin}/>
     <Hidden name="deskProject" value={draft.id}/>
     <Hidden name="deskTitle" value={draft.name}/>

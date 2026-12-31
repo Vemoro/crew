@@ -1,4 +1,5 @@
 import { adminFailure } from './admin-failure';
+import { planningShiftPath } from '../planning-links';
 import { readOfferFilters } from '../views/offer-filters';
 import type { Pool } from 'pg';
 import { passwordView, versionView } from '../views/account';
@@ -12,11 +13,12 @@ import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
-import { eventCreationRequest, field, formSessionContext, id, readForm, recordId, requireFormSession } from './forms';
-import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
-import { AvailabilityConflictError, EventRepeatError, EvidenceInputError, FormFieldError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError } from './inputs';
+import { eventCreationRequest, formSessionContext, id, readForm, recordId, requireFormSession } from './forms';
+import { deskPreview, showDeskEvent, submitDeskEvent } from './desk-event';
+import { deskEventPath, readDeskDraft } from './desk-projects';
+import { AvailabilityConflictError, EvidenceInputError, FormFieldError, InputError, InterestAnswerCountError, InterestAnswerError, PlanningRepeatError, publishAudience, QualificationEditError, requireInput, ShiftStartedError } from './inputs';
 import { createReadinessHandler } from './readiness';
-import { qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
+import { isReplacementRequestKey, qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
 import { requirePublishableQualifications } from './qualification-names';
 import { shiftQualificationRef } from './shift-qualification';
 import { shiftCapacityPath, shiftEventTitle } from './planning';
@@ -37,16 +39,19 @@ const profileReturn = { href: '/#profil', label: 'Zum aktuellen Profil' };
 function staffFormReturn(user: Person, path: string, form?: FormData) {
   if (path === '/absagen' || path === '/interesse' || path === '/einladung-ablehnen') return responseReturn;
   if (path === '/qualifikation' && form?.has('qualificationShift')) return { href: '/#schichten', label: 'Zu den offenen Schichten' };
-  if (path === '/qualifikation' && form?.has('requestKey')) return user.status === 'active'
-    ? { href: '/#aufgaben', label: 'Zu den aktuellen Nachweisaufgaben' }
-    : { href: '/#bewerbungen', label: 'Zu meiner Bewerbung' };
+  if (path === '/qualifikation' && form?.has('requestKey')) {
+    if (user.status !== 'active') return { href: '/#bewerbungen', label: 'Zu meiner Bewerbung' };
+    if (isReplacementRequestKey(qualificationFormKey(form))) return profileReturn;
+    return { href: '/#aufgaben', label: 'Zu den aktuellen Nachweisaufgaben' };
+  }
   if (path === unavailableDayPath) return { href: '/#nicht-verfuegbar', label: 'Zu meinen nicht verfügbaren Tagen' };
   if (profileFormPath(path)) return profileReturn;
 }
 
 function failureReturn(user: Person | undefined, path: string, error: InputError, form?: FormData) {
-  if (user?.role === 'admin' && error instanceof EventRepeatError) {
-    return { href: `/dispo#event-${error.event}`, label: 'Zum vorhandenen Einsatz' };
+  if (user?.role === 'admin' && error instanceof PlanningRepeatError) {
+    return error.target === 'event' ? { href: `/dispo#event-${error.id}`, label: 'Zum vorhandenen Einsatz' }
+      : { href: planningShiftPath(error.id), label: 'Zur vorhandenen Schicht' };
   }
   if (user?.role === 'staff') return staffFormReturn(user, path, form);
 }
@@ -204,27 +209,6 @@ async function serveEvidence(db: Pool, path: string, user: Person | undefined, f
   }
 }
 
-async function deskPreview(pool: Pool, session: string, user: Person | undefined, form: FormData,
-  timezone: string, desk: DeskConfig | undefined, secret: string) {
-  requireInput(user?.role === 'admin', 'Der Desk-Abruf ist nur für die Dispo verfügbar.');
-  const context = formSessionContext(session);
-  requireFormSession(form, context);
-  const project = await fetchDeskProject(desk, field(form, 'deskLink', 600));
-  const current = await sessionOwner(pool, session);
-  requireInput(current?.role === 'admin' && current.auth_id === user.auth_id, 'Bitte melde dich erneut an.');
-  const request = crypto.randomUUID();
-  const draft = prepareDeskDraft(project, request, context, secret);
-  const values = new FormData();
-  for (const key of ['title','location','reference','instructions','deskLink']) {
-    const value = form.get(key);
-    if (typeof value === 'string') values.set(key, value);
-  }
-  values.set('creationRequest', request);
-  if (!String(values.get('title') ?? '').trim() && project.name.length <= 120) values.set('title', project.name);
-  return adminHome(pool, current, timezone, context, secret,
-    { type: 'event', message: '', form: values }, undefined, undefined, { enabled: true, draft });
-}
-
 async function renderPlanningFailure(pool: Pool, user: Person | undefined, path: string, form: FormData | undefined,
   error: InputError, timezone: string, context: string, secret: string, enabled: boolean) {
   if (user?.role !== 'admin' || !form) return;
@@ -256,8 +240,9 @@ function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, tim
     if (evidence) return evidence;
     const shift = await serveShift(pool, path, user, timezone, context, respond, query, session, demo);
     if (shift) return shift;
-    if (path === replacementPath && user?.role === 'admin') {
-      const body = await getShiftReplacement(pool, user, context, timezone, recordId(query.get('schicht')));
+    if ((path === replacementPath || path === deskEventPath) && user?.role === 'admin') {
+      const body = path === replacementPath ? await getShiftReplacement(pool, user, context, timezone, recordId(query.get('schicht')))
+        : await showDeskEvent(pool, user, recordId(query.get('einsatz')), context, config.desk);
       if (body) return respond(body, 200);
     }
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user, context), 404);
@@ -287,7 +272,7 @@ function createFailureHandler(pool: Pool, config: ReturnType<typeof webConfig>, 
     }
     if (path === '/anmelden' || (!user && path === '/registrieren')) return authView(path, registrationOpen,
       { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined, switchingAccount: Boolean(user), staleSession });
-    const planning = error instanceof EventRepeatError ? undefined : await renderPlanningFailure(pool, user, path, form, error, timezone, context, secret, Boolean(config.desk));
+    const planning = error instanceof PlanningRepeatError ? undefined : await renderPlanningFailure(pool, user, path, form, error, timezone, context, secret, Boolean(config.desk));
     if (planning) return planning;
     const shift = recordId(form?.get('shift'));
     if (user?.role === 'staff' && user.status === 'active' && path === '/interesse' && form && shift) {
@@ -356,6 +341,11 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         return result.status === undefined ? redirect(result.location) : respond(result.body, result.status);
       }
       if (path === '/dispo/desk-projekt') return respond(await deskPreview(pool, session, user, form, timezone, config.desk, secret), 200);
+      if (path === deskEventPath) {
+        const result = await submitDeskEvent(pool, user, session, form, config.desk, secret);
+        if (!result) return respond(null, 404);
+        return 'destination' in result ? redirect(result.destination) : respond(result.body, result.status);
+      }
       const submitted = form;
       const activeSession = session;
       if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {

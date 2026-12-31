@@ -145,6 +145,11 @@ test('Schichtvorlagen bereiten eigene Entwürfe im selben oder einem anderen Ein
   const legacy = 'j\u030c';
   const legacyRequirements = JSON.stringify([{ name: legacy, timing: 'assign' }]);
   await pool.query('UPDATE shifts SET requirements=$1,placement_revision=placement_revision+1 WHERE id=15',[legacyRequirements]);
+  const retrySaved = await visit('/dispo/schicht',303,admin,crossDraft);
+  assert.equal(retrySaved.location,saved[0].location);
+  const different = await visit('/dispo/schicht',422,admin,{ ...crossDraft,slots:5 });
+  assert.match(different.html,/Abweichend von der aktuell gespeicherten Schicht: Plätze/);
+  assert.deepEqual((await pool.query('SELECT title,slots,cents,visibility,anonymous_assigned AS filled FROM shifts WHERE event=20')).rows,copiedRows);
   const staleSource = await visit('/dispo/schicht',422,admin,{ ...crossDraft,shiftAttempt:oldAttempt });
   assert.match(staleSource.html,/Schichtvorlage hat sich geändert/);
 
