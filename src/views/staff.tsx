@@ -220,7 +220,8 @@ export async function staffHome(db: Query, user: Person, timezone: string,
     {openQualificationTasks > 0 && <p><a href="#aufgaben">{openQualificationTasks === 1
       ? '1 offene Nachweisaufgabe' : `${openQualificationTasks} offene Nachweisaufgaben`}</a></p>}
     <div className="overview"><div><span className="muted">Bevorstehende Schichten</span><strong>{upcoming.length}</strong></div>
-      <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong></div></div>
+      <div><span className="muted">Erwartete Vergütung</span><strong>{money(currentAssignments.reduce((sum, shift) => sum + shift.cents, 0))}</strong>
+        <span className="muted">Für laufende und bevorstehende Schichten, für die du eingeteilt bist.</span></div></div>
     <Box title="Als Nächstes" id="einteilungen" tabIndex={-1}><ShiftList shifts={currentAssignments} timezone={timezone} empty="Du bist für keine laufende oder bevorstehende Schicht eingeteilt."
       render={shift => {
         const missing = [...new Set(missingNames(shift))];
