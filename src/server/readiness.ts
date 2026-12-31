@@ -33,6 +33,7 @@ async function readinessState(pool: Pool, authPool: Pool): Promise<ReadinessStat
       (SELECT ROW(shift,person,started,ended,revision) FROM actual_shift_times LIMIT 0),
       (SELECT unavailable_revision FROM people LIMIT 0),
       (SELECT ROW(id,person,day) FROM unavailable_days LIMIT 0),
+      (SELECT ROW(shift,title,work,requirements,location,compensation,revision) FROM advertisement_drafts LIMIT 0),
       EXISTS (SELECT 1 FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('invitations')
         AND indimmediate AND indnkeyatts=2) AS invitation_key,
       (SELECT bool_and(indimmediate) FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('responses')) AS response_key,

@@ -115,12 +115,10 @@ async function verify(base: string, taskStatus = "Ersatz erforderlich") {
   const staff = await login(base, "mira@example.test");
   const other = await login(base, "leni@example.test");
   const planning = await view(base, "/dispo?profil=2", admin);
-  assert.match(planning, /Stadtfest West/);
-  assert.match(planning, /1 von 2 Plätzen besetzt/);
-  assert.match(planning, /0 von 1 Plätzen besetzt/);
+  for (const text of ['Stadtfest West','1 von 2 Plätzen besetzt','0 von 1 Plätzen besetzt','Nicht verfügbar am 01.01.2099']) assert.ok(planning.includes(text), text);
   assert.match(planning, /<ul[^>]+aria-labelledby="invitation-statuses-1"[^>]*><li>Mira Nord (?:<[^>]+>)*Eingeteilt<\/span><\/li>/);
   assert.match(planning, /Welcher Treffpunkt\?[\s\S]+Tor 4/);
-  assert.match(planning, /Nicht verfügbar am 01\.01\.2099/);
+  assert.match(await view(base, "/dispo/anzeigenentwurf/2", admin), /Vorschau der gespeicherten Fassung.*Synthetische Abbauhilfe.*Öffentliche Musterstadt.*Freie Plätze: 1/);
   const personal = await view(base, "/", staff);
   for (const html of [planning, personal]) {
     assert.match(html, /staplerschein<\/strong><span[^>]*><span>Geprüft<\/span>/);
@@ -300,6 +298,8 @@ try {
       (1,'Einladung zur Einlassprobe','2099-01-03T10:00:00.000Z','2099-01-03T12:00:00.000Z',2,6400,'[]','[]','invite');
     INSERT INTO invitations (shift,person) VALUES (1,2),(${invitationShift},${withdrawnPerson}),(${invitationShift},3),(${declineShift},${declinePerson}),(${declineShift},3);
     INSERT INTO responses (shift,person,status,answers) VALUES (1,2,'assigned','["Tor 4"]');
+    INSERT INTO advertisement_drafts (shift,title,work,requirements,location,compensation)
+      VALUES (2,'Synthetische Abbauhilfe','Beim Abbau helfen','','Öffentliche Musterstadt','45 EUR pro Schicht');
   `);
   const oldCookie = { Cookie: await login(sourceBase, "mira@example.test") };
   const untouchedCookie = { Cookie: await login(sourceBase, "mira@example.test") };

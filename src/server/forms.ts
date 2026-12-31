@@ -36,7 +36,7 @@ export function multilineField(form: FormData, key: string, max: number, require
 }
 
 function checkedField(value: FormDataEntryValue, key: string, max: number, required: boolean) {
-  if (typeof value !== "string") throw new FormFieldError("Ungültige Eingabe.", key);
+  if (typeof value !== "string" || value.includes('\0')) throw new FormFieldError("Ungültige Eingabe.", key);
   const trimmed = value.trim();
   if (trimmed.length > max || (required && !trimmed)) {
     throw new FormFieldError(`Bitte prüfe die Eingabe. Erlaubt sind bis zu ${max} Zeichen.`, key);

@@ -11,6 +11,7 @@ import { publishShiftPreview, type PublishDraft } from '../views/publish-shift';
 import { replacementPath } from '../views/shift-replacement';
 import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
+import { showAdvertisement, submitAdvertisement } from './advertisement-routes';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { eventCreationRequest, formSessionContext, id, readForm, recordId, requireFormSession } from './forms';
@@ -240,6 +241,8 @@ function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, tim
     if (evidence) return evidence;
     const shift = await serveShift(pool, path, user, timezone, context, respond, query, session, demo);
     if (shift) return shift;
+    const advertisement = await showAdvertisement(pool, user, path, timezone, context);
+    if (advertisement) return respond(advertisement, 200);
     if ((path === replacementPath || path === deskEventPath) && user?.role === 'admin') {
       const body = path === replacementPath ? await getShiftReplacement(pool, user, context, timezone, recordId(query.get('schicht')))
         : await showDeskEvent(pool, user, recordId(query.get('einsatz')), context, config.desk);
@@ -272,6 +275,8 @@ function createFailureHandler(pool: Pool, config: ReturnType<typeof webConfig>, 
     }
     if (path === '/anmelden' || (!user && path === '/registrieren')) return authView(path, registrationOpen,
       { message, form, shift: path === '/anmelden' ? returnShift(form?.get('schicht')) : undefined, switchingAccount: Boolean(user), staleSession });
+    const advertisement = form && await showAdvertisement(pool, user, path, timezone, context, { error, form });
+    if (advertisement) return advertisement;
     const planning = error instanceof PlanningRepeatError ? undefined : await renderPlanningFailure(pool, user, path, form, error, timezone, context, secret, Boolean(config.desk));
     if (planning) return planning;
     const shift = recordId(form?.get('shift'));
@@ -357,8 +362,10 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         requireCurrentFormSession(current, path, submitted, session);
         if (current.role === 'staff' && path === unavailableDayPath)
           return submitUnavailableDay(db, current.id, activeSession, submitted, timezone);
-        return current.role === 'staff' ? submitStaff(db, current, path, submitted, timezone)
-          : submitPlanning(db, path, submitted, timezone, current.auth_id, secret, formSessionContext(session));
+        if (current.role === 'staff') return submitStaff(db, current, path, submitted, timezone);
+        const context = formSessionContext(activeSession);
+        return await submitAdvertisement(db, path, submitted, context)
+          ?? submitPlanning(db, path, submitted, timezone, current.auth_id, secret, context);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 404);
     } catch (error) {

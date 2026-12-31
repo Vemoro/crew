@@ -9,6 +9,7 @@ type InvitedPerson = { id: number; name: string; email: string; invitation: stri
 export type PlacementDecision = { id: number; person: number; decision: 'assigned' | 'released'; name: string; occurred_at: string };
 export type PlanningShift = OverviewShift & {
   replies: NamedReply[]; invited: InvitedPerson[]; decisions: PlacementDecision[]; predecessor: number | null; successor: number | null;
+  has_advertisement: boolean;
 };
 type PlanningEvent = CrewEvent & { desk_origin?: string; desk_project?: string; has_history: boolean; has_shifts: boolean; shifts: PlanningShift[] };
 type Scope = { event?: number; shift?: number; history?: boolean };
@@ -23,6 +24,7 @@ export function planningEvents(db: Query, now: string, timezone: string, { event
       SELECT id,starts,ends,cancelled_at FROM shifts WHERE cancelled_at IS NULL AND ends::timestamptz>$1::timestamptz
     ), planned AS (
     SELECT slot.*,next.id AS successor,slot.starts::timestamptz>$1::timestamptz AS starts_in_future,
+      EXISTS (SELECT 1 FROM advertisement_drafts WHERE shift=slot.id) AS has_advertisement,
       slot.ends::timestamptz>$1::timestamptz AS ends_in_future,coalesce((
     SELECT json_agg(reply ORDER BY CASE reply.status WHEN 'assigned' THEN 0 WHEN 'interested' THEN 1 ELSE 2 END,reply.name)
     FROM (SELECT r.*,p.name,p.email,p.availability,p.access_suspended,
