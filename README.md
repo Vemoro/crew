@@ -129,7 +129,7 @@ unset CREW_ADMIN_PASSWORD
 2. Registriere in einem zweiten Browserprofil eine fiktive Person und nimm sie in den Pool auf.
 3. Lege einen Mustereinsatz und eine Schicht an. Veröffentliche sie für den Pool, melde als Personal Interesse und teile die Person als Dispo ein.
 
-Zum Anhalten führst du `docker compose stop` aus. Die Container und das PostgreSQL-Volume bleiben erhalten. Starte später im selben Projektordner und mit derselben Compose-Projektkennung. Falls du beim Start `-p` verwendet hast, übergib dieselbe Kennung auch an `stop` und `start`. Verwende dieselbe Shell oder lade in einer neuen Shell die ursprünglichen Werte für `CREW_DB_PASSWORD` und `CREW_AUTH_SECRET` aus deiner geschützten Konfiguration.
+Zum Anhalten führst du `docker compose stop` aus. Die Container und das PostgreSQL-Volume bleiben erhalten. Falls du die Shell schließen willst, hinterlege vorher die beiden bereits erzeugten Werte für `CREW_DB_PASSWORD` und `CREW_AUTH_SECRET` in der [geschützten lokalen `.env`](docs/installation.md#docker-compose). Compose liest sie beim nächsten Aufruf im selben Projektordner. Falls du beim ersten Start `-p` verwendet hast, übergib dieselbe Kennung auch an `stop` und `start`.
 
 ```sh
 docker compose start
