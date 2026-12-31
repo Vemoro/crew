@@ -3,6 +3,7 @@ import { advertisementSnapshot, type advertisementState } from '../server/advert
 import type { Person } from '../server/auth';
 import { AdvertisementApprovalHistory, AdvertisementContent, type ApprovalHistory } from './advertisement-approval';
 import { AdvertisementPortalHistory, AdvertisementTransmissionForm } from './advertisement-portal';
+import { PublicAdvertisementControl } from './public-advertisement';
 import { Alert, Box, Field, Form, Hidden, Submit, date, page, valueOf } from './ui';
 
 type DraftView = NonNullable<Awaited<ReturnType<typeof advertisementState>>>;
@@ -24,12 +25,14 @@ function AdvertisementField({ field, value, error }: { field: typeof fields[numb
       defaultValue={value} autoFocus={Boolean(error)}/>}</Field>;
 }
 
-export function advertisementDraftView(user: Person, shift: number, { entry, history, portals }: DraftView, timezone: string, context: string,
+export function advertisementDraftView(user: Person, shift: number, { entry, history, portals, publicLinks }: DraftView, timezone: string, context: string,
   failure?: { message: string; field?: string; form?: FormData; channel?: string }) {
   const { draft, eligible } = entry;
   const snapshot = advertisementSnapshot(entry, timezone);
   const recorded = new Set(portals.map(portal => portal.approval));
   const latest = new Map([...portals].reverse().map(portal => [portal.channel_key, portal]));
+  const linksByChannel = new Map([...publicLinks].reverse().map(link => [link.channel_key, link]));
+  const linksByApproval = new Map([...publicLinks].reverse().map(link => [link.approval, link]));
   const canRecord = (approval: ApprovalHistory[number]) =>
     !recorded.has(approval.attempt) && (!latest.has(approval.channel_key) || latest.get(approval.channel_key)?.state === 'closed');
   const failedApproval = failure?.field === 'portalReference' ? failure.form?.get('approval') : undefined;
@@ -53,9 +56,13 @@ export function advertisementDraftView(user: Person, shift: number, { entry, his
     </Box>}
     <AdvertisementPortalHistory portals={portals} shift={shift} context={context} timezone={timezone} eligible={eligible}/>
     <AdvertisementApprovalHistory history={history} timezone={timezone} openAttempt={failedApproval} transmission={approval => {
-      if (!canRecord(approval)) return null;
-      return <AdvertisementTransmissionForm shift={shift} approval={approval.attempt} previous={latest.get(approval.channel_key)?.id ?? 0}
-        context={context} failure={failedApproval === approval.attempt ? failure : undefined}/>;
+      return <>
+        <PublicAdvertisementControl approval={approval} ownLink={linksByApproval.get(approval.attempt)}
+          link={linksByChannel.get(approval.channel_key)} shift={shift} context={context}/>
+        {canRecord(approval) && <AdvertisementTransmissionForm shift={shift} approval={approval.attempt}
+          previous={latest.get(approval.channel_key)?.id ?? 0} context={context}
+          failure={failedApproval === approval.attempt ? failure : undefined}/>}
+      </>;
     }}/>
     {eligible && <Box title={draft ? 'Entwurf bearbeiten' : 'Entwurf erstellen'}>
       <p>Erfasse hier die Angaben, die in der Anzeige stehen sollen. Termin und freie Plätze stammen aus der Schicht.</p>

@@ -4,6 +4,7 @@ import { qualificationValidThrough } from './qualifications';
 import { normalizeLineEndings } from './forms';
 import { FormFieldError, InterestAnswerCountError, InterestAnswerError, maxInterestAnswerLength, requireInput, ShiftStartedError } from './inputs';
 import type { ProfileStatus } from './auth';
+import { closePublicAdvertisements } from './public-advertisements';
 
 export type Timing = 'apply' | 'assign';
 export type ReplyStatus = 'interested' | 'assigned' | 'withdrawn';
@@ -206,6 +207,7 @@ export async function correctShiftCapacity(db: Query, shiftId: number, revision:
   const saved = await db.query(`UPDATE shifts SET slots=$2,placement_revision=placement_revision+1
     WHERE id=$1 AND starts::timestamptz>clock_timestamp()`, [shiftId, slots]);
   if (!saved.rowCount) throw new ShiftStartedError();
+  if (slots === shift.filled) await closePublicAdvertisements(db, shiftId, 'filled');
 }
 
 export async function assign(db: Query, shiftId: number, person: number, revision: number, timezone: string, placementRevision: number | undefined) {
@@ -234,6 +236,7 @@ export async function assign(db: Query, shiftId: number, person: number, revisio
   ) INSERT INTO placement_decisions (shift,person,decision) SELECT shift,person,'assigned' FROM changed`, [shiftId, person]);
   if (!assigned.rowCount) throw new ShiftStartedError();
   await db.query('UPDATE shifts SET placement_revision=placement_revision+1 WHERE id=$1', [shiftId]);
+  if (shift.filled + 1 >= shift.slots) await closePublicAdvertisements(db, shiftId, 'filled');
 }
 
 export async function correctEvent(db: Query, event: number, revision: number, { title, location, instructions }: Pick<CrewEvent, 'title' | 'location' | 'instructions'>) {
@@ -259,6 +262,7 @@ export async function cancelShift(db: Query, shift: number, revision: number) {
     WHERE id=$1 AND placement_revision=$2 AND starts::timestamptz>decision.at AND cancelled_at IS NULL`, [shift, revision]);
   if (result.rowCount === 1) {
     await db.query('UPDATE events SET revision=revision+1 WHERE id=(SELECT event FROM shifts WHERE id=$1)', [shift]);
+    await closePublicAdvertisements(db, shift, 'cancelled');
     return;
   }
   const current = await first<Shift>(db, 'SELECT * FROM shifts WHERE id=$1', [shift]);

@@ -22,6 +22,8 @@ Prüfe, dass der Dump erfolgreich erstellt wurde. Bei nativer Installation verwe
 
 Wähle eine erfolgreich erstellte Sicherungsdatei aus und prüfe die zugehörige SHA-256-Summe. Lege für das Ziel ein leeres PostgreSQL-Volume, passende Zugangsdaten und einen separaten Host-Port fest. Die Beispiele verwenden den Projektnamen `crew-restore`. Halte den Dienst bis nach der Abnahme für andere Nutzer unerreichbar.
 
+Ein früherer Dump kann öffentliche Anzeigenlinks im Stand vor ihrer Schließung enthalten. Schließe ab Schema 20 alle übernommenen offenen Links nach der Migration auf der isolierten Zieldatenbank und vor dem Webstart.
+
 ```sh
 backup=/geschuetzt/crew-sicherung-20260101T120000Z.sql
 sha256sum --check "$backup.sha256" &&
@@ -29,12 +31,24 @@ docker compose -p crew-restore build crew &&
 docker compose -p crew-restore up -d --wait postgres &&
 docker compose -p crew-restore exec -T postgres psql -X -U crew -d crew \
   --single-transaction -v ON_ERROR_STOP=1 < "$backup" &&
-docker compose -p crew-restore run --rm -T --no-deps crew bun run migrate &&
+docker compose -p crew-restore run --rm -T --no-deps crew bun run migrate
+```
+
+Schließe bei einem Wiederanlauf mit Schema 20 oder neuer die übernommenen öffentlichen Anzeigenlinks.
+
+```sh
+docker compose -p crew-restore exec -T postgres psql -X -U crew -d crew \
+  -v ON_ERROR_STOP=1 -c "UPDATE public_advertisements SET closed_at=clock_timestamp(), closure='withdrawn' WHERE closed_at IS NULL"
+```
+
+Setze mit dem Sitzungswiderruf und Webstart fort, sobald die vorherigen Schritte für die verwendete Schemaversion erfolgreich sind. Prüfe nach dem Start auf dem weiterhin abgeschotteten Ziel einen bekannten übernommenen Link ohne Konto. Crew zeigt die Anzeige als geschlossen und gibt ihren früheren Inhalt nicht aus.
+
+```sh
 docker compose -p crew-restore run --rm -T --no-deps crew bun run admin invalidate-sessions &&
 docker compose -p crew-restore up -d crew
 ```
 
-Für einen nativen Restore verwende `psql` mit denselben Optionen und der Verbindungsadresse der leeren Zieldatenbank. Führe `bun run migrate` mit dem Crew-Stand des neuen Webdienstes aus, damit auch ältere PostgreSQL-Dumps das passende Schema erhalten. Beende alle aus dem Dump übernommenen Sitzungen mit `bun run admin invalidate-sessions`, bevor der Webdienst erreichbar wird. Prüfe die Anmeldung, Planung und stichprobenartig PDF-Nachweise. Prüfe auf dem abgeschotteten Ziel auch gespeicherte nicht verfügbare Tage und den Hinweis an bevorstehenden Schichten, sofern der Dump solche Daten enthält. Führe zwischen Sicherung und Wiederanlauf erfolgte Profilbereinigungen erneut aus. [Profilbereinigung](personendaten.md)
+Für einen nativen Restore verwende `psql` mit denselben Optionen und der Verbindungsadresse der leeren Zieldatenbank. Führe `bun run migrate` mit dem Crew-Stand des neuen Webdienstes aus, damit auch ältere PostgreSQL-Dumps das passende Schema erhalten. Führe bei Schema 20 oder neuer nach der Migration auch das gezeigte Schließen der öffentlichen Links auf der isolierten Zielinstanz aus. Beende alle aus dem Dump übernommenen Sitzungen mit `bun run admin invalidate-sessions`, bevor der Webdienst erreichbar wird. Prüfe die Anmeldung, Planung und stichprobenartig PDF-Nachweise. Prüfe auf dem abgeschotteten Ziel auch gespeicherte nicht verfügbare Tage und den Hinweis an bevorstehenden Schichten, sofern der Dump solche Daten enthält. Führe zwischen Sicherung und Wiederanlauf erfolgte Profilbereinigungen erneut aus. [Profilbereinigung](personendaten.md)
 
 Prüfe vor der Freigabe `/ready`. Die lesende Prüfung kontrolliert unter anderem, ob PostgreSQL Einladungen über das Paar aus Schicht und Person unmittelbar und für alle Zeilen eindeutig hält. Fehlt diese Zuordnung, antwortet der Endpunkt trotz vollständiger Versionshistorie mit HTTP 500. Zur Abnahme gehören weiterhin die Anmeldung und ein praktischer Planungstest.
 
@@ -54,7 +68,7 @@ Gleiche zwischenzeitliche Änderungen vor der Freigabe mit der Dispo ab. Dazu z�
 
 ## Einladungen vor der Freigabe vergleichen
 
-Der Vergleich unterstützt Quellen mit Schema 7 bis 19. Verwende für eine Schema-19-Quelle den Einladungsvergleich aus dem passenden Schema-19-Quellstand. Die getrennte Kopie kann bei Schema 6 beginnen und höchstens den Schemastand der Quelle haben. Prüfe anhand der Sicherungs- und Wiederanlaufdaten, dass die Kopie aus einer Sicherung der Quelle ab Schema 6 mit bereits vergebenen Einladungskennungen wiederhergestellt wurde. Halte den Zugriff auf das Ziel geschlossen und die Fachbestände während des Vergleichs stabil. Die Kopie kann innerhalb der unterstützten Versionen migriert werden. Der Sitzungswiderruf ist ebenfalls möglich. Wenn dort Einladungen, Profile oder Schichten fachlich geändert wurden, verwende für den Vergleich eine frische Kopie. Zwei getrennte Migrationen aus Schema 5 vergeben verschiedene Einladungskennungen. Verwende solche Bestände und getrennte Neuanlagen nicht für diesen Vergleich.
+Der Vergleich unterstützt Quellen mit Schema 7 bis 20. Verwende für eine Schema-20-Quelle den Einladungsvergleich aus dem passenden Schema-20-Quellstand. Die getrennte Kopie kann bei Schema 6 beginnen und höchstens den Schemastand der Quelle haben. Prüfe anhand der Sicherungs- und Wiederanlaufdaten, dass die Kopie aus einer Sicherung der Quelle ab Schema 6 mit bereits vergebenen Einladungskennungen wiederhergestellt wurde. Halte den Zugriff auf das Ziel geschlossen und die Fachbestände während des Vergleichs stabil. Die Kopie kann innerhalb der unterstützten Versionen migriert werden. Der Sitzungswiderruf ist ebenfalls möglich. Wenn dort Einladungen, Profile oder Schichten fachlich geändert wurden, verwende für den Vergleich eine frische Kopie. Zwei getrennte Migrationen aus Schema 5 vergeben verschiedene Einladungskennungen. Verwende solche Bestände und getrennte Neuanlagen nicht für diesen Vergleich.
 
 Setze `CREW_COMPARE_SOURCE_DATABASE_URL` und `CREW_COMPARE_TARGET_DATABASE_URL` in der geschützten Umgebung des Prüfprozesses. Gib jeweils einen PostgreSQL-URL mit Host, Port und Datenbanknamen an. Verwende getrennte Lesekonten mit Zugriff auf Versionsfolge und Einladungen. Die Quelle benötigt zusätzlich Lesezugriff auf die Profil-IDs. Bei getrennten Compose-Netzen müssen beide Datenbanken vom Prüfprozess aus erreichbar sein.
 

@@ -9,6 +9,7 @@ import type { Person } from './auth';
 import { writeTransaction, type Query } from './db';
 import { formSessionContext, requireFormSession } from './forms';
 import { FormFieldError, requireInput, type InputError } from './inputs';
+import { submitPublicAdvertisement } from './public-advertisement-actions';
 
 const staleAdvertisement = 'Das Anzeigenformular gehört zu einer früheren Sitzung. Öffne die aktuelle Fassung.';
 
@@ -61,6 +62,6 @@ export async function submitAdvertisement(db: Query, path: string, form: FormDat
   const operation = portalAction(form);
   if (operation) await saveAdvertisementPortal(db, shift, operation, form);
   else if (form.get('advertisementAction') === 'approve') await saveAdvertisementApproval(db, shift, timezone, context, secret, form);
-  else await saveAdvertisementDraft(db, shift, form);
+  else if (!await submitPublicAdvertisement(db, shift, timezone, form)) await saveAdvertisementDraft(db, shift, form);
   return `/dispo/anzeigenentwurf/${shift}`;
 }
