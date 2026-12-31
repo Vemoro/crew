@@ -4,7 +4,7 @@ import { qualificationValidThrough } from './qualifications';
 import { normalizeLineEndings } from './forms';
 import { FormFieldError, InterestAnswerCountError, InterestAnswerError, maxInterestAnswerLength, requireInput, ShiftStartedError } from './inputs';
 import type { ProfileStatus } from './auth';
-import { closePublicAdvertisements } from './public-advertisements';
+import { activeAdvertisedShift, closePublicAdvertisements, publicAdvertisementOpen } from './public-advertisements';
 
 export type Timing = 'apply' | 'assign';
 export type ReplyStatus = 'interested' | 'assigned' | 'withdrawn';
@@ -163,10 +163,12 @@ function sameInterestAnswers(saved: string, answers: string[]) {
 }
 
 export async function respond(db: Query, shiftId: number, person: number, revision: number, answers: string[], timezone: string,
-  invitation: FormDataEntryValue | null) {
+  invitation: FormDataEntryValue | null, advertisement?: string) {
   await db.query('SELECT id FROM shifts WHERE id=$1 FOR UPDATE', [shiftId]);
   await db.query('SELECT id FROM people WHERE id=$1 FOR KEY SHARE', [person]);
   await db.query('SELECT shift FROM responses WHERE shift=$1 AND person=$2 FOR UPDATE', [shiftId, person]);
+  const unavailable = 'Die Anzeige ist nicht mehr verfügbar. Öffne bei Bedarf die aktuelle Schicht im Personalportal.';
+  requireInput(!advertisement || (await activeAdvertisedShift(db, advertisement))?.shift === shiftId, unavailable);
   const shift = await first<Shift & { started: boolean }>(db, shiftForDecision, [shiftId]);
   const access = shift && await shiftAccess(db, shift, person);
   requireInput(shift && access, 'Der Einsatz ist nicht verfügbar.');
@@ -187,9 +189,14 @@ export async function respond(db: Query, shiftId: number, person: number, revisi
   if (invalid >= 0) throw new InterestAnswerError(answerError, invalid);
   const updated = await db.query(`INSERT INTO responses (shift,person,status,answers)
     SELECT id,$2,'interested',$3 FROM shifts WHERE id=$1 AND starts::timestamptz>clock_timestamp()
+    AND ($5::uuid IS NULL OR EXISTS (SELECT 1 FROM public_advertisements p JOIN shifts s ON s.id=p.shift
+      WHERE p.reference=$5 AND p.shift=shifts.id AND ${publicAdvertisementOpen}))
     ON CONFLICT (shift,person) DO UPDATE SET status='interested',answers=excluded.answers,revision=responses.revision+1,released_by_dispo=0,withdrawn_from=NULL
-    WHERE responses.status='withdrawn' AND responses.revision=$4`, [shiftId, person, JSON.stringify(normalizedAnswers), revision]);
-  if (!updated.rowCount) throw new ShiftStartedError();
+    WHERE responses.status='withdrawn' AND responses.revision=$4`, [shiftId, person, JSON.stringify(normalizedAnswers), revision, advertisement ?? null]);
+  if (!updated.rowCount) {
+    requireInput(!advertisement || (await activeAdvertisedShift(db, advertisement))?.shift === shiftId, unavailable);
+    throw new ShiftStartedError();
+  }
 }
 
 const changedPlacement = 'Die Besetzung hat sich geändert. Prüfe die aktuelle Belegung und bestätige erneut.';

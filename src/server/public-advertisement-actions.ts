@@ -3,7 +3,7 @@ import { advertisementState } from './advertisement-approvals';
 import type { Query } from './db';
 import { id } from './forms';
 import { requireInput } from './inputs';
-import { publicAdvertisementReference, publishPublicAdvertisement, readPublicAdvertisement, withdrawPublicAdvertisement } from './public-advertisements';
+import { publicAdvertisementPath, publicAdvertisementReference, publishPublicAdvertisement, readPublicAdvertisement, withdrawPublicAdvertisement } from './public-advertisements';
 
 export async function submitPublicAdvertisement(db: Query, shift: number, timezone: string, form: FormData) {
   const action = form.get('advertisementAction');
@@ -25,12 +25,17 @@ export async function submitPublicAdvertisement(db: Query, shift: number, timezo
   return false;
 }
 
+export function advertisementApplicationReference(path: string) {
+  return path.endsWith('/bewerben') ? publicAdvertisementReference(path.slice(0, -'/bewerben'.length)) : undefined;
+}
+
 export async function servePublicAdvertisement(db: Query, method: string, path: string,
-  respond: (body: string | null, status: number, headers: Record<string, string>) => Response) {
+  respond: (body: string | null, status: number, headers: Record<string, string>) => Response, registrationOpen?: boolean) {
   const headers = { 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' };
   if (method !== 'GET' && method !== 'HEAD') return respond(null, 405, { ...headers, Allow: 'GET, HEAD' });
   const reference = publicAdvertisementReference(path);
   const entry = reference ? await readPublicAdvertisement(db, reference) : undefined;
   const status = entry?.snapshot ? 200 : entry ? 410 : 404;
-  return respond(method === 'HEAD' ? null : publicAdvertisementView(entry), status, headers);
+  return respond(method === 'HEAD' ? null : publicAdvertisementView(entry, reference && registrationOpen !== undefined
+    ? { action: `${publicAdvertisementPath(reference)}/bewerben`, registrationOpen } : undefined), status, headers);
 }
