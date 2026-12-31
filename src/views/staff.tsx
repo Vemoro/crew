@@ -18,7 +18,7 @@ import { offerFilterQuery } from './offer-filters';
 import { OpenOffers, type OfferSelection } from './staff-offers';
 import { AssignmentConflicts } from './assignment-conflicts';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
-  Submit, ambiguousShiftIds, date, money, page, shiftPeriod, valueOf } from './ui';
+  Submit, ambiguousLabelIds, date, money, page, shiftPeriod, valueOf } from './ui';
 
 export function authView(path: string, registrationOpen: boolean, details?: {
   message?: string; form?: FormData; shift?: number; savedApplication?: boolean; switchingAccount?: boolean; staleSession?: string;
@@ -253,7 +253,7 @@ function ProofTasks({ requests, qualifications, formContext, reviewNote, tasks, 
   tasks: { shift: PortalShift; missing: string[] }[]; timezone: string; demo: boolean;
 }) {
   const completedRequests = requests.filter(request => request.state === 'done');
-  const repeated = ambiguousShiftIds(tasks.map(task => task.shift), shift => offerLabel(shift, timezone));
+  const repeated = ambiguousLabelIds(tasks.map(task => task.shift), shift => offerLabel(shift, timezone));
   return <Box title="Aufgaben" id="aufgaben" tabIndex={-1}><Requests entries={requests.filter(request => request.state !== 'done')} actions={request => {
       if (demo) return null;
       const proof = qualifications.find(entry => entry.name === request.name);
