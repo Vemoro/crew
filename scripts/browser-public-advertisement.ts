@@ -21,6 +21,7 @@ export async function checkPublicAdvertisement(browser: Browser, db: Query, orig
       const adminContext = await browser.newContext(options);
       const visitorContext = await browser.newContext(options);
       const suffix = `${width}-${colorScheme}`;
+      let scriptless: Awaited<ReturnType<Browser['newContext']>> | undefined;
       try {
         const admin = await adminContext.newPage();
         await admin.goto(origin + '/anmelden');
@@ -67,10 +68,24 @@ export async function checkPublicAdvertisement(browser: Browser, db: Query, orig
         if (engine === 'chromium') await checkAccessibility(visitor, `Öffentliche Anzeige ${suffix}`);
         await show(visitor, `crew-link-oeffentlich-${suffix}`, false);
         await visitor.goto(origin + '/anmelden');
+        scriptless = !mobile && colorScheme === 'light' ? await browser.newContext({ ...options, javaScriptEnabled: false }) : undefined;
+        const scriptlessPage = await scriptless?.newPage();
+        if (scriptlessPage) {
+          await scriptlessPage.goto(origin + href);
+          await scriptlessPage.getByRole('heading', { name: 'Anzeige öffnen' }).waitFor();
+          assert.equal(await scriptlessPage.getByRole('heading', { name: 'Aufbauhilfe Stadtfest West' }).count(), 0);
+          await scriptlessPage.goto(origin + '/anmelden');
+        }
         await admin.getByRole('button', { name: `Crew-Link für ${channel} zurückziehen` }).press('Enter');
         await admin.getByRole('dialog').getByRole('button', { name: 'Link zurückziehen' }).press('Enter');
         await admin.waitForLoadState();
         await summary.locator('..').getByText('Öffentlicher Crew-Link geschlossen', { exact: true }).waitFor();
+        if (scriptlessPage) {
+          await scriptlessPage.goBack();
+          assert.equal(await scriptlessPage.getByRole('heading', { name: 'Aufbauhilfe Stadtfest West' }).count(), 0);
+          assert.equal((await scriptlessPage.reload())?.status(), 410);
+          await scriptlessPage.getByRole('heading', { name: 'Anzeige geschlossen' }).waitFor();
+        }
         await visitor.goBack();
         await visitor.getByRole('heading', { name: 'Anzeige geschlossen' }).waitFor();
         assert.equal(await visitor.getByText('Bühnenmaterial sortieren und den Aufbau unterstützen.').count(), 0);
@@ -88,6 +103,7 @@ export async function checkPublicAdvertisement(browser: Browser, db: Query, orig
         assert.equal((await visitor.reload())?.status(), 410);
         await db.query('DELETE FROM public_advertisements WHERE shift=901; DELETE FROM advertisement_approvals WHERE shift=901');
       } finally {
+        await scriptless?.close();
         await visitorContext.close();
         await adminContext.close();
       }

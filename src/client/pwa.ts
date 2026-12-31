@@ -6,6 +6,7 @@ if (navigator.serviceWorker) {
 
 const advertisement = document.querySelector<HTMLElement>('[data-public-advertisement]');
 if (advertisement) {
+  advertisement.hidden = false;
   window.addEventListener('pagehide', event => {
     if (event.persisted) advertisement.hidden = true;
   });

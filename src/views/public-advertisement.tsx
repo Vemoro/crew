@@ -36,14 +36,18 @@ export function PublicAdvertisementControl({ approval, ownLink, link, shift, con
 export function publicAdvertisementView(entry: Awaited<ReturnType<typeof readPublicAdvertisement>>) {
   const snapshot = entry?.snapshot;
   const title = snapshot?.title ?? (entry ? 'Anzeige geschlossen' : 'Anzeige nicht verfügbar');
-  return page({ title: 'Anzeige', registrationOpen: false, children: <section className="narrow" data-public-advertisement={snapshot ? '' : undefined}>
-    <h1>{title}</h1>
-    {snapshot ? <>
-      <p>{snapshot.location} · {date(snapshot.starts, snapshot.timezone)} bis {date(snapshot.ends, snapshot.timezone)}</p>
-      <Box title="Aufgaben"><p className="preserve">{snapshot.work}</p></Box>
-      {snapshot.requirements && <Box title="Anforderungen"><p className="preserve">{snapshot.requirements}</p></Box>}
-      <Box title="Vergütung und Bedarf"><p>{snapshot.compensation}</p><p>Freie Plätze bei der Freigabe: {snapshot.available}</p></Box>
-    </> : <p>{entry ? 'Diese Anzeige ist geschlossen. Über diesen Link ist die Schicht nicht mehr verfügbar.'
-      : 'Zu diesem Link ist keine Anzeige verfügbar.'}</p>}
-  </section> });
+  return page({ title: 'Anzeige', registrationOpen: false, children: <>
+    {snapshot && <noscript><section className="narrow"><h1>Anzeige öffnen</h1>
+      <p>Aktiviere JavaScript und lade die Seite erneut, um die aktuelle Anzeige zu sehen.</p>
+    </section></noscript>}
+    <section className="narrow" hidden={Boolean(snapshot)} data-public-advertisement={snapshot ? '' : undefined}>
+      <h1>{title}</h1>
+      {snapshot ? <>
+        <p>{snapshot.location} · {date(snapshot.starts, snapshot.timezone)} bis {date(snapshot.ends, snapshot.timezone)}</p>
+        <Box title="Aufgaben"><p className="preserve">{snapshot.work}</p></Box>
+        {snapshot.requirements && <Box title="Anforderungen"><p className="preserve">{snapshot.requirements}</p></Box>}
+        <Box title="Vergütung und Bedarf"><p>{snapshot.compensation}</p><p>Freie Plätze bei der Freigabe: {snapshot.available}</p></Box>
+      </> : <p>{entry ? 'Diese Anzeige ist geschlossen. Über diesen Link ist die Schicht nicht mehr verfügbar.'
+        : 'Zu diesem Link ist keine Anzeige verfügbar.'}</p>}
+    </section></> });
 }
