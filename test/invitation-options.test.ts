@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { planningShiftPath } from '../src/planning-links';
 import { createCrewHandler } from '../src/server/request';
 import { webConfig } from '../src/server/web-config';
 import { createTestDatabase, encodeForm, profileFormContext, seedPerson, type FormFields } from './runtime';
@@ -17,8 +18,8 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   const handle = createCrewHandler(pool, pool, webConfig({ CREW_ORIGIN: origin }));
   const password = 'synthetic-invitation-options';
   await seedPerson(pool, 'dispo@example.test', 'Dispo', password, 'admin');
-  const first = await seedPerson(pool, 'mira.1@example.test', 'Mira Nord', password);
-  const second = await seedPerson(pool, 'mira.2@example.test', 'Mira Nord', password);
+  const first = await seedPerson(pool, 'mira.1@example.test', 'Mira Nörd', password);
+  const second = await seedPerson(pool, 'mira.2@example.test', 'Mira  No\u0308rd', password);
   const suspended = await seedPerson(pool, 'gesperrt@example.test', 'Leni Süd', password);
   const pending = await seedPerson(pool, 'offen@example.test', 'Offene Bewerbung', password);
   await pool.query('UPDATE people SET access_suspended=1 WHERE id=$1', [suspended.id]);
@@ -44,11 +45,20 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   const formContext = profileFormContext(await (await visit('/dispo', admin)).text());
   const invite = (person: number, cookie = admin, revision = 1) => visit('/dispo/einladen', cookie, { shift: 11, person, formContext, revision });
   const panel = (body: string, shift: number) => body.split(`id="shift-${shift}"`)[1].split('class="shift"')[0];
+  const invitationRow = (html: string) => /<p>Eingeladen:[^<]*<\/p>/.exec(html)?.[0] ?? '';
+  const options = (html: string) => /<select[^>]+name="person"[^>]*>[^]*?<\/select>/.exec(html)?.[0] ?? '';
   assert.equal((await invite(first.id, staff)).status, 404);
   assert.deepEqual((await Promise.all([invite(first.id), invite(first.id)])).map(reply => reply.status), [303, 303]);
   const after = await (await visit('/dispo', admin)).text();
-  assert.doesNotMatch(panel(after, 11), /mira\.1@example\.test/);
-  assert.match(panel(after, 11), /mira\.2@example\.test/);
+  assert.equal(invitationRow(panel(after, 11)), '<p>Eingeladen: Mira Nörd (mira.1@example.test)</p>');
+  assert.doesNotMatch(options(panel(after, 11)), /mira\.1@example\.test/);
+  assert.match(options(panel(after, 11)), /mira\.2@example\.test/);
+  const detail = await (await visit(planningShiftPath(11), admin)).text();
+  assert.equal(invitationRow(panel(detail, 11)), invitationRow(panel(after, 11)));
+  await pool.query('UPDATE people SET access_suspended=1 WHERE id=$1', [second.id]);
+  const whileSuspended = await (await visit('/dispo', admin)).text();
+  assert.equal(invitationRow(panel(whileSuspended, 11)), '<p>Eingeladen: Mira Nörd</p>');
+  await pool.query('UPDATE people SET access_suspended=0 WHERE id=$1', [second.id]);
   assert.match(panel(after, 12), /mira\.1@example\.test/);
   assert.match(panel(after, 12), /mira\.2@example\.test/);
   for (const id of [11,12]) assert.doesNotMatch(panel(after, id), /gesperrt@example|offen@example|dispo@example/);
@@ -61,9 +71,27 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   [{ placement_revision: 2, invites: 1, places: 1 }]);
   assert.equal((await invite(second.id, admin, 2)).status, 303);
   const full = panel(await (await visit('/dispo', admin)).text(), 11);
-  assert.match(full, /Eingeladen: Mira Nord \(mira\.1@example\.test\), Mira Nord \(mira\.2@example\.test\)/);
+  assert.match(invitationRow(full), /Mira Nörd \(mira\.1@example\.test\)/);
+  assert.match(invitationRow(full), /Mira {2}No\u0308rd \(mira\.2@example\.test\)/);
   assert.match(full, /Alle einladbaren Poolmitglieder sind bereits eingeladen/);
   assert.doesNotMatch(full, /action="\/dispo\/einladen"/);
+  await pool.query('INSERT INTO invitations (shift,person) VALUES (14,$1),(14,$2),(15,$1)', [first.id, second.id]);
+  const unique = await seedPerson(pool, 'leni@example.test', 'Leni Süd', password);
+  await pool.query('INSERT INTO invitations (shift,person) VALUES (12,$1)', [unique.id]);
+  const updated = await (await visit('/dispo', admin)).text();
+  assert.equal(invitationRow(panel(updated, 12)), '<p>Eingeladen: Leni Süd</p>');
+  assert.match(invitationRow(panel(updated, 14)), /mira\.1@example\.test/);
+  assert.match(invitationRow(panel(updated, 14)), /mira\.2@example\.test/);
+  const updatedHistory = await (await visit('/dispo/verlauf/10', admin)).text();
+  assert.equal(invitationRow(panel(updatedHistory, 15)), '<p>Eingeladen: Mira Nörd</p>');
+  for (const cookie of ['', staff]) {
+    for (const path of ['/dispo', planningShiftPath(11), '/dispo/verlauf/10']) {
+      const response = await visit(path, cookie);
+      assert.equal(response.status, path === '/dispo' ? 303 : 404, path);
+      assert.doesNotMatch(await response.text(), /Eingeladen:|mira\.2@example\.test/);
+    }
+    assert.doesNotMatch(await (await visit('/', cookie)).text(), /Eingeladen:|mira\.2@example\.test/);
+  }
   await pool.query("UPDATE people SET access_suspended=1 WHERE role='staff'");
   const empty = panel(await (await visit('/dispo', admin)).text(), 12);
   assert.match(empty, /Zurzeit kann kein Poolmitglied eingeladen werden/);
