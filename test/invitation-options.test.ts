@@ -51,6 +51,7 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
   assert.deepEqual((await Promise.all([invite(first.id), invite(first.id)])).map(reply => reply.status), [303, 303]);
   const after = await (await visit('/dispo', admin)).text();
   assert.equal(invitationRow(panel(after, 11)), '<p>Eingeladen: Mira Nörd (mira.1@example.test)</p>');
+  assert.match(panel(after, 11), /data-invitation-search/);
   assert.doesNotMatch(options(panel(after, 11)), /mira\.1@example\.test/);
   assert.match(options(panel(after, 11)), /mira\.2@example\.test/);
   const detail = await (await visit(planningShiftPath(11), admin)).text();
@@ -88,9 +89,9 @@ test('Einladungsoptionen werden pro Schicht und Person gefiltert', async t => {
     for (const path of ['/dispo', planningShiftPath(11), '/dispo/verlauf/10']) {
       const response = await visit(path, cookie);
       assert.equal(response.status, path === '/dispo' ? 303 : 404, path);
-      assert.doesNotMatch(await response.text(), /Eingeladen:|mira\.2@example\.test/);
+      assert.doesNotMatch(await response.text(), /data-invitation-search|Eingeladen:|mira\.2@example\.test/);
     }
-    assert.doesNotMatch(await (await visit('/', cookie)).text(), /Eingeladen:|mira\.2@example\.test/);
+    assert.doesNotMatch(await (await visit('/', cookie)).text(), /data-invitation-search|Eingeladen:|mira\.2@example\.test/);
   }
   await pool.query("UPDATE people SET access_suspended=1 WHERE role='staff'");
   const empty = panel(await (await visit('/dispo', admin)).text(), 12);
