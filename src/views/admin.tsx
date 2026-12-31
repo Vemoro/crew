@@ -165,12 +165,13 @@ async function planningShift(db: Query, shift: PlanningShift, currentEventTitle:
   const running = shift.visibility !== 'draft' && needsQualification && !shift.starts_in_future;
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const invitedIds = new Set(invited.map(person => person.id));
-  const available = eligible.filter(person => !invitedIds.has(person.id));
+  const available = upcoming && shift.visibility === 'invite' ? eligible.filter(person => !invitedIds.has(person.id)) : [];
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
   const label = shiftLabel(shift, timezone, title);
   const replied = new Set(responses.map(response => response.person));
-  const invitedLabel = (person: PlanningShift['invited'][number]) => invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
+  const invitationNames = [...invited, ...available];
+  const invitedLabel = (person: PlanningShift['invited'][number]) => invitationNames.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
     ? `${person.name} (${person.email})` : person.name;
   const unanswered = invited.filter(person => !person.declined && !replied.has(person.id)).map(person => ({
     ...person, label: invitedLabel(person),
