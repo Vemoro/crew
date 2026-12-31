@@ -28,7 +28,7 @@ import { shiftCapacityPath, shiftEventTitle } from './planning';
 import { submitUnavailableDay, UnavailableDayError, unavailableDayPath } from './unavailable-days';
 import { getShiftReplacement, submitShiftReplacement } from './shift-replacement-route';
 import { servePersonalHistory } from './staff-history-route';
-import { staffFilterPath, staffFilterSubmission } from './staff-filters';
+import { reviewStaffFilter, staffFilterPath, staffFilterSubmission } from './staff-filters';
 import { personalHistoryPath } from '../views/staff-responses';
 import { webConfig } from './web-config';
 import { demoEmail, demoStartPath } from './demo-preview';
@@ -57,6 +57,10 @@ function failureReturn(user: Person | undefined, path: string, error: InputError
       : { href: planningShiftPath(error.id), label: 'Zur vorhandenen Schicht' };
   }
   if (user?.role === 'staff') return staffFormReturn(user, path, form);
+  if (user?.role === 'admin' && form?.has('personalfilter')) {
+    const filter = reviewStaffFilter(form.get('personalfilter'));
+    return { href: `/dispo${filter ? `?${filter}` : ''}#personal`, label: 'Zur Personalliste' };
+  }
 }
 
 function qualificationFormKey(form: FormData) {
@@ -224,7 +228,9 @@ async function renderPlanningFailure(pool: Pool, user: Person | undefined, path:
   if (path === '/dispo/desk-projekt') details.form?.delete('creationRequest');
   const attempt = eventCreationRequest(form);
   const draft = path === '/dispo/einsatz' && attempt ? readDeskDraft(form, attempt, context, secret) : undefined;
-  return adminHome(pool, user, timezone, context, secret, details, undefined, undefined, { enabled, draft });
+  const staffFilter = details.person && reviewStaffFilter(form.get('personalfilter'));
+  return adminHome(pool, user, timezone, context, secret, details, undefined,
+    staffFilter ? new URLSearchParams({ personalfilter: staffFilter }) : undefined, { enabled, draft });
 }
 
 function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, timezone: string, secret: string,

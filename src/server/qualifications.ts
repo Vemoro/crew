@@ -3,7 +3,7 @@ import { first, type Query } from './db';
 import { isCalendarDate } from './calendar';
 import { EvidenceInputError, QualificationEditError, qualificationName, requireInput } from './inputs';
 import { isLegacyQualification, newQualificationName } from './qualification-names';
-import { reviewStaffFilter } from './staff-filters';
+import { staffProfileLocation } from './staff-filters';
 
 export interface Qualification {
   id: number; person: number; name: string; valid_until: string; verified: number; revision: number; has_evidence: boolean;
@@ -29,10 +29,7 @@ export function isReplacementRequestKey(key?: string) {
 }
 
 export function qualificationReviewLocation({ id, person }: Pick<Qualification, 'id' | 'person'>, filter?: FormDataEntryValue | null) {
-  const params = new URLSearchParams({ profil:String(person), nachweis:String(id) });
-  const staffFilter = reviewStaffFilter(filter);
-  if (staffFilter) params.set('personalfilter',staffFilter);
-  return `/dispo?${params}#nachweis-${id}`;
+  return staffProfileLocation(person, filter, id);
 }
 
 export function qualificationRequestKey(context: string, request: Pick<QualificationRequest, 'name' | 'revision'>, replacementId?: number) {

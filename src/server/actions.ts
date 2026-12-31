@@ -5,6 +5,7 @@ import { readDeskDraft } from './desk-projects';
 import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { localCalendarDate } from './calendar';
+import { staffProfileLocation } from './staff-filters';
 import { eventCreationRequest, expiration, field, id, lines, multilineField, recordId, replyFormRevision, requireFormSession } from './forms';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, PlanningRepeatError, publishAudience, QualificationEditError, requireInput, ShiftAttemptError } from './inputs';
 import { assign, cancelShift, changedInterest, correctEvent, correctShiftCapacity, declineInvitation, inviteToShift, releasePlace, respond, shiftCapacityPath, withdraw, withdrawInvitation, type Requirement, type Shift } from './planning';
@@ -322,7 +323,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       requireInput(action === 'suspend' || action === 'resume', 'Kontozugang prüfen.');
       const person = id(form, 'person');
       await updatePoolAccess(db, person, id(form, 'revision'), action === 'suspend' ? 1 : 0);
-      return `/dispo#person-${person}`;
+      return staffProfileLocation(person, form.get('personalfilter'));
     }
     case '/dispo/freigabe': {
       const status = field(form, 'status', 10);
@@ -332,7 +333,7 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
         WHERE id=$3 AND role='staff' AND status<>'active' AND application_revision=$4`,
         [status, field(form, 'note', 1000, false), person, id(form, 'revision')]);
       requireInput(updated.rowCount === 1, 'Die Bewerbung ist nicht mehr auf dem Stand des Formulars. Bitte prüfe die aktuellen Angaben.');
-      return '/dispo#personal';
+      return staffProfileLocation(person, form.get('personalfilter'));
     }
     case '/dispo/nachweis':
     case '/dispo/nachweis-zuruecknehmen':
@@ -342,14 +343,14 @@ export async function submitPlanning(db: Query, path: string, form: FormData, ti
       const person = id(form, 'person');
       await requestQualification(db, person, newQualificationName(form.get('name')), field(form, 'note', 1000),
         form.get('pdfRequired') === 'yes');
-      return `/dispo#person-${person}`;
+      return staffProfileLocation(person, form.get('personalfilter'));
     }
     case '/dispo/nachforderung-zuruecknehmen': {
       const person = id(form, 'person');
       const name = form.get('name');
       requireInput(typeof name === 'string' && name.length > 0, 'Nachforderung prüfen.');
       await withdrawQualificationRequest(db, person, name, id(form, 'revision'));
-      return `/dispo?profil=${person}#person-${person}`;
+      return staffProfileLocation(person, form.get('personalfilter'));
     }
     case '/dispo/einsatz': return addEvent(db, form, creator, formContext, shiftSecret);
     case '/dispo/schicht': return addShift(db, form, creator, shiftSecret, formContext, timezone);

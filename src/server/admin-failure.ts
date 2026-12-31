@@ -44,7 +44,8 @@ export async function adminFailure(pool: Pool, path: string, form: FormData, err
   }
   if (person && ['/dispo/kontozugang','/dispo/nachforderung','/dispo/nachforderung-zuruecknehmen','/dispo/freigabe'].includes(path)
     && await first(pool, "SELECT 1 FROM people WHERE id=$1 AND role='staff'", [person])) {
-    if (path === '/dispo/freigabe') return { type: 'application', person, message };
+    if (path === '/dispo/freigabe') return { type: 'application', person, message,
+      form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined };
     if (path === '/dispo/kontozugang') return { type: 'account-access', person, message };
     if (path === '/dispo/nachforderung-zuruecknehmen') return { type: 'request-withdrawal', person, message };
     return path === '/dispo/nachforderung'
@@ -54,6 +55,6 @@ export async function adminFailure(pool: Pool, path: string, form: FormData, err
   const qualification = recordId(form.get('qualification'));
   if (qualification && ['/dispo/nachweis','/dispo/nachweis-zuruecknehmen'].includes(path)) {
     const owner = await first<{ person: number }>(pool, 'SELECT person FROM qualifications WHERE id=$1', [qualification]);
-    if (owner) return { person: owner.person, message };
+    if (owner) return { person: owner.person, qualification, message };
   }
 }
