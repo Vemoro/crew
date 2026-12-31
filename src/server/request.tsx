@@ -13,7 +13,8 @@ import { submitPlanning, submitStaff } from './actions';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { eventCreationRequest, field, formSessionContext, id, readForm, recordId, requireFormSession } from './forms';
-import { fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
+import { showDeskEvent, submitDeskEvent } from './desk-event';
+import { deskEventPath, fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
 import { AvailabilityConflictError, EventRepeatError, EvidenceInputError, FormFieldError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError } from './inputs';
 import { createReadinessHandler } from './readiness';
 import { qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
@@ -256,8 +257,9 @@ function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, tim
     if (evidence) return evidence;
     const shift = await serveShift(pool, path, user, timezone, context, respond, query, session, demo);
     if (shift) return shift;
-    if (path === replacementPath && user?.role === 'admin') {
-      const body = await getShiftReplacement(pool, user, context, timezone, recordId(query.get('schicht')));
+    if ((path === replacementPath || path === deskEventPath) && user?.role === 'admin') {
+      const body = path === replacementPath ? await getShiftReplacement(pool, user, context, timezone, recordId(query.get('schicht')))
+        : await showDeskEvent(pool, user, recordId(query.get('einsatz')), context, config.desk);
       if (body) return respond(body, 200);
     }
     if (!['/', '/registrieren', '/anmelden', '/dispo'].includes(path)) return respond(notice('Die Seite ist nicht verfügbar.', user, context), 404);
@@ -356,6 +358,11 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
         return result.status === undefined ? redirect(result.location) : respond(result.body, result.status);
       }
       if (path === '/dispo/desk-projekt') return respond(await deskPreview(pool, session, user, form, timezone, config.desk, secret), 200);
+      if (path === deskEventPath) {
+        const result = await submitDeskEvent(pool, user, session, form, config.desk, secret);
+        if (!result) return respond(null, 404);
+        return 'destination' in result ? redirect(result.destination) : respond(result.body, result.status);
+      }
       const submitted = form;
       const activeSession = session;
       if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {

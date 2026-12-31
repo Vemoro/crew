@@ -7,6 +7,8 @@ const projectHash = new RegExp('^#projects/(' + uuid + ')(?:/(?:overview|tasks|p
 export type DeskConfig = { origin: string; token: string };
 export type DeskProject = { origin: string; id: string; name: string };
 export type DeskDraft = DeskProject & { proof: string };
+export type DeskEvent = { id: number; title: string; revision: number; desk_origin: string | null; desk_project: string | null };
+export const deskEventPath = '/dispo/desk-bezug';
 
 export function deskConfig(env: NodeJS.ProcessEnv): { config?: DeskConfig; warning?: string } {
   const rawOrigin = env.CREW_DESK_ORIGIN ?? '';
