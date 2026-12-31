@@ -30,7 +30,7 @@ test('Dispo prüft, wechselt und löst den Desk-Bezug an einem bestehenden Einsa
     hold?.arrived.resolve();
     await hold?.release.promise;
     if (deskStatus !== 200) return new Response(null, { status: deskStatus });
-    return Response.json({ id, name: id === first ? 'Projekt Nord' : 'Projekt Süd' });
+    return Response.json({ id, name: id === first ? 'Projekt\nNord' : 'Projekt Süd' });
   }});
   t.after(() => desk.stop(true));
   const handle = createCrewHandler(pool, pool, webConfig({
@@ -65,7 +65,7 @@ test('Dispo prüft, wechselt und löst den Desk-Bezug an einem bestehenden Einsa
   }
   function confirmed(html: string) {
     return { ...requestFields(html), deskAction: 'save', deskOrigin: hidden(html, 'deskOrigin'),
-      deskProject: hidden(html, 'deskProject'), deskTitle: hidden(html, 'deskTitle'), deskProof: hidden(html, 'deskProof') };
+      deskProject: hidden(html, 'deskProject'), deskTitle: hidden(html, 'deskTitle').replace(/\r\n?|\n/g, '\r\n'), deskProof: hidden(html, 'deskProof') };
   }
   const admin = await login('dispo@example.test');
   const secondSession = await login('dispo@example.test');
@@ -96,10 +96,11 @@ test('Dispo prüft, wechselt und löst den Desk-Bezug an einem bestehenden Einsa
   const preview = await post(firstRequest);
   assert.equal(preview.status, 200);
   const firstHtml = await preview.text();
-  assert.match(firstHtml, /Projekt Nord/);
+  assert.match(firstHtml, /Projekt\nNord/);
   assert.doesNotMatch(firstHtml, new RegExp(token));
   assert.equal(await association(), undefined);
   const firstSave = confirmed(firstHtml);
+  assert.equal(firstSave.deskTitle, 'Projekt\r\nNord');
   assert.equal((await post({ ...firstSave, event: '2' })).status, 422);
   assert.equal((await post({ ...firstSave, deskProject: second })).status, 422);
   assert.equal((await post(firstSave, secondSession)).status, 422);
