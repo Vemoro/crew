@@ -88,12 +88,23 @@ export function valueOf(form: FormData | undefined, key: string, fallback = '') 
   return typeof value === 'string' ? value : fallback;
 }
 
+export type ProfileConfirmation = { params: URLSearchParams; cancel?: string };
+
 export function Confirmation({ id, title, toggle, toggleLabel, descriptionId, action, submit, detail, children, danger = true, fallback }: {
   id: string; title: string; toggle: string; action: string; submit: string; detail: ReactNode; children: ReactNode; danger?: boolean;
-  toggleLabel?: string; descriptionId?: string; fallback?: string;
+  toggleLabel?: string; descriptionId?: string; fallback?: string | ProfileConfirmation;
 }) {
+  const profile = typeof fallback === 'object' ? fallback : undefined;
+  if (profile?.cancel) return <section aria-labelledby={`${id}-title`}>
+    <h3 id={`${id}-title`}>{title}</h3>{detail}
+    <Form action={action}>{children}<div className="dialog-actions">
+      <a href={profile.cancel} autoFocus data-entry-focus data-confirmation-cancel>Abbrechen</a>
+      <button className={danger ? 'danger' : undefined} type="submit">{submit}</button>
+    </div></Form>
+  </section>;
   const trigger = <button type={fallback ? 'submit' : 'button'} data-open-dialog={id} aria-label={toggleLabel}>{toggle}</button>;
-  return <><div className="secondary">{fallback ? <form method="get" action={fallback}>{trigger}</form> : trigger}</div>
+  return <><div className="secondary">{fallback ? <form method="get" action={typeof fallback === 'string' ? fallback : '/dispo'}>
+    {profile && [...profile.params].map(([name,value]) => <Hidden key={name} name={name} value={value}/>)}{trigger}</form> : trigger}</div>
     <dialog id={id} aria-labelledby={`${id}-title`} aria-describedby={descriptionId}><h3 id={`${id}-title`}>{title}</h3>{detail}
       <Form action={action}>{children}<div className="dialog-actions">
         <button className="quiet" type="submit" formMethod="dialog" autoFocus>Abbrechen</button>
@@ -111,9 +122,9 @@ export function ShiftFacts({ shift, timezone }: { shift: Shift; timezone: string
     {!shift.cancelled_at && <p className="facts"><strong>{money(shift.cents)}</strong> pro Schicht · {shift.filled} von {shift.slots} Plätzen besetzt</p>}</>;
 }
 
-export function Qualifications({ entries, today, reviewContext, editable = false, downloadable = true, focusId, staffFilter, personLabel }: {
+export function Qualifications({ entries, today, reviewContext, editable = false, downloadable = true, focusId, staffFilter, personLabel, reviewConfirmation }: {
   entries: Qualification[]; today: string; reviewContext?: string; editable?: boolean; downloadable?: boolean; focusId?: number; staffFilter?: string;
-  personLabel?: string;
+  personLabel?: string; reviewConfirmation?: (qualification: Qualification) => ProfileConfirmation;
 }) {
   if (!entries.length) return <Empty>Noch keine Qualifikationen eingetragen.</Empty>;
   return <ul className="items">{entries.map(q => <li key={q.id} id={reviewContext !== undefined ? `nachweis-${q.id}` : undefined}
@@ -124,7 +135,7 @@ export function Qualifications({ entries, today, reviewContext, editable = false
     {downloadable && q.has_evidence && <>{' '}<a href={reviewContext !== undefined ? `/nachweis/${q.id}/pruefung/${q.revision}` : `/nachweis/${q.id}`}
       aria-label={`PDF herunterladen: ${q.name}${personLabel ? ` · ${personLabel}` : ''}`}>PDF herunterladen</a></>}
     {reviewContext !== undefined && <QualificationReview qualification={q} formContext={reviewContext}
-      staffFilter={staffFilter} personLabel={personLabel}/>}
+      staffFilter={staffFilter} personLabel={personLabel} fallback={reviewConfirmation?.(q)}/>}
     {q.id === focusId && staffFilter && <p><a href={`/dispo?${staffFilter}#personal`}>Zur gefilterten Personalliste</a></p>}
     {editable && <>{' '}<a href={`/?nachweis=${q.id}#nachweis-ersetzen`} aria-label={`Nachweis bearbeiten: ${q.name}`}>Nachweis bearbeiten</a></>}</li>)}</ul>;
 }
@@ -138,8 +149,8 @@ function QualificationValidity({ value, today, adviseStaff }: { value: string; t
   return <> · Gültig bis {value}{value < today && <>{' '}<Status state="expired"/></>}</>;
 }
 
-function QualificationReview({ qualification, formContext, staffFilter, personLabel }: {
-  qualification: Qualification; formContext: string; staffFilter?: string; personLabel?: string;
+function QualificationReview({ qualification, formContext, staffFilter, personLabel, fallback }: {
+  qualification: Qualification; formContext: string; staffFilter?: string; personLabel?: string; fallback?: ProfileConfirmation;
 }) {
   const actionTarget = personLabel ? `${qualification.name} · ${personLabel}` : undefined;
   const fields = <><Hidden name="qualification" value={qualification.id}/><Hidden name="revision" value={qualification.revision}/>
@@ -148,7 +159,7 @@ function QualificationReview({ qualification, formContext, staffFilter, personLa
   return qualification.verified ? <Confirmation id={`revoke-${qualification.id}`} toggle="Prüfung zurücknehmen" title="Prüfung zurücknehmen?"
     toggleLabel={actionTarget ? `Prüfung zurücknehmen: ${actionTarget}` : undefined}
     detail={<p>„{qualification.name}“ gilt danach als ungeprüft. Neue Bewerbungen oder Einteilungen können dadurch gesperrt sein. Bestehende Zusagen bleiben erhalten.</p>}
-    action="/dispo/nachweis-zuruecknehmen" submit="Rücknahme bestätigen">{fields}</Confirmation>
+    action="/dispo/nachweis-zuruecknehmen" submit="Rücknahme bestätigen" fallback={fallback}>{fields}</Confirmation>
     : <Form action="/dispo/nachweis">{fields}<Submit label={actionTarget ? `Als geprüft markieren: ${actionTarget}` : undefined}>Als geprüft markieren</Submit></Form>;
 }
 

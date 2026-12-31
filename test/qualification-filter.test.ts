@@ -46,8 +46,8 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
 
   const timezone = 'Europe/Berlin';
   const hits = (html: string) => [...html.matchAll(/id="person-(\d+)"/g)].map(match => Number(match[1])).sort((a,b) => a-b);
-  const render = (time: string, db: Query = pool) => adminHome(db, { ...dispo, status: 'active' }, timezone,
-    'synthetic-context', 'synthetic-secret', undefined, undefined,
+  const render = (time: string, db: Query = pool, profile?: number) => adminHome(db, { ...dispo, status: 'active' }, timezone,
+    'synthetic-context', 'synthetic-secret', undefined, profile,
     new URLSearchParams({ qualifikation: 'ＳＴＡＰＬＥＲＳＣＨＥＩＮ', status: 'active' }), undefined, new Date(time));
   assert.deepEqual(hits(await render('2099-01-03T22:59:59.999Z')), [today.id, permanent.id]);
   assert.deepEqual(hits(await render('2099-01-03T23:00:00.000Z')), [permanent.id]);
@@ -78,7 +78,9 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
   assert.match(withFreePlaces, /name="plaetze" value="frei"/);
   assert.match(withFreePlaces, /href="\/dispo\?plaetze=frei#personal">Filter zurücksetzen/);
   assert.match(withFreePlaces, /href="#einsaetze">Einsätze/);
-  assert.match(filtered, /name="personalfilter" value="suche=nord&amp;status=active&amp;qualifikation=Staplerschein"/);
+  assert.doesNotMatch(filtered, /id="nachweis-11"/);
+  const profile = await (await visit(`/dispo?qualifikation=Staplerschein&suche=nord&status=active&profil=${today.id}`)).text();
+  assert.match(profile, /name="personalfilter" value="suche=nord&amp;status=active&amp;qualifikation=Staplerschein"/);
   assert.match(await (await visit('/dispo?suche=toni%40example.test&qualifikation=Staplerschein')).text(), /Keine Personen passen/);
   assert.match(await (await visit('/dispo?qualifikation=Stapler')).text(), /Keine Personen passen/);
   await pool.query("INSERT INTO qualification_requests(person,name,note,state) VALUES ($1,'funk','Zu prüfen','submitted')", [permanent.id]);
@@ -138,12 +140,13 @@ test('Dispo filtert nach gültigem, geprüftem Nachweis und behält die Schichtp
   const query = async (sql: string, values: unknown[] = []) => {
     const result = await pool.query(sql, values);
     if (!updated && sql.includes('END AS proofs')) {
+      assert.deepEqual(result.rows.filter(row => row.proofs).map(row => row.id), [today.id]);
       updated = true;
       await pool.query('UPDATE qualifications SET verified=0 WHERE id=11');
     }
     return result;
   };
-  const snapshot = await render('2099-01-03T22:59:59.999Z', { query: query as Query['query'] });
+  const snapshot = await render('2099-01-03T22:59:59.999Z', { query: query as Query['query'] }, today.id);
   assert.ok(updated);
   assert.deepEqual(hits(snapshot), [today.id, permanent.id]);
   assert.match(snapshot, /id="nachweis-11"><strong>staplerschein<\/strong><span class="muted"><span>Geprüft<\/span>/);

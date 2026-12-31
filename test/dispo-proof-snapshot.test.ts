@@ -29,6 +29,7 @@ for (const expires of ['2099-01-01', '2020-01-01']) {
     async function query(sql: string, values: unknown[] = []) {
       if (reviewCommitted || !sql.includes("FROM people WHERE role='staff'")) return pool.query(sql, values);
       const result = await reader.query(sql, values);
+      assert.deepEqual(result.rows.filter(row => row.proofs).map(row => row.id), [kim.id]);
       await writeTransaction(pool, async db => {
         for (const id of [10,11]) {
           const form = new FormData();
@@ -55,12 +56,13 @@ for (const expires of ['2099-01-01', '2020-01-01']) {
     assert.match(profile(interrupted,kimProfile), /Prüfung offen/);
     assert.match(profile(interrupted,kimProfile), /In Prüfung/);
     assert.doesNotMatch(profile(interrupted,kimProfile), /Erledigt|Ersatz erforderlich/);
-    assert.match(profile(interrupted,remiProfile), /Remis Hygienenachweis/);
+    assert.ok(interrupted.includes(remiProfile));
+    assert.doesNotMatch(interrupted, /Remis Hygienenachweis/);
 
     const refreshed = await render(pool);
     assert.ok(!refreshed.includes(kimProfile));
     assert.equal(refreshed.split(remiProfile).length,2);
-    assert.match(profile(refreshed,remiProfile), /Remis Hygienenachweis/);
+    assert.doesNotMatch(refreshed, /Remis Hygienenachweis/);
 
     const full = await render(pool, new URLSearchParams());
     assert.match(profile(full,kimProfile), /Geprüft/);
@@ -89,10 +91,10 @@ for (const expires of ['2099-01-01', '2020-01-01']) {
     const reviewed = Promise.withResolvers<void>();
     let observedProofReads = 0;
     async function query(sql: string, values: unknown[] = []) {
-      if (values[0] !== kim.id) return pool.query(sql, values);
-      if (sql.includes('FROM qualifications WHERE person=')) {
+      if (sql.includes("FROM people WHERE role='staff'")) {
         observedProofReads += 1;
         const result = await reader.query(sql, values);
+        assert.deepEqual(result.rows.filter(row => row.proofs).map(row => row.id), [kim.id]);
         const form = new FormData();
         form.set('qualification','10');
         form.set('revision','1');
@@ -101,7 +103,7 @@ for (const expires of ['2099-01-01', '2020-01-01']) {
         } finally { reviewed.resolve(); }
         return result;
       }
-      if (sql.includes('FROM qualification_requests')) {
+      if (values.includes(kim.id) && sql.includes('ARRAY(SELECT to_json(r)')) {
         observedProofReads += 1;
         await reviewed.promise;
       }
@@ -124,13 +126,14 @@ for (const expires of ['2099-01-01', '2020-01-01']) {
     assert.match(during, /Kims offene Aufgabe/);
     assert.ok(during.indexOf('Kims offene Aufgabe') < during.indexOf('Kims zurückgenommene Aufgabe'));
     assert.match(during, /Kims zurückgenommene Aufgabe/);
-    assert.match(profile(interrupted,remi.id), /In Prüfung/);
+    assert.match(profile(interrupted,remi.id), /Remi Beispiel/);
+    assert.doesNotMatch(interrupted, /Remis Techniknachweis/);
 
     const refreshed = await render(pool);
     const current = profile(refreshed,kim.id);
     assert.match(current, /Geprüft/);
     assert.match(current, expires === '2020-01-01' ? /Ersatz erforderlich/ : /Erledigt/);
     assert.doesNotMatch(current, /Prüfung offen|In Prüfung/);
-    assert.match(profile(refreshed,remi.id), /In Prüfung/);
+    assert.doesNotMatch(refreshed, /Remis Techniknachweis/);
   });
 }

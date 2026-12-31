@@ -91,7 +91,7 @@ test('Dispo filtert eingereichte Nachforderungen zusammen mit Suche und Bewerbun
   const returnLink = list.replaceAll('&','&amp;') + '#personal';
   await pool.query("UPDATE qualification_requests SET state='submitted' WHERE person=$1",[first.id]);
   await pool.query('UPDATE qualifications SET verified=0 WHERE person=$1',[first.id]);
-  const personPage = await check(list,[first.id]);
+  const personPage = await check(`${list}&profil=${first.id}`,[first.id]);
   assert.match(personPage,new RegExp(`name="personalfilter" value="${search.replaceAll('&','&amp;')}"`));
   assert.doesNotMatch(personPage,/Zur gefilterten Personalliste/);
   const fields = async (qualification: number) => ({

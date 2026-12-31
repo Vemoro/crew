@@ -6,7 +6,7 @@ import { planningEvents, planningTemplates, type NamedReply, type PlanningShift 
 import type { Person } from '../server/auth';
 import { localCalendarDate } from '../server/calendar';
 import { prepareStaffFilters, reviewStaffFilter } from '../server/staff-filters';
-import { readDatabaseTime, rows, type Query } from '../server/db';
+import { first, readDatabaseTime, rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
 import { deskEventPath, type DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
@@ -16,79 +16,22 @@ import { templateState } from './shift-template';
 import { InvitationWithdrawals } from './invitation-withdrawals';
 import { InvitationStatuses, replyState } from './invitation-statuses';
 import { FreePlaceFilter, hasFreePlaces, planningPath, StaffFilters } from './admin-filters';
-import { loadProofSnapshot, proofSnapshotColumns, type ProofSnapshot } from './staff';
+import { proofSnapshotColumns } from './staff';
+import { staffReview, type Staff } from './staff-review';
 import { ActualShiftTimeForm, type ActualTimeFailure } from './actual-shift-time';
 import { PlacementDecisions } from './placement-decisions';
 import { EditShiftCapacity } from './shift-capacity';
 import { EventCorrection } from './event-correction';
 import { unavailableDayLabel } from './unavailable-days';
-import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
+import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, ShiftFacts, Status,
   Submit, ambiguousLabelIds, date, page, valueOf, visibleText } from './ui';
 
 export interface Failure extends ShiftFormFailure {
   type?: 'event' | 'correction' | 'reference' | 'shift' | 'draft-edit' | 'request' | 'application' | 'request-withdrawal' | 'account-access' | 'actual-time' | 'capacity';
   actualTime?: ActualTimeFailure;
-  event?: number; shift?: number; person?: number; audienceError?: boolean; shiftStarted?: boolean;
+  event?: number; shift?: number; person?: number; qualification?: number; audienceError?: boolean; shiftStarted?: boolean;
 }
-type Staff = Pick<Person,'id'|'name'|'email'|'status'|'availability'|'access_suspended'|'access_revision'|'review_note'>
-  & { application_revision: number; proofs: ProofSnapshot | null };
 type InvitationStaff = Pick<Person,'id'|'name'|'email'|'status'|'access_suspended'>;
-
-async function staffReview(db: Query, person: Staff, formContext: string, today: string, options: {
-  failure?: Failure; selected: boolean; reviewTarget?: string; staffFilter: string; ambiguousName: boolean;
-}) {
-  const { failure, selected, reviewTarget, staffFilter, ambiguousName } = options;
-  const personLabel = ambiguousName ? `${person.name} (${person.email})` : person.name;
-  const { qualifications, requests } = person.proofs ?? await loadProofSnapshot(db, person.id, true);
-  const values = failure?.type === 'request' ? failure.form : undefined;
-  const nameError = failure?.type === 'request' && failure.field === 'name' ? failure.message : undefined;
-  const noteError = failure?.type === 'request' && failure.field === 'note' ? failure.message : undefined;
-  const suspended = Boolean(person.access_suspended);
-  const accessTitle = suspended ? 'Zugang wieder freigeben?' : 'Zugang sperren?';
-  const focusQualification = reviewTarget ? qualifications.find(entry => String(entry.id) === reviewTarget)?.id : undefined;
-  return <li id={`person-${person.id}`} tabIndex={-1} key={person.id} data-entry-focus={Boolean(reviewTarget && !focusQualification) || undefined}>
-    <details open={selected || Boolean(failure)}><summary>{personLabel}{' '}
-    {suspended ? <span className="status danger">Zugang gesperrt</span> : <Status state={person.status}/>}</summary>
-    <Alert message={nameError || noteError ? undefined : failure?.message}/><p>{person.email}</p>
-    <p className="preserve">{person.availability || 'Keine typische Verfügbarkeit hinterlegt.'}</p>
-    {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
-    {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
-    <Qualifications entries={qualifications} today={today} reviewContext={formContext} focusId={focusQualification}
-      staffFilter={staffFilter} personLabel={ambiguousName ? personLabel : undefined}/><Requests entries={requests} actions={(request,index) => (request.state === 'open' || request.state === 'replacement_required') &&
-      <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
-        action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
-        toggleLabel={ambiguousName ? `Nachforderung zurücknehmen: ${request.name} · ${personLabel}` : undefined}
-        detail={<><p><strong>{request.name}</strong> · {personLabel}</p><p>Die Aufgabe verschwindet aus dem Personalportal. Vorhandene Nachweise bleiben erhalten.</p></>}>
-        <Hidden name="person" value={person.id}/><Hidden name="name" value={request.name}/><Hidden name="revision" value={request.revision}/>
-        <Hidden name="formContext" value={formContext}/>
-      </Confirmation>}/>
-    {person.status === 'active' && !suspended && <details open={failure?.type === 'request'}>
-      <summary>{ambiguousName ? `Nachweis anfordern: ${personLabel}` : 'Nachweis anfordern'}</summary>
-      <Form action="/dispo/nachforderung"><Hidden name="person" value={person.id}/>
-        <Hidden name="formContext" value={formContext}/>
-        <Field title="Bezeichnung (wie im Personalnachweis)" error={nameError}>{control => <input {...control} name="name"
-          maxLength={100} required autoFocus={Boolean(nameError)} defaultValue={valueOf(values,'name')}/>}</Field>
-        <Field title="Anforderung für das Personalportal" error={noteError}>{control => <textarea {...control} name="note"
-          maxLength={1000} required autoFocus={Boolean(noteError)} defaultValue={valueOf(values,'note')}/>}</Field>
-        <Field title="PDF erforderlich">{control => <input {...control} type="checkbox" name="pdfRequired" value="yes"
-          defaultChecked={values?.get('pdfRequired') === 'yes'}/>}</Field>
-        <Submit label={ambiguousName ? `Nachweis anfordern: ${personLabel}` : undefined}>Nachweis anfordern</Submit></Form></details>}
-    {person.status !== 'active' ? <Form action="/dispo/freigabe"><Hidden name="person" value={person.id}/>
-      <Hidden name="revision" value={person.application_revision}/><Hidden name="formContext" value={formContext}/>
-      <Field title="Rückmeldung an die Person (optional)">{control => <textarea {...control} name="note" maxLength={1000} defaultValue={person.review_note}/>}</Field>
-      <Field title="Entscheidung">{control => <select {...control} name="status" defaultValue={person.status}><option value="pending">In Prüfung belassen</option>
-        <option value="active">In den Pool aufnehmen</option><option value="rejected">Ablehnen</option></select>}</Field>
-      <Submit label={ambiguousName ? `Entscheidung speichern: ${personLabel}` : undefined}>Entscheidung speichern</Submit></Form>
-      : <Confirmation id={`access-${person.id}`} title={accessTitle} toggle={accessTitle.slice(0,-1)} action="/dispo/kontozugang"
-        toggleLabel={ambiguousName ? `${accessTitle.slice(0,-1)}: ${personLabel}` : undefined}
-        submit={suspended ? 'Zugang freigeben' : 'Sperre bestätigen'} danger={!suspended}
-        detail={<><p><strong>{personLabel}</strong></p><p>{suspended ? 'Die Person kann sich wieder anmelden. Frühere Sitzungen bleiben ungültig.'
-          : 'Die Person wird abgemeldet. Bestätigte Schichten bleiben reserviert, bis die Dispo sie prüft.'}</p></>}>
-        <Hidden name="person" value={person.id}/><Hidden name="revision" value={person.access_revision}/>
-        <Hidden name="action" value={suspended ? 'resume' : 'suspend'}/><Hidden name="formContext" value={formContext}/>
-      </Confirmation>}
-  </details></li>;
-}
 
 function Invitation({ shift, staff, formContext }: { shift: Shift; staff: InvitationStaff[]; formContext: string }) {
   const id = `invite-${shift.id}`;
@@ -290,42 +233,68 @@ function NewEvent({ open, formContext, failure, desk, existing }: {
       <Submit>Einsatz anlegen</Submit></Form></details>;
 }
 
-export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions, readingTime?: Date) {
-  const now = readingTime?.toISOString() ?? await readDatabaseTime(db);
-  const { filters: staffFilters, qualificationError, qualificationKey, originalKey, listFilter } = prepareStaffFilters(filters);
-  const { query, status, proofPending, qualification } = staffFilters;
-  const today = localCalendarDate(new Date(now), timezone);
-  const filterProofs = proofPending || qualificationKey !== '';
-  const [staff,events,templates] = await Promise.all([
-    rows<Staff>(db, `SELECT id,name,email,status,availability,access_suspended,access_revision,review_note,application_revision,
-      CASE WHEN ($1 OR $2::text<>'') AND (NOT $1 OR EXISTS (
+function nameMatches(person: Pick<Staff, 'name' | 'email'>, needle: string) {
+  return !needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle));
+}
+
+async function readStaff(db: Query, { filters, qualificationKey, originalKey }: ReturnType<typeof prepareStaffFilters>,
+  today: string, needle: string, selectedPerson: number | undefined, keepSelection: boolean) {
+  // Match names with the same locale rules as the list. Recheck the matched identity in the detail query.
+  const identity = selectedPerson && needle && !keepSelection
+    ? await first<Pick<Staff, 'name' | 'email'>>(db, "SELECT name,email FROM people WHERE id=$1 AND role='staff'", [selectedPerson]) : undefined;
+  const detailId = needle && !keepSelection && (!identity || !nameMatches(identity,needle)) ? null : selectedPerson ?? null;
+  return rows<Staff>(db, `WITH listed AS (
+      SELECT id,name,email,status,access_suspended,
+      (NOT $1 OR EXISTS (
         SELECT 1 FROM qualification_requests request WHERE request.person=people.id AND request.state='submitted'
       )) AND ($2='' OR EXISTS (
         SELECT 1 FROM qualifications q WHERE q.person=people.id AND q.name IN ($2,$4) AND q.verified=1
           AND (q.valid_until='' OR (q.valid_until >= $3 AND q.valid_until ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
             AND pg_input_is_valid(q.valid_until,'date')))
-      )) THEN (SELECT row_to_json(snapshot) FROM (SELECT ${proofSnapshotColumns('people.id', true)}) snapshot) END AS proofs
-      FROM people WHERE role='staff' ORDER BY status='pending' DESC,name`,
-      [proofPending, qualificationKey, today, originalKey]),
+      )) AS proof_matches FROM people WHERE role='staff'
+    ) SELECT listed.*, CASE WHEN id=$5 AND ($6 OR (
+      proof_matches AND ($7='' OR status=$7 AND ($7<>'active' OR access_suspended=0))
+      AND ($8::text IS NULL OR (name,email)=($8,$9))
+    )) THEN (SELECT row_to_json(snapshot) FROM (
+      SELECT availability,access_revision,review_note,application_revision,${proofSnapshotColumns('people.id', true)}
+      FROM people WHERE people.id=listed.id
+    ) snapshot) END AS proofs FROM listed ORDER BY status='pending' DESC,name`,
+  [filters.proofPending, qualificationKey, today, originalKey, detailId, keepSelection, filters.status, identity?.name ?? null, identity?.email ?? null]);
+}
+
+export async function adminHome(db: Query, user: Person, timezone: string, formContext: string, shiftSecret: string, failure?: Failure, openPerson?: number, filters?: URLSearchParams, desk?: DeskOptions, readingTime?: Date) {
+  const now = readingTime?.toISOString() ?? await readDatabaseTime(db);
+  const selectedPerson = failure?.person ?? openPerson;
+  const returnFilter = selectedPerson ? reviewStaffFilter(filters?.get('personalfilter')) : '';
+  const staffParameters = returnFilter ? new URLSearchParams(returnFilter) : filters;
+  const prepared = prepareStaffFilters(staffParameters);
+  const { filters: staffFilters, qualificationError, listFilter } = prepared;
+  const { query, status, proofPending, qualification } = staffFilters;
+  const today = localCalendarDate(new Date(now), timezone);
+  const needle = query.toLocaleLowerCase('de-DE');
+  const keepSelection = Boolean(returnFilter || failure?.person);
+  const [staff,events,templates] = await Promise.all([
+    readStaff(db,prepared,today,needle,selectedPerson,keepSelection),
     planningEvents(db, now, timezone), planningTemplates(db, filters),
   ]);
   const shifts = events.flatMap(event => event.shifts);
-  const needle = query.toLocaleLowerCase('de-DE');
   const matchingStaff = staff.filter(person => (!status || person.status === status && (status !== 'active' || !person.access_suspended)) &&
-    (!filterProofs || person.proofs !== null) &&
-    (!needle || [person.name, person.email].some(value => value.toLocaleLowerCase('de-DE').includes(needle))));
-  const reviewTarget = filters?.get('nachweis') ?? undefined;
-  const onlyFree = !failure && filters?.get('plaetze') === 'frei';
+    person.proof_matches && nameMatches(person,needle));
+  const reviewTarget = failure?.qualification?.toString() ?? filters?.get('nachweis') ?? undefined;
+  const onlyFree = !failure?.event && !failure?.shift && staffParameters?.get('plaetze') === 'frei';
   const conflictBase = onlyFree ? planningPath(listFilter) : '';
-  const reviewFilter = reviewStaffFilter(filters?.get('personalfilter'));
   const ambiguousNames = ambiguousLabelIds(staff, person => person.name);
-  const people = await Promise.all(matchingStaff.map(person => staffReview(db,person,formContext,today,{
-    failure: failure?.person === person.id ? failure : undefined, selected: person.id === openPerson,
-    reviewTarget: person.id === openPerson ? reviewTarget : undefined,
-    staffFilter: person.id === openPerson && reviewTarget ? reviewFilter || listFilter : listFilter,
-    ambiguousName: ambiguousNames.has(person.id),
-  })));
-  const missingProfile = reviewTarget && openPerson && !matchingStaff.some(person => person.id === openPerson);
+  const retained = keepSelection ? staff.find(person => person.id === selectedPerson) : undefined;
+  const profileFilter = onlyFree ? new URLSearchParams(listFilter) : undefined;
+  profileFilter?.set('plaetze','frei');
+  const staffFilter = profileFilter?.toString() ?? listFilter;
+  const people = (retained && !matchingStaff.includes(retained) ? [retained,...matchingStaff] : matchingStaff)
+    .map(person => staffReview(person,formContext,today,{
+      failure: failure?.person === person.id ? failure : undefined, selected: person.id === selectedPerson,
+      reviewTarget: person.id === selectedPerson ? reviewTarget : undefined, staffFilter,
+      ambiguousName: ambiguousNames.has(person.id), focus: Boolean(returnFilter), confirmation: filters?.get('bestaetigen'),
+    }));
+  const missingProfile = selectedPerson && !(retained ?? matchingStaff.find(person => person.id === selectedPerson))?.proofs;
   const ambiguous = ambiguousLabelIds(shifts, shift => shiftLabel(shift, timezone));
   const eventViews = await Promise.all(events.map(async event => {
     const selected = event.shifts;
@@ -359,7 +328,7 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
       <div><span className="muted">Aktive Poolmitglieder</span><strong>{staff.filter(p => p.status === 'active' && !p.access_suspended).length}</strong></div></div>
     <Box title="Personal" id="personal">{(staff.length > 0 || proofPending || qualification) &&
       <StaffFilters {...staffFilters} onlyFree={onlyFree} qualificationError={qualificationError}/>}
-      {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar.</p>}
+      {missingProfile && <p tabIndex={-1} data-entry-focus>Das Personalprofil ist nicht mehr verfügbar. <a href={`${planningPath(staffFilter)}#personal`}>Zur Personalliste</a></p>}
       {people.length ? <ul className="items">{people}</ul> : <Empty>{proofPending ? 'Keine Personen mit Nachweis in Prüfung passen zu den Filtern.'
         : staff.length ? 'Keine Personen passen zu den Filtern.' : 'Sobald sich jemand registriert, erscheint die Bewerbung hier.'}</Empty>}</Box>
     <Box title="Einsätze" id="einsaetze"><NewEvent open={!events.length || Boolean(newEventFailure)} formContext={formContext}

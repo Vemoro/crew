@@ -73,6 +73,17 @@ export function staffFilterSubmission(form: FormData) {
 }
 
 export function reviewStaffFilter(value: FormDataEntryValue | null | undefined) {
-  return typeof value === 'string' && value.length <= filterTransportLimit
-    ? prepareStaffFilters(new URLSearchParams(value)).listFilter : '';
+  if (typeof value !== 'string' || value.length > filterTransportLimit) return '';
+  const source = new URLSearchParams(value);
+  const filters = new URLSearchParams(prepareStaffFilters(source).listFilter);
+  if (source.get('plaetze') === 'frei') filters.set('plaetze','frei');
+  return filters.toString();
+}
+
+export function staffProfileLocation(person: number, filter?: FormDataEntryValue | null, qualification?: number) {
+  const params = new URLSearchParams({ profil:String(person) });
+  if (qualification !== undefined) params.set('nachweis',String(qualification));
+  const staffFilter = reviewStaffFilter(filter);
+  if (staffFilter) params.set('personalfilter',staffFilter);
+  return `/dispo?${params}#${qualification === undefined ? `person-${person}` : `nachweis-${qualification}`}`;
 }
