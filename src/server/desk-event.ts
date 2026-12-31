@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { adminHome } from '../views/admin';
 import { eventDeskView } from '../views/desk-event';
 import { sessionOwner } from './accounts';
 import type { Person } from './auth';
@@ -95,4 +96,25 @@ export async function submitDeskEvent(pool: Pool, user: Person | undefined, sess
       status: 422,
     };
   }
+}
+
+export async function deskPreview(pool: Pool, session: string, user: Person | undefined, form: FormData,
+  timezone: string, desk: DeskConfig | undefined, secret: string) {
+  requireInput(user?.role === 'admin', 'Der Desk-Abruf ist nur für die Dispo verfügbar.');
+  const context = formSessionContext(session);
+  requireFormSession(form, context);
+  const project = await fetchDeskProject(desk, field(form, 'deskLink', 600));
+  const current = await sessionOwner(pool, session);
+  requireInput(current?.role === 'admin' && current.auth_id === user.auth_id, 'Bitte melde dich erneut an.');
+  const request = crypto.randomUUID();
+  const draft = prepareDeskDraft(project, request, context, secret);
+  const values = new FormData();
+  for (const key of ['title','location','reference','instructions','deskLink']) {
+    const value = form.get(key);
+    if (typeof value === 'string') values.set(key, value);
+  }
+  values.set('creationRequest', request);
+  if (!String(values.get('title') ?? '').trim() && project.name.length <= 120) values.set('title', project.name);
+  return adminHome(pool, current, timezone, context, secret,
+    { type: 'event', message: '', form: values }, undefined, undefined, { enabled: true, draft });
 }

@@ -12,9 +12,9 @@ import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
-import { eventCreationRequest, field, formSessionContext, id, readForm, recordId, requireFormSession } from './forms';
-import { showDeskEvent, submitDeskEvent } from './desk-event';
-import { deskEventPath, fetchDeskProject, prepareDeskDraft, readDeskDraft, type DeskConfig } from './desk-projects';
+import { eventCreationRequest, formSessionContext, id, readForm, recordId, requireFormSession } from './forms';
+import { deskPreview, showDeskEvent, submitDeskEvent } from './desk-event';
+import { deskEventPath, readDeskDraft } from './desk-projects';
 import { AvailabilityConflictError, EventRepeatError, EvidenceInputError, FormFieldError, InputError, InterestAnswerCountError, InterestAnswerError, publishAudience, QualificationEditError, requireInput, ShiftStartedError } from './inputs';
 import { createReadinessHandler } from './readiness';
 import { qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
@@ -203,27 +203,6 @@ async function serveEvidence(db: Pool, path: string, user: Person | undefined, f
     const file = await first<{ evidence: Buffer; person: number }>(db, 'SELECT person,evidence FROM qualifications WHERE id=$1', [evidence]);
     if (file?.evidence && (user.role === 'admin' || user.id === file.person)) return respond(new Uint8Array(file.evidence), 200, pdfHeaders);
   }
-}
-
-async function deskPreview(pool: Pool, session: string, user: Person | undefined, form: FormData,
-  timezone: string, desk: DeskConfig | undefined, secret: string) {
-  requireInput(user?.role === 'admin', 'Der Desk-Abruf ist nur für die Dispo verfügbar.');
-  const context = formSessionContext(session);
-  requireFormSession(form, context);
-  const project = await fetchDeskProject(desk, field(form, 'deskLink', 600));
-  const current = await sessionOwner(pool, session);
-  requireInput(current?.role === 'admin' && current.auth_id === user.auth_id, 'Bitte melde dich erneut an.');
-  const request = crypto.randomUUID();
-  const draft = prepareDeskDraft(project, request, context, secret);
-  const values = new FormData();
-  for (const key of ['title','location','reference','instructions','deskLink']) {
-    const value = form.get(key);
-    if (typeof value === 'string') values.set(key, value);
-  }
-  values.set('creationRequest', request);
-  if (!String(values.get('title') ?? '').trim() && project.name.length <= 120) values.set('title', project.name);
-  return adminHome(pool, current, timezone, context, secret,
-    { type: 'event', message: '', form: values }, undefined, undefined, { enabled: true, draft });
 }
 
 async function renderPlanningFailure(pool: Pool, user: Person | undefined, path: string, form: FormData | undefined,
