@@ -32,13 +32,13 @@ export function visibleText(value: string) {
   return value.normalize().replace(/\s+/g, ' ').trim();
 }
 
-export function ambiguousShiftIds(shifts: Shift[], labelOf: (shift: Shift) => string) {
+export function ambiguousLabelIds<Entry extends { id: number }>(entries: Entry[], labelOf: (entry: Entry) => string) {
   const idsByLabel = new Map<string, number[]>();
-  for (const shift of shifts) {
-    const label = visibleText(labelOf(shift));
+  for (const entry of entries) {
+    const label = visibleText(labelOf(entry));
     const ids = idsByLabel.get(label);
-    if (ids) ids.push(shift.id);
-    else idsByLabel.set(label, [shift.id]);
+    if (ids) ids.push(entry.id);
+    else idsByLabel.set(label, [entry.id]);
   }
   return new Set([...idsByLabel.values()].filter(ids => ids.length > 1).flat());
 }
