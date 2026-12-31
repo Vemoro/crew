@@ -12,7 +12,7 @@ async function readinessState(pool: Pool, authPool: Pool): Promise<ReadinessStat
   const sessionFields = 'id, "userId", token, "expiresAt", "createdAt", "updatedAt", "ipAddress", "userAgent"';
   const [checks, qualificationStateCheck] = await Promise.all([
     first<{ invitation_key: boolean; response_key: boolean | null; predecessor_key: boolean;
-      unavailable_key: boolean | null; unavailable_person: boolean }>(pool, `WITH unique_pairs AS (
+      unavailable_key: boolean | null; unavailable_person: boolean; advertisement_key: boolean | null }>(pool, `WITH unique_pairs AS (
       SELECT i.indrelid,i.indimmediate,i.indnkeyatts FROM pg_catalog.pg_index i
       JOIN pg_catalog.pg_attribute subject ON subject.attrelid=i.indrelid
         AND subject.attname=CASE WHEN i.indrelid=pg_catalog.to_regclass('unavailable_days') THEN 'day' ELSE 'shift' END
@@ -38,6 +38,10 @@ async function readinessState(pool: Pool, authPool: Pool): Promise<ReadinessStat
         AND indimmediate AND indnkeyatts=2) AS invitation_key,
       (SELECT bool_and(indimmediate) FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('responses')) AS response_key,
       (SELECT bool_and(indimmediate) FROM unique_pairs WHERE indrelid=pg_catalog.to_regclass('unavailable_days')) AS unavailable_key,
+      (SELECT bool_and(i.indimmediate) FROM pg_catalog.pg_index i
+        JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attname='shift' AND NOT a.attisdropped
+        WHERE i.indrelid=pg_catalog.to_regclass('advertisement_drafts') AND i.indkey[0]=a.attnum AND i.indnkeyatts=1
+          AND i.indisunique AND i.indisvalid AND i.indisready AND i.indislive AND i.indpred IS NULL) AS advertisement_key,
       EXISTS (SELECT 1 FROM pg_catalog.pg_constraint c
         JOIN pg_catalog.pg_attribute source ON source.attrelid=c.conrelid AND source.attname='person' AND NOT source.attisdropped
         JOIN pg_catalog.pg_attribute target ON target.attrelid=c.confrelid AND target.attname='id' AND NOT target.attisdropped
@@ -52,7 +56,7 @@ async function readinessState(pool: Pool, authPool: Pool): Promise<ReadinessStat
     authPool.query(`SELECT ${sessionFields} FROM auth_sessions LIMIT 0`),
   ]);
   return checks?.invitation_key && checks.response_key && checks.predecessor_key && checks.unavailable_key &&
-    checks.unavailable_person && qualificationStateCheck ? 'ready' : 'fachvertrag';
+    checks.unavailable_person && checks.advertisement_key && qualificationStateCheck ? 'ready' : 'fachvertrag';
 }
 
 const ready = { status: 200, body: 'OK' };

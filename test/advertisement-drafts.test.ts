@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { advertisementDraft, saveAdvertisementDraft } from '../src/server/advertisement-drafts';
 import { writeTransaction } from '../src/server/db';
+import { createReadinessHandler } from '../src/server/readiness';
 import { createCrewHandler } from '../src/server/request';
 import { migrate, schemaStatus } from '../src/server/schema';
 import { webConfig } from '../src/server/web-config';
@@ -128,4 +129,21 @@ test('Nur die aktuelle Dispo-Sitzung kann öffentliche Entwurfsdaten lesen und s
   const cancelledWrite = await visit(path, admin, { ...data, revision: 1, title: 'Nach Rücknahme' });
   assert.equal(cancelledWrite.status, 422);
   assert.equal((await advertisementDraft(pool, 11))?.draft?.revision, 1);
+});
+
+test('Readiness benötigt einen unmittelbar wirksamen eindeutigen Schlüssel für den Anzeigenentwurf', async t => {
+  const { pool, close } = await createTestDatabase();
+  t.after(close);
+  const handle = createReadinessHandler(pool, pool, (body, status, headers) => new Response(body, { status, headers }));
+  const readiness = async () => (await handle('GET')).status;
+  assert.equal(await readiness(), 200);
+  await pool.query('ALTER TABLE advertisement_drafts DROP CONSTRAINT advertisement_drafts_pkey');
+  await pool.query('CREATE UNIQUE INDEX advertisement_drafts_partial ON advertisement_drafts (shift) WHERE revision > 1');
+  assert.equal(await readiness(), 500);
+  await pool.query('ALTER TABLE advertisement_drafts ADD CONSTRAINT advertisement_drafts_shift_key UNIQUE (shift) DEFERRABLE');
+  assert.equal(await readiness(), 500);
+  await pool.query('ALTER TABLE advertisement_drafts ADD PRIMARY KEY (shift)');
+  assert.equal(await readiness(), 500);
+  await pool.query('ALTER TABLE advertisement_drafts DROP CONSTRAINT advertisement_drafts_shift_key');
+  assert.equal(await readiness(), 200);
 });
