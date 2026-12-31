@@ -153,7 +153,7 @@ test('Schema 14 erhält vorhandene Einteilungen, Nachfolgetermine und Ist-Zeiten
     VALUES (11,$1,'2099-01-03T11:01Z','2099-01-03T13:02Z',2)`, [mira.id]);
 
   const snapshot = async () => (await pool.query(`SELECT
-    (SELECT json_agg(shifts ORDER BY id) FROM shifts) AS shifts,
+    (SELECT jsonb_agg(to_jsonb(s) - 'calendar_uid' - 'calendar_updated_at' ORDER BY id) FROM shifts s) AS shifts,
     (SELECT json_agg(responses ORDER BY shift,person) FROM responses) AS responses,
     (SELECT json_agg(placement_decisions ORDER BY id) FROM placement_decisions) AS decisions,
     (SELECT json_agg(actual_shift_times ORDER BY shift,person) FROM actual_shift_times) AS actual,

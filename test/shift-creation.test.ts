@@ -231,6 +231,7 @@ test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar
   const previous = (await pool.query('SELECT * FROM shifts')).rows;
   await migrate(pool);
   await migrate(pool);
-  assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows, previous.map(row => ({ ...row, draft_request: null, predecessor: null, locked_event_title: null })));
+  const updated = (await pool.query('SELECT * FROM shifts')).rows.map(({ calendar_uid, calendar_updated_at, ...stored }) => stored);
+  assert.deepEqual(updated, previous.map(row => ({ ...row, draft_request: null, predecessor: null, locked_event_title: null })));
   assert.equal((await pool.query('SELECT revision FROM events')).rows[0].revision, 7);
 });

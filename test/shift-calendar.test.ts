@@ -150,6 +150,14 @@ test('Schema 21 vergibt eindeutige Kennungen im Altbestand und prüft den Datenb
   const successor = await pool.query(`INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility,predecessor)
     VALUES (12,10,'Nachfolger','2099-01-02T10:00:00Z','2099-01-02T12:00:00Z',2,8000,'[]','[]','pool',11) RETURNING calendar_uid`);
   assert.notEqual(successor.rows[0].calendar_uid, original);
+  await pool.query('ALTER TABLE shifts ALTER COLUMN calendar_uid DROP DEFAULT');
+  assert.equal(await ready(), 500);
+  await pool.query('ALTER TABLE shifts ALTER COLUMN calendar_uid SET DEFAULT gen_random_uuid()');
+  assert.equal(await ready(), 200);
+  await pool.query('ALTER TABLE shifts ALTER COLUMN calendar_updated_at DROP DEFAULT');
+  assert.equal(await ready(), 500);
+  await pool.query('ALTER TABLE shifts ALTER COLUMN calendar_updated_at SET DEFAULT now()');
+  assert.equal(await ready(), 200);
   await pool.query('ALTER TABLE shifts DROP CONSTRAINT shifts_calendar_uid_key');
   assert.equal(await ready(), 500);
 });
