@@ -87,7 +87,7 @@ test("Pool-Sperre und CLI-Passwortwiederherstellung widerrufen alte Sitzungen", 
   assert.match(otherRow, />Keine Rückmeldung<\/span>/);
   assert.doesNotMatch(otherRow, /Zugang gesperrt|Personalprofil öffnen/);
   assert.match(invitations(planning.html, 4), /Keine Rückmeldung<\/span>[^]*?Zugang gesperrt/);
-  const history = invitations(planning.html, 3);
+  const history = invitations((await request("/dispo/verlauf/1?schicht=3", { cookie: admin })).html, 3);
   assert.match(history, />Keine Rückmeldung<\/span>/);
   assert.doesNotMatch(history, /Zugang gesperrt|Personalprofil öffnen/);
   assert.equal(invitations(planning.html, 2), "");
