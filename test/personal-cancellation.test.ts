@@ -16,6 +16,7 @@ test('Skriptlose Absagerückfrage liest ausschließlich den eigenen bevorstehend
            (21,20,'Zusätzliche Schicht','2099-07-01T10:00:00Z','2099-07-01T12:00:00Z',1,4800,'[]','[]','pool')`);
   await pool.query("INSERT INTO responses (shift,person,status,answers) VALUES (11,$1,'assigned','[]'),(12,$1,'assigned','[]'),(21,$2,'assigned','[]')",
     [owner.id,other.id]);
+  await pool.query('INSERT INTO invitations (shift,person) VALUES (12,$1)', [owner.id]);
 
   async function visit(path: string, cookie = '', data?: FormFields, expected = 200) {
     const response = await fetch(origin + path, { method: data ? 'POST' : 'GET', redirect: 'manual', proxy: false,
