@@ -31,6 +31,8 @@ export function publishAudience(value: FormDataEntryValue | null) {
   return value;
 }
 
+export const maxInterestAnswerLength = 2000;
+
 export class InterestAnswerError extends InputError {
   constructor(message: string, readonly index: number) { super(message); }
 }

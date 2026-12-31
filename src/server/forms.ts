@@ -26,9 +26,13 @@ export function field(form: FormData, key: string, max: number, required = true)
   return checkedField(form.get(key) ?? "", key, max, required);
 }
 
+export function normalizeLineEndings(value: string) {
+  return value.replace(/\r\n?/g, '\n');
+}
+
 export function multilineField(form: FormData, key: string, max: number, required = true) {
   const value = form.get(key) ?? "";
-  return checkedField(typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : value, key, max, required);
+  return checkedField(typeof value === 'string' ? normalizeLineEndings(value) : value, key, max, required);
 }
 
 function checkedField(value: FormDataEntryValue, key: string, max: number, required: boolean) {
