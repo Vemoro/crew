@@ -160,7 +160,7 @@ test('Der ursprüngliche Anzeigenlink verbindet Poolaufnahme, Schichtzugriff und
     const deadline = Date.now() + 3000;
     for (;;) {
       const { waiting } = (await connection.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-        WHERE wait_event_type='Lock' AND (CASE WHEN $1 THEN wait_event='advisory'
+        WHERE datname=current_database() AND wait_event_type='Lock' AND (CASE WHEN $1 THEN wait_event='advisory'
           ELSE pg_backend_pid()=ANY(pg_blocking_pids(pid)) END)) AS waiting`, [advisory])).rows[0];
       if (waiting) return;
       assert.ok(Date.now() < deadline, 'Der konkurrierende Schreibvorgang muss an einer Sperre warten.');
