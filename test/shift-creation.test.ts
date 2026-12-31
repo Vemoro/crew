@@ -224,7 +224,7 @@ test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar
     ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     DROP TABLE placement_decisions;
-    DROP TABLE IF EXISTS actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DROP TABLE advertisement_drafts; DELETE FROM crew_schema WHERE version>=5;
+    DROP TABLE IF EXISTS actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; DELETE FROM crew_schema WHERE version>=5;
     INSERT INTO events (title,location,revision) VALUES ('Synthetischer Einsatz','Musterhalle',7);
     INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility)
       VALUES (1,'Alter Entwurf','2099-05-09T10:00:00.000Z','2099-05-09T12:00:00.000Z',2,1800,'[]','[]','draft');`);

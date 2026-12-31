@@ -120,6 +120,10 @@ Schema 17 ergänzt interne Anzeigenentwürfe je Schicht. Die Bereitschaftsprüfu
 
 Für den Rückweg stoppe den Webdienst und halte den Zugang geschlossen. Sichere den aktuellen Bestand getrennt und stelle die Vorupdate-Sicherung mit dem passenden älteren Crew-Stand auf einem getrennten Ziel wieder her. Der ältere Stand kann Anzeigenentwürfe aus Schema 17 nicht anzeigen oder übernehmen. Stelle den Schema-17-Dump zum Abgleich auf einem abgeschotteten Ziel mit dem passenden Crew-Stand wieder her. Gleiche die Entwürfe mit der Dispo ab, bevor du den Zugang wieder freigibst. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 18 ergänzt freigegebene Anzeigenfassungen je Schicht und Kanal. Die Bereitschaftsprüfung prüft auch den unmittelbar wirksamen eindeutigen Schlüssel für den jeweiligen Bestätigungsvorgang. Öffne nach erfolgreichem `/ready` einen synthetischen Entwurf. Trage unter **Kanal für die Weitergabe** einen Testkanal ein, öffne **Freigabe prüfen** und bestätige mit **Fassung freigeben**. Ändere danach einen öffentlichen Text und öffne den Entwurf erneut. Die bisherige Freigabe muss mit ihren ursprünglichen Angaben lesbar und als überholt gekennzeichnet sein.
+
+Für den Rückweg stoppe den Webdienst und halte den Zugang geschlossen. Sichere den Schema-18-Bestand getrennt und stelle die Vorupdate-Sicherung mit dem passenden älteren Crew-Stand auf einem getrennten Ziel wieder her. Nutze zum Abgleich späterer Freigaben einen abgeschotteten Wiederanlauf des gesicherten Schema-18-Stands. Prüfe dabei die synthetische Freigabe mit Kanal, Zeitpunkt und Originalinhalt. Der ältere Stand kann diese Freigaben nicht anzeigen. [Sicherung und Wiederherstellung](sicherung.md)
+
 ### Wechsel zwischen 0.1.2.0 und 0.1.3.0
 
 Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennung. Verwende dieselbe Kennung beim neuen Quellstand mit `-p`. Übernimm die bisherige Betriebsumgebung einschließlich `.env` oder `--env-file`, gegebenenfalls vorhandene Compose-Ergänzungen und dasselbe PostgreSQL-Volume. Der Standard-Projektname kann sich beim Entpacken in ein neues Verzeichnis ändern.

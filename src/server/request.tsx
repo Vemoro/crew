@@ -11,7 +11,7 @@ import { publishShiftPreview, type PublishDraft } from '../views/publish-shift';
 import { replacementPath } from '../views/shift-replacement';
 import { createAccountActions, sessionOwner } from './accounts';
 import { submitPlanning, submitStaff } from './actions';
-import { showAdvertisement, submitAdvertisement } from './advertisement-routes';
+import { reviewAdvertisement, showAdvertisement, submitAdvertisement } from './advertisement-routes';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
 import { eventCreationRequest, formSessionContext, id, readForm, recordId, requireFormSession } from './forms';
@@ -356,6 +356,8 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (path === '/dispo/sichtbarkeit' && !form.has('publishAudience') && user?.role === 'admin') {
         return respond(await reviewPublication(pool, session, form, timezone), 200);
       }
+      const approval = user?.role === 'admin' && await reviewAdvertisement(pool, path, form, session, timezone, secret);
+      if (approval) return respond(approval, 200);
       const destination = await writeTransaction(pool, async db => {
         const current = await sessionOwner(db, activeSession);
         requireInput(current, 'Bitte melde dich an.');
@@ -364,7 +366,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
           return submitUnavailableDay(db, current.id, activeSession, submitted, timezone);
         if (current.role === 'staff') return submitStaff(db, current, path, submitted, timezone);
         const context = formSessionContext(activeSession);
-        return await submitAdvertisement(db, path, submitted, context)
+        return await submitAdvertisement(db, path, submitted, context, timezone, secret)
           ?? submitPlanning(db, path, submitted, timezone, current.auth_id, secret, context);
       });
       return destination ? redirect(destination) : respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 404);
