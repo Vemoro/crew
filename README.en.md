@@ -7,7 +7,7 @@
 
 [Deutsch](README.md) · English
 
-Vemoro Crew is self-hosted staff pool and shift scheduling for event teams, clubs, and businesses with changing assignments. Schedulers review applications and qualifications, offer shifts to the pool or to invited people, and confirm assignments. Pool members use their own portal to respond to offers and check assignments, tasks, and expected pay.
+Vemoro Crew is self-hosted staff pool and shift scheduling for event teams, clubs, and businesses with changing assignments. Schedulers review applications and qualifications, offer shifts to the pool or to invited people, and confirm assignments. In the invitation dialog, schedulers can search eligible pool members by name or email address. Pool members use their own portal to respond to offers and check assignments, tasks, and expected pay.
 
 [Product page (German)](https://vemoro.de/crew/) · [Quickstart](#quickstart) · [Releases](https://github.com/Vemoro/crew/releases) · [Contributing](CONTRIBUTING.en.md)
 
