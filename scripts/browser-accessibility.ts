@@ -53,7 +53,11 @@ export async function checkMobileNavigation(page: Page, show: ShowScreenshot) {
 export async function checkFilteredMobileNavigation(page: Page, day: string, place: string) {
   const previous = page.url();
   const selection = new URLSearchParams({ schichttag: day, ort: place });
-  await page.goto(new URL(`/?${selection}#schichten`, previous).href);
+  await page.goto(new URL('/', previous).href);
+  await page.getByLabel('Schichttag').fill(day);
+  await page.getByLabel('Einsatzort').selectOption(place);
+  await page.getByRole('button', { name: 'Schichten filtern', exact: true }).click();
+  await page.waitForURL(url => url.search === '?' + selection && url.hash === '#schichten');
   const menu = page.locator('.mobile-nav');
   for (const [label, id] of [['Bewerbungen', 'bewerbungen'], ['Aufgaben', 'aufgaben'], ['Profil', 'profil'], ['Schichten', 'schichten']]) {
     await menu.locator('summary').click();
