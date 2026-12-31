@@ -63,7 +63,7 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
   await assert.rejects(db.query("SELECT application_revision FROM people"), { code: "42703" });
   await assert.rejects(db.query("SELECT revision FROM qualification_requests"), { code: "42703" });
   await Promise.all([migrate(db), migrate(db)]);
-  assert.deepEqual(await versions(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  assert.deepEqual(await versions(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
   assert.deepEqual((await db.query(profiles)).rows, old);
   assert.deepEqual((await db.query(requests)).rows, oldRequests);
   assert.deepEqual((await db.query("SELECT DISTINCT pdf_required FROM qualification_requests")).rows, [{ pdf_required: false }]);
@@ -86,7 +86,7 @@ test("Eine Bewerbungsmigration erhält den Altbestand und kann nach einem Abbruc
     ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     DROP TABLE placement_decisions;
-    DROP TABLE IF EXISTS actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; DELETE FROM crew_schema WHERE version>=3`);
+    DROP TABLE IF EXISTS actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; DELETE FROM crew_schema WHERE version>=3`);
   assert.equal((await readiness()).status, 503);
   await migrate(db);
   assert.equal((await readiness()).status, 200);

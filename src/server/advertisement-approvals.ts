@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { advertisementDraft, advertisementDraftQuery, type AdvertisementShift } from './advertisement-drafts';
+import type { PortalRecord } from './advertisement-portals';
 import { first, type Query } from './db';
 import { field } from './forms';
 import { FormFieldError, requireInput } from './inputs';
@@ -99,14 +100,19 @@ function approvalHistory(history: AdvertisementApproval[], entry: DraftEntry, ti
 }
 
 export async function advertisementState(db: Query, shift: number, timezone: string) {
-  const result = await first<AdvertisementShift & { approvals: AdvertisementApproval[] }>(db, `
+  const result = await first<AdvertisementShift & { approvals: AdvertisementApproval[]; portals: PortalRecord[] }>(db, `
     SELECT entry.*,coalesce((
       SELECT json_agg(approval ORDER BY approval.id DESC) FROM (
         SELECT id,attempt,channel,channel_key,snapshot,snapshot_hash,approved_at FROM advertisement_approvals WHERE shift=$1
       ) approval
-    ),'[]'::json) AS approvals FROM (${advertisementDraftQuery}) entry`, [shift]);
+    ),'[]'::json) AS approvals,coalesce((
+      SELECT json_agg(portal ORDER BY portal.id DESC) FROM (
+        SELECT p.*,a.channel,a.snapshot FROM advertisement_portals p
+        JOIN advertisement_approvals a ON a.attempt=p.approval WHERE p.shift=$1
+      ) portal
+    ),'[]'::json) AS portals FROM (${advertisementDraftQuery}) entry`, [shift]);
   if (!result) return undefined;
-  const { approvals, draft, ...shiftState } = result;
+  const { approvals, portals, draft, ...shiftState } = result;
   const entry = { ...shiftState, draft: draft ?? undefined };
-  return { entry, history: approvalHistory(approvals, entry, timezone) };
+  return { entry, history: approvalHistory(approvals, entry, timezone), portals };
 }

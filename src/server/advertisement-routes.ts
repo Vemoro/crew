@@ -4,6 +4,7 @@ import { advertisementDraftView } from '../views/advertisement-draft';
 import { sessionOwner } from './accounts';
 import { advertisementState, reviewAdvertisementApproval, saveAdvertisementApproval } from './advertisement-approvals';
 import { changedAdvertisement, saveAdvertisementDraft } from './advertisement-drafts';
+import { portalAction, saveAdvertisementPortal } from './advertisement-portals';
 import type { Person } from './auth';
 import { writeTransaction, type Query } from './db';
 import { formSessionContext, requireFormSession } from './forms';
@@ -23,18 +24,20 @@ export async function showAdvertisement(db: Query, user: Person | undefined, pat
   if (!shift || user?.role !== 'admin') return undefined;
   const state = await advertisementState(db, shift, timezone);
   if (!state || !state.entry.eligible && !state.entry.draft && !failure) return undefined;
-  const { entry, history } = state;
+  const { entry } = state;
   const error = failure?.error;
   const form = failure?.form;
   const action = form?.get('advertisementAction');
   const channel = form?.get('channel');
-  const keepChannel = (action === 'review' || action === 'approve') && form?.get('formContext') === context && typeof channel === 'string';
+  const currentForm = form?.get('formContext') === context;
+  const keepChannel = (action === 'review' || action === 'approve') && currentForm && typeof channel === 'string';
   const feedback = error instanceof FormFieldError
     ? error.field === 'channel' ? { message: error.message, field: error.field }
+      : error.field === 'portalReference' && currentForm ? { message: error.message, field: error.field, form }
       : form?.get('revision') === String(entry.draft?.revision ?? 0)
         ? { message: error.message, field: error.field, form } : { message: changedAdvertisement }
     : error ? { message: error.message } : undefined;
-  return advertisementDraftView(user, shift, entry, timezone, context, history,
+  return advertisementDraftView(user, shift, state, timezone, context,
     feedback && { ...feedback, channel: keepChannel ? channel : undefined });
 }
 
@@ -55,7 +58,9 @@ export async function submitAdvertisement(db: Query, path: string, form: FormDat
   const shift = advertisementShift(path);
   if (!shift) return undefined;
   requireFormSession(form, context, staleAdvertisement);
-  if (form.get('advertisementAction') === 'approve') await saveAdvertisementApproval(db, shift, timezone, context, secret, form);
+  const operation = portalAction(form);
+  if (operation) await saveAdvertisementPortal(db, shift, operation, form);
+  else if (form.get('advertisementAction') === 'approve') await saveAdvertisementApproval(db, shift, timezone, context, secret, form);
   else await saveAdvertisementDraft(db, shift, form);
   return `/dispo/anzeigenentwurf/${shift}`;
 }
