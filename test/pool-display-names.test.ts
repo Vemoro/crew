@@ -31,7 +31,11 @@ test('Mehrdeutige Poolnamen bleiben über Dispo-Filter hinweg unterscheidbar', a
     return response.text();
   }
   function summary(html: string, person: number) {
-    return new RegExp(`id="person-${person}"[^>]*><details[^>]*><summary>(.*?)</summary>`, 's').exec(html)?.[1];
+    const entry = html.split(`id="person-${person}"`)[1]?.split('</li>')[0] ?? '';
+    const label = /<summary>(.*?)<\/summary>/s.exec(entry)?.[1];
+    if (label) return label;
+    const link = /^[^>]*><a[^>]*>(.*?)<\/a>(.*)$/s.exec(entry);
+    return link ? link[1] + link[2] : undefined;
   }
   const initial = await visit('/dispo', admin);
   const firstLabel = summary(initial, first.id);
@@ -53,17 +57,19 @@ test('Mehrdeutige Poolnamen bleiben über Dispo-Filter hinweg unterscheidbar', a
   const filtered = await visit(`/dispo?${filters}`, admin);
   assert.equal(summary(filtered, first.id), firstLabel);
   assert.equal(summary(filtered, second.id), undefined);
-  assert.match(filtered, /aria-label="Zugang sperren: Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
+  assert.doesNotMatch(filtered, /aria-label="Zugang sperren:/);
+  filters.set('profil',String(first.id));
+  const firstProfile = await visit(`/dispo?${filters}`, admin);
   const profile = await visit(`/dispo?profil=${second.id}#person-${second.id}`, admin);
   assert.equal(summary(profile, second.id), secondLabel);
   assert.match(profile, new RegExp(`id="person-${second.id}"[^>]*><details open="">`));
   assert.match(profile, /aria-label="Entscheidung speichern: Luise Sommer \(luise\.sehrlangeadresse[^"]+/);
-  assert.match(initial, /aria-label="Zugang sperren: Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
-  assert.match(initial, /<summary>Nachweis anfordern: Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
-  assert.match(initial, /aria-label="PDF herunterladen: staplerschein · Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
-  assert.match(initial, /aria-label="PDF herunterladen: staplerschein · Luise Sommer \(luise\.sehrlangeadresse[^"]+/);
-  assert.match(initial, /aria-label="Prüfung zurücknehmen: staplerschein · Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
-  assert.match(initial, /aria-label="Als geprüft markieren: staplerschein · Luise Sommer \(luise\.sehrlangeadresse[^"]+/);
+  assert.match(firstProfile, /aria-label="Zugang sperren: Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
+  assert.match(firstProfile, /<summary>Nachweis anfordern: Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
+  assert.match(firstProfile, /aria-label="PDF herunterladen: staplerschein · Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
+  assert.match(profile, /aria-label="PDF herunterladen: staplerschein · Luise Sommer \(luise\.sehrlangeadresse[^"]+/);
+  assert.match(firstProfile, /aria-label="Prüfung zurücknehmen: staplerschein · Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
+  assert.match(profile, /aria-label="Als geprüft markieren: staplerschein · Luise Sommer \(luise\.sehrlangeadresse[^"]+/);
   assert.doesNotMatch(await visit('/dispo', staff, 303), /Sommer/);
   assert.doesNotMatch(await visit('/dispo', '', 303), /Sommer/);
 });

@@ -1,8 +1,11 @@
 import type { Pool } from 'pg';
-import type { Failure } from '../views/admin';
+import { adminHome, adminShiftPage, type Failure } from '../views/admin';
+import type { Person } from './auth';
+import { readDeskDraft } from './desk-projects';
+import { reviewStaffFilter } from './staff-filters';
 import { actualTimePath } from './actual-shift-time';
 import { first } from './db';
-import { recordId } from './forms';
+import { eventCreationRequest, recordId } from './forms';
 import { FormFieldError, FormSessionError, type InputError, ShiftStartedError, VisibilityInputError } from './inputs';
 import { shiftCapacityPath } from './planning';
 import { QualificationLineError } from './qualification-names';
@@ -45,7 +48,7 @@ export async function adminFailure(pool: Pool, path: string, form: FormData, err
   if (person && ['/dispo/kontozugang','/dispo/nachforderung','/dispo/nachforderung-zuruecknehmen','/dispo/freigabe'].includes(path)
     && await first(pool, "SELECT 1 FROM people WHERE id=$1 AND role='staff'", [person])) {
     if (path === '/dispo/freigabe') return { type: 'application', person, message,
-      form: error instanceof FormSessionError ? undefined : form, field: error instanceof FormFieldError ? error.field : undefined };
+      form: error instanceof FormFieldError ? form : undefined, field: error instanceof FormFieldError ? error.field : undefined };
     if (path === '/dispo/kontozugang') return { type: 'account-access', person, message };
     if (path === '/dispo/nachforderung-zuruecknehmen') return { type: 'request-withdrawal', person, message };
     return path === '/dispo/nachforderung'
@@ -57,4 +60,21 @@ export async function adminFailure(pool: Pool, path: string, form: FormData, err
     const owner = await first<{ person: number }>(pool, 'SELECT person FROM qualifications WHERE id=$1', [qualification]);
     if (owner) return { person: owner.person, qualification, message };
   }
+}
+
+export async function renderPlanningFailure(pool: Pool, user: Person | undefined, path: string, form: FormData | undefined,
+  error: InputError, timezone: string, context: string, secret: string, enabled: boolean) {
+  if (user?.role !== 'admin' || !form) return;
+  const details = await adminFailure(pool, path === '/dispo/desk-projekt' ? '/dispo/einsatz' : path, form, error);
+  if (!details) return;
+  if (details.shift) {
+    const target = await adminShiftPage(pool, user, timezone, context, { shift: details.shift }, details);
+    if (target) return target;
+  }
+  if (path === '/dispo/desk-projekt') details.form?.delete('creationRequest');
+  const attempt = eventCreationRequest(form);
+  const draft = path === '/dispo/einsatz' && attempt ? readDeskDraft(form, attempt, context, secret) : undefined;
+  const staffFilter = details.person && reviewStaffFilter(form.get('personalfilter'));
+  return adminHome(pool, user, timezone, context, secret, details, undefined,
+    staffFilter ? new URLSearchParams({ personalfilter: staffFilter }) : undefined, { enabled, draft });
 }

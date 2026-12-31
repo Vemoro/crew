@@ -54,7 +54,7 @@ test("Bewerbung, Einladungen, Voraussetzungen, Schichtbesetzung und Vergütung",
   assert.doesNotMatch(await mira("/"), /Leni Süd/);
   await mira("/dispo", undefined, 303);
   const reviewContext = async (operator: typeof admin) => {
-    const form = /<form action="\/dispo\/freigabe"[^>]*>(.*?)<\/form>/s.exec(await operator("/dispo"));
+    const form = /<form action="\/dispo\/freigabe"[^>]*>(.*?)<\/form>/s.exec(await operator("/dispo?profil=2"));
     assert.ok(form);
     return profileFormContext(form[1]);
   };

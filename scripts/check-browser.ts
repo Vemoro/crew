@@ -478,7 +478,7 @@ try {
   await staffMobile.getByText("Zurückgezogen", { exact: true }).waitFor();
   assert.match(await staffMobile.locator(".overview").innerText(), /0,00\s€/);
   await admin.getByRole('link',{ name:'Zum Einsatz',exact:true }).click();
-  await admin.locator("#person-2 > details > summary").click();
+  await admin.locator("#person-2 > a").click();
   const suspend = admin.getByRole("button", { name: "Zugang sperren", exact: true });
   await suspend.click();
   const suspendDialog = admin.getByRole("dialog", { name: "Zugang sperren?" });
@@ -496,7 +496,6 @@ try {
   await admin.getByText("Zugang gesperrt", { exact: true }).waitFor();
   await staff.goto(origin);
   await staff.getByRole("heading", { name: "Bei Crew anmelden" }).waitFor();
-  await admin.locator("#person-2 > details > summary").click();
   await admin.getByRole("button", { name: "Zugang wieder freigeben" }).click();
   await admin.getByRole("dialog", { name: "Zugang wieder freigeben?" })
     .getByRole("button", { name: "Zugang freigeben" }).click();

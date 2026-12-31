@@ -1,9 +1,9 @@
-import { adminFailure } from './admin-failure';
+import { renderPlanningFailure } from './admin-failure';
 import { planningShiftPath } from '../planning-links';
 import { readOfferFilters } from '../views/offer-filters';
 import type { Pool } from 'pg';
 import { passwordView, versionView } from '../views/account';
-import { adminHome, adminShiftPage } from '../views/admin';
+import { adminHome } from '../views/admin';
 import { authView, shiftView, staffHome } from '../views/staff';
 import { serveShift } from './shift-pages';
 import { page } from '../views/ui';
@@ -14,9 +14,9 @@ import { submitPlanning, submitStaff } from './actions';
 import { reviewAdvertisement, showAdvertisement, submitAdvertisement } from './advertisement-routes';
 import type { Person } from './auth';
 import { createPool, first, writeTransaction } from './db';
-import { eventCreationRequest, formSessionContext, id, readForm, recordId, requireFormSession } from './forms';
+import { formSessionContext, id, readForm, recordId, requireFormSession } from './forms';
 import { deskPreview, showDeskEvent, submitDeskEvent } from './desk-event';
-import { deskEventPath, readDeskDraft } from './desk-projects';
+import { deskEventPath } from './desk-projects';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, InputError, InterestAnswerCountError, InterestAnswerError, PlanningRepeatError, publishAudience, QualificationEditError, requireInput, ShiftStartedError } from './inputs';
 import { createReadinessHandler } from './readiness';
 import { advertisementApplicationReference, servePublicAdvertisement } from './public-advertisement-actions';
@@ -214,23 +214,6 @@ async function serveEvidence(db: Pool, path: string, user: Person | undefined, f
     const file = await first<{ evidence: Buffer; person: number }>(db, 'SELECT person,evidence FROM qualifications WHERE id=$1', [evidence]);
     if (file?.evidence && (user.role === 'admin' || user.id === file.person)) return respond(new Uint8Array(file.evidence), 200, pdfHeaders);
   }
-}
-
-async function renderPlanningFailure(pool: Pool, user: Person | undefined, path: string, form: FormData | undefined,
-  error: InputError, timezone: string, context: string, secret: string, enabled: boolean) {
-  if (user?.role !== 'admin' || !form) return;
-  const details = await adminFailure(pool, path === '/dispo/desk-projekt' ? '/dispo/einsatz' : path, form, error);
-  if (!details) return;
-  if (details.shift) {
-    const target = await adminShiftPage(pool, user, timezone, context, { shift: details.shift }, details);
-    if (target) return target;
-  }
-  if (path === '/dispo/desk-projekt') details.form?.delete('creationRequest');
-  const attempt = eventCreationRequest(form);
-  const draft = path === '/dispo/einsatz' && attempt ? readDeskDraft(form, attempt, context, secret) : undefined;
-  const staffFilter = details.person && reviewStaffFilter(form.get('personalfilter'));
-  return adminHome(pool, user, timezone, context, secret, details, undefined,
-    staffFilter ? new URLSearchParams({ personalfilter: staffFilter }) : undefined, { enabled, draft });
 }
 
 function createPageHandler(pool: Pool, config: ReturnType<typeof webConfig>, timezone: string, secret: string,
