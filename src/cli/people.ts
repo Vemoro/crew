@@ -1,11 +1,12 @@
-import { closeSync, mkdirSync, openSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, mkdtempSync, openSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import type { Pool } from 'pg';
 import type { Person } from '../server/auth';
 import { createPool, first, rows, writeTransaction, type Query } from '../server/db';
 import { normalizeEmail, requireInput } from '../server/inputs';
 import { unavailableProfile } from '../server/unavailable-days';
 import { shiftEventTitle } from '../server/planning';
+import { publishExportDirectory, requireUnusedExportTarget } from './people-export-directory';
 
 const context = `s.id AS shift_id,s.title AS shift_title,s.starts,s.ends,s.cancelled_at,${shiftEventTitle}`;
 async function profile(db: Query, email: string) {
@@ -44,10 +45,15 @@ async function readExport(pool: Pool, email: string) {
 }
 
 function saveExport({ person, qualifications, invitations, responses, requests, decisions, unavailableDays }: Awaited<ReturnType<typeof readProfile>>, destination: string) {
-  mkdirSync(destination, { mode: 0o700 });
+  requireUnusedExportTarget(destination);
+  const parent = realpathSync.native(dirname(destination));
+  const name = basename(destination);
+  const target = join(parent, name);
+  const prefix = name.toLowerCase().startsWith('.crew-profilexport-') ? '.crew-profilexport_' : '.crew-profilexport-';
+  const staging = mkdtempSync(join(parent, prefix));
   const files: string[] = [];
   const write = (name: string, content: string | Buffer) => {
-    const path = join(destination, name);
+    const path = join(staging, name);
     const file = openSync(path, 'wx', 0o600);
     files.push(path);
     try { writeFileSync(file, content); } finally { closeSync(file); }
@@ -62,9 +68,10 @@ function saveExport({ person, qualifications, invitations, responses, requests, 
       responses: responses.map(row => ({ ...row, questions: JSON.parse(row.questions), answers: JSON.parse(row.answers) })),
       qualifications: exported, qualification_requests: requests, placement_decisions: decisions, unavailable_days: unavailableDays };
     write('profil.json', JSON.stringify(payload, null, 2) + '\n');
+    publishExportDirectory(staging, target);
   } catch (error) {
     for (const path of files) unlinkSync(path);
-    rmdirSync(destination);
+    rmdirSync(staging);
     throw error;
   }
 }

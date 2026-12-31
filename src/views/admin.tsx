@@ -8,7 +8,7 @@ import { localCalendarDate } from '../server/calendar';
 import { prepareStaffFilters, reviewStaffFilter } from '../server/staff-filters';
 import { readDatabaseTime, rows, type Query } from '../server/db';
 import { eventCreationRequest } from '../server/forms';
-import type { DeskDraft } from '../server/desk-projects';
+import { deskEventPath, type DeskDraft } from '../server/desk-projects';
 import { DeskProjectInput, DeskProjectSource } from './desk-project';
 import { assignmentOverlapNotice, missingQualifications, type CrewEvent, type Reply, type Requirement, type Shift } from '../server/planning';
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
@@ -165,12 +165,13 @@ async function planningShift(db: Query, shift: PlanningShift, currentEventTitle:
   const running = shift.visibility !== 'draft' && needsQualification && !shift.starts_in_future;
   const eligible = staff.filter(person => person.status === 'active' && !person.access_suspended);
   const invitedIds = new Set(invited.map(person => person.id));
-  const available = eligible.filter(person => !invitedIds.has(person.id));
+  const available = upcoming && shift.visibility === 'invite' ? eligible.filter(person => !invitedIds.has(person.id)) : [];
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
   const label = shiftLabel(shift, timezone, title);
   const replied = new Set(responses.map(response => response.person));
-  const invitedLabel = (person: PlanningShift['invited'][number]) => invited.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
+  const invitationNames = [...invited, ...available];
+  const invitedLabel = (person: PlanningShift['invited'][number]) => invitationNames.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
     ? `${person.name} (${person.email})` : person.name;
   const unanswered = invited.filter(person => !person.declined && !replied.has(person.id)).map(person => ({
     ...person, label: invitedLabel(person),
@@ -322,6 +323,8 @@ export async function adminHome(db: Query, user: Person, timezone: string, formC
     return <article id={`event-${event.id}`} tabIndex={failure?.event === event.id ? -1 : undefined} key={event.id}>
       <h3>{event.title}</h3><p className="muted">{event.location}{event.reference && ' · '+event.reference}</p>
       {event.desk_project && <p><a href={event.desk_origin + '/#projects/' + event.desk_project}>Desk-Projekt öffnen</a></p>}
+      {(desk?.enabled || event.desk_project) && <p><a href={`${deskEventPath}?einsatz=${event.id}`}
+        aria-label={`Desk-Projektbezug bearbeiten: ${event.title}`}>Desk-Projektbezug bearbeiten</a></p>}
       <EventCorrection event={event} shifts={selected.filter(shift => !shift.cancelled_at && shift.starts_in_future)} timezone={timezone} formContext={formContext}
         failure={failure?.type === 'correction' && failure.event === event.id ? failure : undefined}/>
       <EventReference event={event} formContext={formContext} failure={failure?.type === 'reference' && failure.event === event.id ? failure : undefined}/>

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { planningShiftPath } from '../src/planning-links';
 import { submitPlanning } from '../src/server/actions';
 import { writeTransaction } from '../src/server/db';
 import { newShiftAttempt } from '../src/server/shift-attempt';
@@ -65,8 +66,9 @@ test('Entwurfsanlage verwendet PostgreSQL-Zeit und erhält gespeicherte Wiederho
     assert.match(await submit(second) ?? '', /^\/dispo#shift-\d+$/);
     await assert.rejects(submit(past), /Zukunft starten/);
     await assert.rejects(submit(now), /Zukunft starten/);
-    await pool.query("UPDATE shifts SET starts='2020-01-03T11:00:00.000Z' WHERE id=$1", [saved.split('-').at(-1)]);
-    assert.equal(await submit(first, creator, 'synthetic-new-session'), saved);
+    const shift = saved.split('-').at(-1)!;
+    await pool.query("UPDATE shifts SET starts='2020-01-03T11:00:00.000Z' WHERE id=$1", [shift]);
+    assert.equal(await submit(first, creator, 'synthetic-new-session'), planningShiftPath(shift));
     await assert.rejects(submit(first, 'synthetic-dispo-b'), /Schichtformular ist nicht mehr aktuell/);
     await assert.rejects(submit(draft(minute(30), minute(40)), creator, 'synthetic-new-session'), /früheren Sitzung/);
   } finally { globalThis.Date = RealDate; }

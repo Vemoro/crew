@@ -5,9 +5,9 @@ import { updatePoolAccess, type Person } from './auth';
 import { first, type Query } from './db';
 import { localCalendarDate } from './calendar';
 import { eventCreationRequest, expiration, field, id, lines, multilineField, recordId, replyFormRevision, requireFormSession } from './forms';
-import { AvailabilityConflictError, EventRepeatError, EvidenceInputError, FormFieldError, FormSessionError, InputError, publishAudience, QualificationEditError, requireInput, ShiftAttemptError } from './inputs';
-import { assign, cancelShift, changedInterest, correctEvent, correctShiftCapacity, declineInvitation, inviteToShift, releasePlace, respond, shiftCapacityPath, withdraw, withdrawInvitation } from './planning';
-import { qualificationRequestUnavailable, qualificationReviewLocation, replaceQualification, requestQualification, requireOpenQualificationRequest,
+import { AvailabilityConflictError, EvidenceInputError, FormFieldError, FormSessionError, InputError, PlanningRepeatError, publishAudience, QualificationEditError, requireInput, ShiftAttemptError } from './inputs';
+import { assign, cancelShift, changedInterest, correctEvent, correctShiftCapacity, declineInvitation, inviteToShift, releasePlace, respond, shiftCapacityPath, withdraw, withdrawInvitation, type Requirement, type Shift } from './planning';
+import { qualificationRequestUnavailable, qualificationReviewLocation, replaceQualification, requestQualification, requireQualificationRequest,
   reviewQualification, submitQualification, withdrawQualificationRequest } from './qualifications';
 import { draftRequirements, newQualificationName, requirePublishableQualifications } from './qualification-names';
 import { shiftAttempt } from './shift-attempt';
@@ -28,7 +28,7 @@ async function qualificationSubmissionName(db: Query, user: Person, form: FormDa
     requireInput(!form.has('qualificationShift'), qualificationRequestUnavailable);
     const target = replacement ? taskQualificationId(form) : form.get('name');
     requireInput(typeof target === 'number' || typeof target === 'string' && !target.includes('\0'), qualificationRequestUnavailable);
-    return requireOpenQualificationRequest(db, user.id, target, form.get('formContext'), form.get('requestKey'));
+    return requireQualificationRequest(db, user.id, target, form.get('formContext'), form.get('requestKey'));
   }
   if (form.has('qualificationShift')) {
     requireInput(user.status === 'active', shiftQualificationUnavailable);
@@ -95,8 +95,14 @@ async function addShift(db: Query, form: FormData, creator: string, secret: stri
   const event = id(form, 'event');
   const attempt = shiftAttempt(form.get('shiftAttempt'), secret, event, creator);
   if (!attempt) throw new ShiftAttemptError('Das Schichtformular ist nicht mehr aktuell. Nutze das geöffnete Formular für einen neuen Versuch.');
-  const previous = await first<{ id: number }>(db, 'SELECT id FROM shifts WHERE event=$1 AND draft_request=$2', [event, attempt.request]);
-  if (previous) return `/dispo#shift-${previous.id}`;
+  const previous = await first<StoredShiftDraft>(db, `
+    SELECT id,title,starts,ends,slots,cents,requirements,questions,
+      (visibility='draft' AND cancelled_at IS NULL AND starts::timestamptz>clock_timestamp()) AS editable
+    FROM shifts WHERE event=$1 AND draft_request=$2`, [event, attempt.request]);
+  if (previous) {
+    if (attempt.current && formContext && form.get('formContext') === formContext) checkShiftRepeat(previous, form, timezone);
+    return previous.editable ? `/dispo#shift-${previous.id}` : planningShiftPath(previous.id);
+  }
   if (!attempt.current) throw new ShiftAttemptError('Das Schichtformular stammt aus einer früheren Crew-Version. Wähle die Vorlage erneut oder öffne das leere Schichtformular.');
   requireFormSession(form, formContext, 'Das Formular gehört zu einer früheren Sitzung. Gib den Schichtentwurf erneut am aktuellen Einsatz ein.');
   const template = attempt.template && await first<{ requirements: string }>(db,
@@ -133,6 +139,37 @@ function draftValues(form: FormData, timezone: string, stored?: { starts: string
   const [euros, fraction = ''] = pay.split('.');
   const cents = Number(euros) * 100 + Number(fraction.padEnd(2, '0'));
   return [title, starts, ends, slots, cents, draftRequirements(form, stored?.requirements ?? template, template !== undefined), JSON.stringify(lines(form, 'questions'))] as const;
+}
+
+type StoredShiftDraft = Pick<Shift, 'id' | 'title' | 'starts' | 'ends' | 'slots' | 'cents' | 'requirements' | 'questions'> & { editable: boolean };
+
+function requirementSet(json: string) {
+  const requirements = JSON.parse(json) as Requirement[];
+  return JSON.stringify(requirements.map(({ name, timing }) => [name, timing]).sort());
+}
+
+function checkShiftRepeat(previous: StoredShiftDraft, form: FormData, timezone: string) {
+  let values: ReturnType<typeof draftValues>;
+  try {
+    values = draftValues(form, timezone, previous);
+  } catch (error) {
+    if (!(error instanceof InputError)) throw error;
+    throw new PlanningRepeatError('shift', previous.id, 'Die erneut übermittelten Angaben sind unvollständig oder ungültig.');
+  }
+  const [title, starts, ends, slots, cents, requirements, questions] = values;
+  const comparisons = [
+    ['Titel', title, previous.title],
+    ['Beginn', starts, previous.starts],
+    ['Ende', ends, previous.ends],
+    ['Plätze', slots, previous.slots],
+    ['Vergütung', cents, previous.cents],
+    ['Qualifikationen', requirementSet(requirements), requirementSet(previous.requirements)],
+    ['Pflichtfragen', questions, JSON.stringify(JSON.parse(previous.questions))],
+  ] as const;
+  const changed = comparisons.filter(([, submitted, stored]) => submitted !== stored).map(([field]) => field);
+  if (changed.length) {
+    throw new PlanningRepeatError('shift', previous.id, `Abweichend von der aktuell gespeicherten Schicht: ${changed.join(', ')}.`);
+  }
 }
 
 const changedDraft = 'Der Schichtentwurf hat sich geändert. Prüfe den aktuellen Stand.';
@@ -210,7 +247,7 @@ function checkEventRepeat(prior: StoredEvent, form: FormData, request: string, c
     input = eventInput(form, request, context, secret);
   } catch (error) {
     if (!(error instanceof InputError)) throw error;
-    throw new EventRepeatError(prior.id, 'Die erneut übermittelten Angaben sind unvollständig oder ungültig.');
+    throw new PlanningRepeatError('event', prior.id, 'Die erneut übermittelten Angaben sind unvollständig oder ungültig.');
   }
   const stored = [prior.title, prior.location, prior.reference];
   const changed = ['Name', 'Ort', 'Referenz'].filter((_, index) => input.fields[index] !== stored[index]);
@@ -220,7 +257,7 @@ function checkEventRepeat(prior: StoredEvent, form: FormData, request: string, c
     changed.push('Desk-Projektbezug');
   }
   if (changed.length) {
-    throw new EventRepeatError(prior.id, `Abweichend vom aktuell gespeicherten Einsatz: ${changed.join(', ')}.`);
+    throw new PlanningRepeatError('event', prior.id, `Abweichend vom aktuell gespeicherten Einsatz: ${changed.join(', ')}.`);
   }
 }
 

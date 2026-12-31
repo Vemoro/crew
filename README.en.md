@@ -23,6 +23,8 @@ Before cancelling an assignment, the confirmation shows the start, end, and shif
 
 Watch the scheduler and the pool member go from application to a confirmed shift in 34 seconds. Recorded in Crew 0.1.3.0 with synthetic data. [Download the walkthrough (MP4)](docs/ansichten/crew-ablauf-0.1.3.0.mp4?raw=true) · [Try both roles locally (German)](docs/demo.md#lokale-probe-mit-beiden-rollen)
 
+When a task shows **Ersatz erforderlich** (replacement required), **Nachweis bearbeiten** opens the existing qualification record. If the record is unavailable, **Zum aktuellen Profil** takes the member back to their profile.
+
 The staff portal below shows a fictional event and a confirmed setup shift. The application interface is currently in German.
 
 <picture>
