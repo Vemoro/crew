@@ -17,11 +17,12 @@ test('Anzeigenentwurf hält öffentliche Texte getrennt, prüft Revision und fre
     VALUES (10,'Internes Stadtfest','Interner Ort','Interner Treffpunkt','Interne Kennung');
     INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
     VALUES (11,10,'Interne Aufgabe','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',1,8000,'[]','[]','invite')`);
-  const before = (await pool.query('SELECT * FROM shifts')).rows;
+  const shifts = async () => (await pool.query("SELECT to_jsonb(s) - 'calendar_uid' - 'calendar_updated_at' AS shift FROM shifts s")).rows;
+  const before = await shifts();
   assert.equal(await schemaStatus(pool), 'pending');
   await Promise.all([migrate(pool), migrate(pool)]);
   assert.equal(await schemaStatus(pool), 'ready');
-  assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows, before);
+  assert.deepEqual(await shifts(), before);
   const save = (title: string, revision: string) => {
     const form = new FormData();
     for (const [name, value] of Object.entries({

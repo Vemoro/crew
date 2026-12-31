@@ -73,8 +73,10 @@ test('Skriptlose Absagerückfrage liest ausschließlich den eigenen bevorstehend
   assert.deepEqual((await snapshots()).map(r => [r.shift,r.status]), [[11,'assigned'],[12,'assigned'],[21,'assigned']]);
 
   await pool.query("UPDATE shifts SET starts='2099-06-15T21:00:00Z' WHERE id=12");
+  await visit('/schichten/12/kalender.ics', current);
   await visit('/absagen', current, currentForm, 303);
   await visit(details, current, undefined, 404);
+  await visit('/schichten/12/kalender.ics', current, undefined, 404);
   assert.deepEqual((await snapshots()).map(r => [r.shift,r.status]), [[11,'assigned'],[12,'withdrawn'],[21,'assigned']]);
   assert.match((await visit('/', current)).body, /Erwartete Vergütung<\/span><strong>80,00\s€/);
 });

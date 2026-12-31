@@ -183,7 +183,8 @@ test('Migration 4 erhält bestehende Einsatz- und Schichtdaten und ist wiederhol
   await migrate(pool);
   assert.equal((await ready('GET')).status, 200);
   assert.equal((await ready('HEAD')).status, 200);
-  const migrated = (await pool.query('SELECT * FROM events JOIN shifts ON shifts.event=events.id')).rows;
+  const migrated = (await pool.query('SELECT * FROM events JOIN shifts ON shifts.event=events.id')).rows
+    .map(({ calendar_uid, calendar_updated_at, ...stored }) => stored);
   assert.deepEqual(migrated, before.map(event => ({ ...event, creation_request: null, creator_auth_id: null, draft_request: null, predecessor: null, locked_event_title: null })));
   assert.deepEqual((await pool.query('SELECT version FROM crew_schema ORDER BY version')).rows.map(row => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
   await pool.query('ALTER TABLE events DROP COLUMN creator_auth_id');

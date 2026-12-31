@@ -117,8 +117,10 @@ test("Dispo korrigiert künftige Schichten, besetzt einen freigegebenen Platz un
   assert.deepEqual(await byId(1), beforeRelease);
   assert.deepEqual((await db.query("SELECT * FROM responses WHERE shift=1 AND person=2")).rows, responseBefore);
   assert.match((await visit("/", { cookie: mira })).body, /Erwartete Vergütung<\/span><strong>125,00\s€/);
+  await visit('/schichten/1/kalender.ics', { cookie: mira });
   await Promise.all([0, 1].map(() => visit("/dispo/platz-freigeben", { cookie: admin, data: release, expected: 303 })));
   await visit("/dispo/platz-freigeben", { cookie: admin, data: release, expected: 303 });
+  await visit('/schichten/1/kalender.ics', { cookie: mira, expected: 404 });
   assert.equal((await byId(1)).placement_revision, beforeRelease.placement_revision + 1);
   const after = (await visit("/", { cookie: mira })).body;
   assert.match(after, /Durch die Dispo freigegeben/);

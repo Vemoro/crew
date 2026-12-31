@@ -323,11 +323,14 @@ try {
   await verifyDecline(liveSource, "Quelle nach Ablehnung", true);
   closeRestoredAdvertisements(target, backedUpAdvertisements);
   maintenance(target, "invalidate-sessions");
-  const targetBase = await start(target);
+  let targetBase = await start(target);
   await verifyRestoredAdvertisements(targetBase);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: oldCookie })).status, 404);
   assert.equal((await fetch(targetBase + "/nachweis/1", { headers: untouchedCookie })).status, 404);
   assert.equal((await fetch(targetBase + '/schichten/1/kalender.ics', { headers: untouchedCookie })).status, 404);
+  assert.equal(await calendarUid(targetBase, await login(targetBase, 'mira@example.test')), originalCalendarUid);
+  compose(target, ['stop', 'crew']);
+  targetBase = await start(target);
   assert.equal(await calendarUid(targetBase, await login(targetBase, 'mira@example.test')), originalCalendarUid);
   await verifyInvitation(targetBase, 200, "Wiederanlauf vor dem Abgleich");
   assert.deepEqual(invitationSnapshot(target), invitationsInDump);

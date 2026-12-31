@@ -14,6 +14,7 @@ test('Eigene wirksame Einteilung lädt genau eine Kalenderdatei mit stabiler Ken
   const { pool, start } = await createHttpTest(t);
   const assigned = await seedPerson(pool, 'mira@example.test', 'Mira Nord', password);
   const interested = await seedPerson(pool, 'noa@example.test', 'Noa Ost', password);
+  const unrelated = await seedPerson(pool, 'jani@example.test', 'Jani West', password);
   await seedPerson(pool, 'dispo@example.test', 'Dispo', password, 'admin');
   await pool.query("INSERT INTO events (id,title,location,instructions,reference) VALUES (10,'Stadtfest West','Neuer Ort','Treffpunkt Tor 4','Interne Referenz')");
   await pool.query(`INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility,locked_location)
@@ -69,6 +70,7 @@ test('Eigene wirksame Einteilung lädt genau eine Kalenderdatei mit stabiler Ken
   await denied();
   await denied(await login('dispo@example.test'));
   await denied(await login(interested.email));
+  await denied(await login(unrelated.email));
   await pool.query("UPDATE shifts SET visibility='invite' WHERE id=11");
   await denied(cookie);
   await pool.query('INSERT INTO invitations (shift,person) VALUES (11,$1)', [assigned.id]);
@@ -103,6 +105,8 @@ test('Eigene wirksame Einteilung lädt genau eine Kalenderdatei mit stabiler Ken
   const renewed = await login(assigned.email);
   await pool.query("UPDATE shifts SET starts='2020-01-01T10:00:00Z',ends=statement_timestamp()::text WHERE id=11");
   await denied(renewed);
+  await pool.query("UPDATE shifts SET starts='2099-12-31T23:30:00+01:00',ends='2100-01-01T00:30:00+01:00' WHERE id=11");
+  assert.match(await (await get(renewed)).text(), /DTSTART:20991231T223000Z\r\nDTEND:20991231T233000Z/);
 });
 
 test('Schema 21 vergibt eindeutige Kennungen im Altbestand und prüft den Datenbankvertrag', async t => {
