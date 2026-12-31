@@ -7,7 +7,7 @@ import { maxInterestAnswerLength, qualificationName } from '../server/inputs';
 import { changedInterest, missingRequirements, missingRequirementsForShift,
   portalShiftDetail, type PortalShift, type Shift, type Requirement } from '../server/planning';
 import { portalShifts, hasPortalHistory } from '../server/staff-shifts';
-import { offerLabel, personalHistoryPath, portalShiftStatus, ReplyStatus, ResponseShiftLink, ShiftList } from './staff-responses';
+import { AssignedShiftLinks, offerLabel, personalHistoryPath, portalShiftStatus, ReplyStatus, ResponseShiftLink, ShiftList } from './staff-responses';
 import { isLegacyQualification, qualificationNameLimit } from '../server/qualification-names';
 import { readShiftQualification, type ShiftQualification, type ShiftQualificationRef } from '../server/shift-qualification';
 import { hasInvalidQualificationExpiry, isReplacementRequestKey, taskRequestKey, type Qualification, type QualificationRequest } from '../server/qualifications';
@@ -208,6 +208,7 @@ export async function staffHome(db: Query, user: Person, timezone: string,
   const pdfRequired = requests.some(request => request.name === proofName && request.pdf_required
     && (request.state === 'open' || request.state === 'submitted' || request.state === 'replacement_required'));
   const currentAssignments = responses.filter(shift => shift.ends_in_future && portalShiftStatus(shift) === 'assigned');
+  const ambiguousAssignments = ambiguousLabelIds(currentAssignments, shift => offerLabel(shift, timezone));
   const upcoming = currentAssignments.filter(shift => shift.starts_in_future);
   const open = shifts.filter(shift => shift.offered && (shift.reply_status === null || !['assigned','interested'].includes(portalShiftStatus(shift))));
   const verified = qualifications.filter(qualification => qualification.verified === 1);
@@ -227,9 +228,7 @@ export async function staffHome(db: Query, user: Person, timezone: string,
         const missing = [...new Set(missingNames(shift))];
         return <>{!shift.starts_in_future && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
           <AssignmentProofWarning missing={missing} legacyShift={demo || shift.starts_in_future ? undefined : shift}/>
-          {shift.assignment_detail_visible && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
-            <p><a href={`/schichten/${shift.id}/kalender.ics`} aria-label={`Kalenderdatei herunterladen: ${offerLabel(shift, timezone)}`}>
-              Kalenderdatei herunterladen</a></p></>}
+          <AssignedShiftLinks shift={shift} timezone={timezone} repeated={ambiguousAssignments.has(shift.id)}/>
           {!demo && shift.starts_in_future && <PersonalCancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext} timezone={timezone}/>}</>;
       }}/></Box>
     <OpenOffers open={open} timezone={timezone} filters={offerFilters} verified={verified} demo={demo} assignments={currentAssignments}/>
