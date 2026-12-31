@@ -52,7 +52,7 @@ test('Rückmeldungen wechseln am Schichtende in den persönlichen Verlauf', asyn
 });
 
 function responses(html: string) {
-  const section = /<section id="bewerbungen">([\s\S]*?)<\/section>/.exec(html);
+  const section = /<section id="bewerbungen"[^>]*>([\s\S]*?)<\/section>/.exec(html);
   assert.ok(section);
   return section[1];
 }
@@ -82,7 +82,7 @@ test('Aktuelle Portallisten sortieren nach Zeitpunkt und brechen Gleichstand mit
   const verify = async () => {
     const html = await portal(mira);
     assert.match(responses(html), /Einladung A geschlossen[\s\S]+Antwort B/);
-    assert.match(html.match(/<section id="schichten">([\s\S]*?)<\/section>/)?.[1] ?? '',
+    assert.match(html.match(/<section id="schichten"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? '',
       /Früheres Angebot[\s\S]+Persönliches Angebot A[\s\S]+Poolangebot B/);
     assert.match(html.match(/<section id="einteilungen"[^>]*>([\s\S]*?)<\/section>/)?.[1] ?? '', /Einteilung A[\s\S]+Einteilung B/);
   };

@@ -34,7 +34,7 @@ export function OpenOffers({ open, timezone, filters, verified, demo, assignment
     : location && day ? 'Keine offenen Schichtangebote für diesen Tag an diesem Einsatzort.'
     : day ? 'Keine offenen Schichtangebote für diesen Tag.' : 'Zurzeit gibt es keine neuen Schichtangebote für dich.';
   const query = offerFilterQuery(day, location);
-  return <Box title="Offene Schichten" id="schichten"><OfferFilters {...filters} locations={locations} timezone={timezone}/>
+  return <Box title="Offene Schichten" id="schichten" tabIndex={-1}><OfferFilters {...filters} locations={locations} timezone={timezone}/>
     <ShiftList shifts={shown} timezone={timezone} empty={empty}
       render={shift => <><AssignmentConflicts shifts={overlappingAssignments(shift, assignments)} timezone={timezone} href="#einteilungen"/>
         <Offer shift={shift} timezone={timezone} repeated={ambiguous.has(shift.id)} query={query} demo={demo}

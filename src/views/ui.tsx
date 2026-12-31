@@ -152,8 +152,9 @@ export function Requests({ entries, actions }: { entries: QualificationRequest[]
     {actions?.(request,index)}</li>)}</ul> : null;
 }
 
-export function page({ user, formContext = '', registrationOpen = true, adminSectionPath, demo = false, title, children }: {
-  user?: Person; formContext?: string; registrationOpen?: boolean; adminSectionPath?: string; demo?: boolean; title: string; children: ReactNode;
+export function page({ user, formContext = '', registrationOpen = true, adminSectionPath, staffSectionPath, demo = false, title, children }: {
+  user?: Person; formContext?: string; registrationOpen?: boolean; adminSectionPath?: string; staffSectionPath?: string;
+  demo?: boolean; title: string; children: ReactNode;
 }) {
   const document = <html lang="de"><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
     <title>{`${title} · Crew`}</title><link rel="stylesheet" href="/crew.css"/><meta name="theme-color" content="#30231d"/>
@@ -161,7 +162,8 @@ export function page({ user, formContext = '', registrationOpen = true, adminSec
     <link rel="apple-touch-icon" href="/icon-180.png"/><script src="/pwa.js" type="module"/>
     <script src="/dialogs.js" type="module"/></head><body>
     <a href="#inhalt" className="skip">Zum Inhalt</a><div className="workspace">
-      <Sidebar user={user} formContext={formContext} registrationOpen={registrationOpen} adminSectionPath={adminSectionPath} demo={demo}/>
+      <Sidebar user={user} formContext={formContext} registrationOpen={registrationOpen}
+        adminSectionPath={adminSectionPath} staffSectionPath={staffSectionPath} demo={demo}/>
       <main id="inhalt" tabIndex={-1}>{demo && <p className="muted">Schreibgeschützte Demo mit Beispieldaten</p>}{children}</main>
     </div></body></html>;
   return '<!doctype html>' + renderToStaticMarkup(document);

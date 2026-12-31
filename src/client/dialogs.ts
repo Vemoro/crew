@@ -62,7 +62,7 @@ const mobileMenu = document.querySelector<HTMLDetailsElement>('.mobile-nav');
 const confirmationCancel = document.querySelector<HTMLButtonElement>('[data-confirmation-cancel]');
 const trigger = mobileMenu?.querySelector('summary');
 const navigationLinks = [...document.querySelectorAll<HTMLAnchorElement>('.sidebar nav a')];
-const desktopPanel = document.querySelector('.desktop-nav');
+const desktopPanel = document.querySelector<HTMLElement>('.desktop-nav');
 let lastFocused = document.activeElement;
 
 document.addEventListener('focusin', event => {
@@ -146,18 +146,22 @@ document.addEventListener('keydown', event => {
     confirmationCancel.click();
   }
 });
-mobileMenu?.addEventListener('click', event => {
+function followSectionLink(event: MouseEvent) {
   const link = event.target instanceof Element ? event.target.closest('a') : undefined;
   if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const destination = new URL(link.href);
   if (destination.origin !== location.origin || destination.pathname !== location.pathname || !destination.hash) return;
+  if (location.pathname === '/' && destination.search !== location.search) return;
   const target = document.getElementById(destination.hash.slice(1));
   if (!target) return;
   event.preventDefault();
   if (destination.hash !== location.hash) history.pushState(null, '', destination);
   markCurrentSection();
-  mobileMenu.open = false;
+  if (mobileMenu) mobileMenu.open = false;
   target.tabIndex = -1;
   target.focus({ preventScroll: true });
   target.scrollIntoView();
-});
+}
+
+mobileMenu?.addEventListener('click', followSectionLink);
+if (location.pathname === '/') desktopPanel?.addEventListener('click', followSectionLink);
