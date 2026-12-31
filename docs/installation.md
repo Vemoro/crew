@@ -116,6 +116,10 @@ Schema 16 speichert den bisherigen Einsatznamen bei bereits begonnenen oder zur�
 
 Für den Rückweg sperre den Zugriff und sichere den aktuellen Bestand getrennt. Stelle die Vorupdate-Sicherung mit dem dazugehörenden älteren Crew-Stand auf einem getrennten Ziel wieder her. Berücksichtige beim Abgleich mit der Dispo, welche Einsatznamen seit der Sicherung korrigiert wurden und welche früheren Namen im aktuellen Schichtverlauf stehen. Verwende für einen Einladungsvergleich mit der Schema-16-Quelle das Werkzeug aus einem Schema-16-Stand. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 17 ergänzt interne Anzeigenentwürfe je Schicht. Die Bereitschaftsprüfung verlangt einen unmittelbar wirksamen eindeutigen Schlüssel für den Entwurf je Schicht. Nach erfolgreichem `/ready` öffne in der Dispo eine synthetische künftige Schicht mit freiem Platz. Speichere einen Anzeigenentwurf und prüfe beim erneuten Öffnen die öffentlichen Angaben, den Termin und die freien Plätze. Nach der Besetzung des letzten Platzes muss dieselbe Vorschau lesbar bleiben und der Entwurf als ungeeignet gekennzeichnet sein.
+
+Für den Rückweg stoppe den Webdienst und halte den Zugang geschlossen. Sichere den aktuellen Bestand getrennt und stelle die Vorupdate-Sicherung mit dem passenden älteren Crew-Stand auf einem getrennten Ziel wieder her. Der ältere Stand kann Anzeigenentwürfe aus Schema 17 nicht anzeigen oder übernehmen. Stelle den Schema-17-Dump zum Abgleich auf einem abgeschotteten Ziel mit dem passenden Crew-Stand wieder her. Gleiche die Entwürfe mit der Dispo ab, bevor du den Zugang wieder freigibst. [Sicherung und Wiederherstellung](sicherung.md)
+
 ### Wechsel zwischen 0.1.2.0 und 0.1.3.0
 
 Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennung. Verwende dieselbe Kennung beim neuen Quellstand mit `-p`. Übernimm die bisherige Betriebsumgebung einschließlich `.env` oder `--env-file`, gegebenenfalls vorhandene Compose-Ergänzungen und dasselbe PostgreSQL-Volume. Der Standard-Projektname kann sich beim Entpacken in ein neues Verzeichnis ändern.

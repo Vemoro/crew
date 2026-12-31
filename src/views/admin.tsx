@@ -220,6 +220,8 @@ async function planningShift(db: Query, shift: PlanningShift, currentEventTitle:
     {requirements.length > 0 && <p>{requirements.map(r => r.name + (r.timing === 'apply' ? ' (vor Bewerbung)' : ' (vor Einteilung)')).join(' · ')}</p>}
     <p><a href={`/dispo?einsatz=${shift.event}&schichtvorlage=${shift.id}#schicht-anlegen-${shift.event}`}
       aria-label={`${label} als Vorlage verwenden`}>Als Vorlage verwenden</a></p>
+    {(shift.has_advertisement || upcoming && shift.filled < shift.slots) &&
+      <p><a href={`/dispo/anzeigenentwurf/${shift.id}`} aria-label={`Anzeigenentwurf: ${label}`}>Anzeigenentwurf</a></p>}
     {shift.visibility === 'draft' && !shift.cancelled_at && <DraftQuestions stored={shift.questions}/>}
     {editableDraft && <EditDraft shift={shift} timezone={timezone} formContext={formContext}
       failure={failure?.type === 'draft-edit' ? failure : undefined}/>}
