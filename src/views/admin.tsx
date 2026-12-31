@@ -236,7 +236,7 @@ async function planningShift(db: Query, shift: PlanningShift, currentEventTitle:
         </select>}</Field>
       <Submit>Veröffentlichung prüfen</Submit></Form>}
     {shift.visibility === 'invite' && invited.length > 0 &&
-      <InvitationStatuses shiftId={shift.id} people={invited} replies={repliesByPerson} label={invitedLabel}/>}
+      <InvitationStatuses shiftId={shift.id} people={invited} replies={repliesByPerson} label={invitedLabel} upcoming={upcoming}/>}
     {upcoming && shift.visibility === 'invite' && <InvitationWithdrawals people={unanswered} shift={shift.id} shiftLabel={label} formContext={formContext}/>}
     {upcoming && shift.visibility !== 'draft' && <p><a href={`/dispo/nachfolgetermin?schicht=${shift.id}`}
       aria-label={`Nachfolgetermin vorbereiten: ${label}`}>Nachfolgetermin vorbereiten</a></p>}
