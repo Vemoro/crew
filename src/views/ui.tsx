@@ -10,12 +10,12 @@ const labels = {
   pending: 'In Prüfung', active: 'Im Pool', rejected: 'Abgelehnt', interested: 'Interesse gemeldet',
   assigned: 'Eingeteilt', withdrawn: 'Zurückgezogen', unassigned: 'Ohne Einteilung beendet', draft: 'Entwurf', pool: 'Im Pool sichtbar',
   invite: 'Nur auf Einladung', declined: 'Einladung abgelehnt', cancelled: 'Schicht zurückgenommen', released: 'Durch die Dispo freigegeben',
-  unanswered: 'Keine Rückmeldung',
+  unanswered: 'Keine Rückmeldung', access_suspended: 'Zugang gesperrt',
   open: 'Nachweis angefordert', submitted: 'In Prüfung', replacement_required: 'Ersatz erforderlich',
   done: 'Erledigt', request_withdrawn: 'Nachforderung zurückgenommen', running: 'Läuft', expired: 'Abgelaufen', invalid_expiry: 'Ungültiges Ablaufdatum',
 };
 const tones: Partial<Record<keyof typeof labels, string>> = {
-  pending: 'warning', active: 'ok', rejected: 'danger', interested: 'info', assigned: 'ok',
+  pending: 'warning', active: 'ok', rejected: 'danger', interested: 'info', assigned: 'ok', access_suspended: 'danger',
   draft: 'draft', open: 'warning', submitted: 'info', replacement_required: 'warning', done: 'ok', running: 'ok', expired: 'warning', invalid_expiry: 'warning',
 };
 

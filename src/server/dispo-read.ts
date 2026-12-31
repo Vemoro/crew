@@ -5,7 +5,7 @@ import { assignmentOverlapWindow, shiftsFrom, type CrewEvent, type OverviewShift
 export type NamedReply = Reply & ActualShiftTime & {
   name: string; email: string; availability: string; access_suspended: number; conflicting_shift: number | null; unavailable_days: string[];
 };
-type InvitedPerson = { id: number; name: string; email: string; invitation: string; declined: boolean };
+type InvitedPerson = { id: number; name: string; email: string; access_suspended: number; invitation: string; declined: boolean };
 export type PlacementDecision = { id: number; person: number; decision: 'assigned' | 'released'; name: string; occurred_at: string };
 export type PlanningShift = OverviewShift & {
   replies: NamedReply[]; invited: InvitedPerson[]; decisions: PlacementDecision[]; predecessor: number | null; successor: number | null;
@@ -46,7 +46,7 @@ export function planningEvents(db: Query, now: string, timezone: string, { event
       LEFT JOIN actual_shift_times a ON a.shift=r.shift AND a.person=r.person WHERE r.shift=slot.id) reply
     ),'[]'::json) AS replies,coalesce((
     SELECT json_agg(invited ORDER BY invited.name,invited.id)
-    FROM (SELECT p.id,p.name,p.email,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
+    FROM (SELECT p.id,p.name,p.email,p.access_suspended,i.attempt AS invitation,i.declined_at IS NOT NULL AS declined
       FROM invitations i JOIN people p ON p.id=i.person WHERE i.shift=slot.id) invited
     ),'[]'::json) AS invited,coalesce((
       SELECT json_agg(entry ORDER BY entry.id)
