@@ -54,20 +54,20 @@ test('Dispo zeigt den Antwortstand je eingeladener Person und Schicht', async t 
   const names = (html: string, shift: number) => new RegExp(`<ul[^>]+aria-labelledby="invitation-statuses-${shift}"[^>]*>[^]*?</ul>`).exec(html)?.[0] ?? '';
   const before = (await visit('/dispo',200,admin)).html;
   const first = names(before,11);
-  assert.match(first,/Kim Beispiel \(kim@example\.test\) · Keine Rückmeldung/);
-  assert.match(first,/Kim Beispiel \(kim-zwei@example\.test\) · Interesse gemeldet/);
-  assert.match(first,/Toni Nord · Eingeteilt/);
-  assert.match(first,/Jani West · Zurückgezogen/);
-  assert.match(first,/Mira Süd · Durch die Dispo freigegeben/);
-  assert.match(first,/Leni Ost · Einladung abgelehnt/);
+  assert.match(first,/Kim Beispiel \(kim@example\.test\) (?:<[^>]+>)*Keine Rückmeldung/);
+  assert.match(first,/Kim Beispiel \(kim-zwei@example\.test\) (?:<[^>]+>)*Interesse gemeldet/);
+  assert.match(first,/Toni Nord (?:<[^>]+>)*Eingeteilt/);
+  assert.match(first,/Jani West (?:<[^>]+>)*Zurückgezogen/);
+  assert.match(first,/Mira Süd (?:<[^>]+>)*Durch die Dispo freigegeben/);
+  assert.match(first,/Leni Ost (?:<[^>]+>)*Einladung abgelehnt/);
   assert.doesNotMatch(first,/Noa Mitte/);
-  assert.match(names(before,12),/Kim Beispiel \(kim@example\.test\) · Eingeteilt/);
+  assert.match(names(before,12),/Kim Beispiel \(kim@example\.test\) (?:<[^>]+>)*Eingeteilt/);
   assert.equal(names(before,13),'');
   assert.equal(before.match(/Durch die Dispo freigegeben/g)?.length,2);
   assert.equal(before.match(/Zurückgezogen/g)?.length,2);
   await writeTransaction(pool, db => respond(db, 11, pending.id, 0, [], timezone, attempt(pending.id)));
   const refreshed = names((await visit('/dispo',200,admin)).html,11);
-  assert.match(refreshed,/Kim Beispiel \(kim@example\.test\) · Interesse gemeldet/);
+  assert.match(refreshed,/Kim Beispiel \(kim@example\.test\) (?:<[^>]+>)*Interesse gemeldet/);
   assert.doesNotMatch(refreshed,/Keine Rückmeldung/);
   for (const cookie of ['',staff]) {
     assert.doesNotMatch((await visit('/dispo',303,cookie)).html,/invitation-statuses/);

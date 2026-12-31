@@ -72,15 +72,15 @@ test('Dispo liest Einladungen und Rückmeldungen am selben Stand', async t => {
   }) as typeof pool.query;
   const during = (await visit('/dispo',200,admin,undefined,createCrewHandler(overlapping,pool,config,timezone))).html;
   assert.equal(committed,true,'Beide Antworten müssen während des Abrufs gespeichert werden');
-  assert.match(during,/Mira Beispiel · Keine Rückmeldung/);
+  assert.match(during,/Mira Beispiel (?:<[^>]+>)*Keine Rückmeldung/);
   assert.doesNotMatch(during,/Einladung abgelehnt|Interesse gemeldet/);
   getForm(during,first.id);
   getForm(during,second.id);
   getForm(during,third.id);
 
   const fresh = (await visit('/dispo',200,admin)).html;
-  assert.match(fresh,/Mira Beispiel · Einladung abgelehnt/);
-  assert.match(fresh,/Kim Beispiel \(kim@example\.test\) · Interesse gemeldet/);
+  assert.match(fresh,/Mira Beispiel (?:<[^>]+>)*Einladung abgelehnt/);
+  assert.match(fresh,/Kim Beispiel \(kim@example\.test\) (?:<[^>]+>)*Interesse gemeldet/);
   assert.match(fresh,/Interesse gemeldet/);
   assert.doesNotMatch(fresh,withdrawal(first.id));
   assert.doesNotMatch(fresh,withdrawal(second.id));

@@ -260,7 +260,7 @@ try {
   await inviteSearch.fill("NO\u0308RD");
   await inviteDialog.getByRole("combobox").selectOption({ label: "Mira Nörd · mira@example.test" });
   await inviteDialog.getByRole("button", { name: "Einladung im Portal bereitstellen" }).click();
-  await admin.getByRole("list", { name: "Eingeladen:" }).getByText("Mira Nörd · Keine Rückmeldung", { exact: true }).waitFor();
+  await admin.getByRole("list", { name: "Eingeladen:" }).getByRole("listitem").filter({ hasText: /^Mira Nörd Keine Rückmeldung$/ }).waitFor();
   await database.pool.query("UPDATE people SET name=$1 WHERE email=$2", ["Mira Nord", "mira@example.test"]);
   await admin.getByText("Alle einladbaren Poolmitglieder sind bereits eingeladen.", { exact: true }).waitFor();
   assert.equal(await inviteButton.count(), 0);
@@ -326,7 +326,7 @@ try {
   await admin.reload();
   const secondShift = admin.locator("#shift-2");
   await secondShift.getByRole("button", { name: "Besetzung bestätigen" }).click();
-  await secondShift.getByText("Eingeteilt", { exact: true }).waitFor();
+  await secondShift.getByRole("list", { name: "Eingeladen:" }).getByText("Eingeteilt", { exact: true }).waitFor();
   await staff.reload();
   assert.match(await staff.locator(".overview").innerText(), /125,00\s€/);
   await admin.getByText("Einsatzangaben korrigieren", { exact: true }).click();
@@ -355,7 +355,7 @@ try {
   await releaseButton.and(admin.locator(":focus")).waitFor();
   await admin.keyboard.press("Enter");
   await release.getByRole("button", { name: "Platzfreigabe bestätigen" }).click();
-  await secondShift.getByText("Durch die Dispo freigegeben", { exact: true }).waitFor();
+  await secondShift.getByRole("list", { name: "Eingeladen:" }).getByText("Durch die Dispo freigegeben", { exact: true }).waitFor();
   const decisions = secondShift.locator("summary").filter({ hasText: /^Besetzungsentscheidungen$/ });
   await decisions.press("Enter");
   const decisionList = decisions.locator("..");
