@@ -10,6 +10,7 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   t.after(async () => { try { await stopTestServer(running?.app); } finally { await close(); } });
   const password = 'synthetic-open-advertisement-password';
   const worker = await seedPerson(pool, 'mira@example.test', 'Mira Privatprofil', password);
+  const applicant = await seedPerson(pool, 'kim@example.test', 'Kim Beispiel', password);
   await seedPerson(pool, 'dispo@example.test', 'Dispo Beispiel', password, 'admin');
   await seedPerson(pool, 'dispo-alt@example.test', 'Dispo Alternate', password, 'admin');
   const shift = '/dispo/anzeigenentwurf/11';
@@ -48,6 +49,7 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   const admin = await login('dispo@example.test');
   const other = await login('dispo-alt@example.test');
   const staff = await login('mira@example.test');
+  const applicantCookie = await login('kim@example.test');
   const context = profileFormContext((await visit(shift, 200, admin)).body);
   async function approve(channel: string, target = shift) {
     const preview = await visit(target, 200, admin, { formContext: context, advertisementAction: 'review', channel });
@@ -59,6 +61,15 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   const links = async () => (await pool.query<{ id: number; reference: string; closure: string | null }>(
     'SELECT id,reference,closure FROM public_advertisements ORDER BY id')).rows;
   const linkPath = (row: Awaited<ReturnType<typeof links>>[number]) => '/anzeigen/' + row.reference;
+  function interestForm(body: string, action: string) {
+    const form = body.split(`<form action="${action}"`)[1]?.split('</form>')[0];
+    assert.ok(form, action);
+    const shiftId = /name="shift" value="([0-9]+)"/.exec(form)?.[1];
+    assert.equal(shiftId, '11');
+    const revision = /name="replyRevision" value="([0-9]+)"/.exec(form)?.[1];
+    assert.ok(revision);
+    return { shift: shiftId, formContext: profileFormContext(form), replyRevision: revision, answer: 'Fiktive Antwort' };
+  }
   await visit('/anzeigen/' + old[0].attempt, 404);
   await visit('/anzeigen/' + old[1].attempt, 404);
   await visit('/anzeigen/11', 404);
@@ -86,6 +97,12 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   assert.equal(active.headers.get('X-Robots-Tag'), 'noindex, nofollow');
   await visit(linkPath(first), 405, staff, { shift: 11 });
   assert.equal((await pool.query('SELECT * FROM responses')).rowCount, 0);
+  const firstApplication = `${linkPath(first)}/bewerben`;
+  const earlierForm = interestForm((await visit(firstApplication, 200, applicantCookie)).body, firstApplication);
+  const correction = await visit(firstApplication, 422, applicantCookie, { ...earlierForm, answer: '' });
+  assert.match(correction.body, /Bitte beantworte alle Fragen/);
+  const correctionForm = interestForm(correction.body, firstApplication);
+  assert.equal(correctionForm.formContext, earlierForm.formContext);
 
   const draft = { formContext: context, revision: 1, title: 'Neuer Entwurf', work: 'Neue Aufgabe', location: 'Köln', compensation: '18 EUR je Stunde' };
   await visit(shift, 303, admin, draft);
@@ -94,6 +111,9 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   await visit(shift, 303, admin, { ...publish, approval: replacement, previousLink: first.id, previousLinkActive: 'true' });
   const [, replaced] = await links();
   await visit(linkPath(first), 410);
+  const expiredCorrection = await visit(firstApplication, 422, applicantCookie, correctionForm);
+  assert.match(expiredCorrection.body, /Anzeige oder die ausgeschriebene Schicht ist nicht verfügbar/);
+  assert.equal((await pool.query('SELECT * FROM responses')).rowCount, 0);
   assert.match((await visit(linkPath(replaced), 200)).body, /Neue Aufgabe/);
   const next = await approve('Fiktiver Kanal Nord');
   const replaceCurrent = { ...publish, approval: next, previousLink: replaced.id, previousLinkActive: 'true' };
@@ -110,6 +130,8 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   await visit(shift, 422, admin, replaceCurrent);
   await visit(shift, 303, admin, { ...replaceCurrent, previousLinkActive: 'false' });
   const [,, filled] = await links();
+  const filledApplication = `${linkPath(filled)}/bewerben`;
+  const prePlacementForm = interestForm((await visit(filledApplication, 200, applicantCookie)).body, filledApplication);
   await pool.query(`INSERT INTO responses (shift,person,status,answers) VALUES (11,$1,'interested','[]')`, [worker.id]);
   const placement = { formContext: profileFormContext((await visit('/dispo', 200, admin)).body), shift: 11, person: worker.id, revision: 1, placementRevision: 1 };
   await visit('/dispo/einteilen', 303, admin, placement);
@@ -121,6 +143,13 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   assert.match(closed.body, /Anzeige geschlossen/);
   assert.doesNotMatch(closed.body, /Neue Aufgabe|Internes Stadtfest/);
   assert.deepEqual((await links()).map(row => row.closure), ['replaced','withdrawn','filled']);
+  const applicantResponses = async () => (await pool.query('SELECT status,answers FROM responses WHERE person=$1', [applicant.id])).rows;
+  const expiredPlacement = await visit(filledApplication, 422, applicantCookie, prePlacementForm);
+  assert.match(expiredPlacement.body, /Anzeige oder die ausgeschriebene Schicht ist nicht verfügbar/);
+  assert.deepEqual(await applicantResponses(), []);
+  const poolForm = interestForm((await visit('/schichten/11', 200, applicantCookie)).body, '/interesse');
+  await visit('/interesse', 303, applicantCookie, poolForm);
+  assert.deepEqual(await applicantResponses(), [{ status: 'interested', answers: '["Fiktive Antwort"]' }]);
   await visit(shift, 303, admin, { ...publish, approval: next, previousLink: filled.id });
   const [,,, cancelled] = await links();
   await visit('/dispo/schicht-zuruecknehmen', 303, admin, { ...placement, revision: 3 });
@@ -137,6 +166,7 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
     UPDATE public_advertisements SET expires_at=clock_timestamp() WHERE closed_at IS NULL`);
   await visit(linkPath(expired), 410);
   await visit('/anzeigen/' + randomUUID(), 404);
+  await visit(`/anzeigen/${randomUUID()}/bewerben`, 404, applicantCookie);
 
   await pool.query(`INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility,anonymous_assigned)
       VALUES (13,10,'Entwurfsrolle','2099-01-03T11:00:00.000Z','2099-01-03T13:00:00.000Z',2,8000,'[]','[]','draft',1);

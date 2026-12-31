@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createCrewHandler } from "../src/server/request";
 import { webConfig } from "../src/server/web-config";
-import { createTestDatabase, encodeForm, seedPerson, type FormFields } from "./runtime";
+import { createTestDatabase, encodeForm, profileFormContext, seedPerson, type FormFields } from "./runtime";
 
 test("Gespeicherte Bewerbungen bleiben bei unterbrochener Erstanmeldung nutzbar", async t => {
   const database = await createTestDatabase();
@@ -27,6 +27,17 @@ test("Gespeicherte Bewerbungen bleiben bei unterbrochener Erstanmeldung nutzbar"
     END $$;
     CREATE TRIGGER fail_before_commit BEFORE INSERT ON auth_accounts FOR EACH ROW EXECUTE FUNCTION fail_application_write();
     CREATE TRIGGER fail_after_commit BEFORE INSERT ON auth_sessions FOR EACH ROW EXECUTE FUNCTION fail_application_write();`);
+  const advertisement = "/anzeigen/10000000-0000-4000-8000-000000000001";
+  await db.query(`INSERT INTO events (id,title,location) VALUES (10,'Fiktiver Einsatz','Musterstadt');
+    INSERT INTO shifts(id,event,title,starts,ends,slots,cents,requirements,questions,visibility)
+    VALUES (11,10,'Fiktive Schicht','2099-01-03T11:00:00Z','2099-01-03T13:00:00Z',1,8000,'[]','[]','pool');
+    INSERT INTO advertisement_approvals(attempt,shift,channel,channel_key,snapshot,snapshot_hash)
+    VALUES ('20000000-0000-4000-8000-000000000001',11,'Fiktiver Kanal','fiktiver kanal',
+      '{"title":"Fiktive Anzeige","work":"Öffentliche Aufgabe","requirements":"","location":"Musterstadt",
+        "compensation":"80 EUR","starts":"2099-01-03T11:00:00Z","ends":"2099-01-03T13:00:00Z",
+        "available":1,"timezone":"Europe/Berlin"}'::jsonb,'synthetic-approval');
+    INSERT INTO public_advertisements(reference,shift,channel_key,approval,expires_at)
+    VALUES ('10000000-0000-4000-8000-000000000001',11,'fiktiver kanal','20000000-0000-4000-8000-000000000001','2099-01-03T11:00:00Z');`);
 
   const origin = "http://127.0.0.1:8080";
   const secret = process.env.CREW_AUTH_SECRET;
@@ -45,6 +56,9 @@ test("Gespeicherte Bewerbungen bleiben bei unterbrochener Erstanmeldung nutzbar"
   const context = (email: string) => db.query(`SELECT p.status, count(a.id)::int AS credentials FROM people p
     LEFT JOIN auth_accounts a ON a."userId"=p.auth_id AND a."providerId"='credential' WHERE p.email=$1 GROUP BY p.id`, [email]);
 
+  const publicPage = await visit(advertisement);
+  assert.equal(publicPage.status, 200);
+  assert.match(await publicPage.text(), /href="\/registrieren">Für den Personalpool bewerben/);
   const result = await visit("/registrieren", application("neu@example.test", "Neue Bewerbung"));
   const response = await result.text();
   assert.equal(result.status, 200);
@@ -77,7 +91,27 @@ test("Gespeicherte Bewerbungen bleiben bei unterbrochener Erstanmeldung nutzbar"
   assert.match(personal, /Anderes Konto/);
   assert.match(personal, /In Prüfung/);
   assert.match(await (await visit("/", undefined, existing)).text(), /Bei Crew anmelden/);
-  assert.equal((await signIn("neu@example.test")).status, 303);
+  const applicationPath = `${advertisement}/bewerben`;
+  const anonymousEntry = await visit(`${applicationPath}?returnTo=https://fiktiv.example.test`);
+  assert.equal(anonymousEntry.status, 303);
+  assert.equal(anonymousEntry.headers.get("Location"), "/anmelden");
+  const recoveredLogin = await signIn("neu@example.test");
+  assert.equal(recoveredLogin.status, 303);
+  const applicantCookie = sessionCookie(recoveredLogin);
+  const statusPage = await visit(applicationPath, undefined, applicantCookie);
+  assert.equal(statusPage.status, 303);
+  assert.equal(statusPage.headers.get("Location"), "/");
+  assert.match(await (await visit("/", undefined, applicantCookie)).text(), /In Prüfung/);
+  const applicant = (await db.query("SELECT id,application_revision FROM people WHERE email='neu@example.test'")).rows[0];
+  const profile = await (await visit(`/dispo?profil=${applicant.id}`, undefined, admin)).text();
+  const rejection = await visit("/dispo/freigabe", { person: applicant.id, revision: applicant.application_revision,
+    status: "rejected", formContext: profileFormContext(profile) }, admin);
+  assert.equal(rejection.status, 303);
+  const rejectedEntry = await visit(applicationPath, undefined, applicantCookie);
+  assert.equal(rejectedEntry.status, 303);
+  assert.equal(rejectedEntry.headers.get("Location"), "/");
+  assert.match(await (await visit("/", undefined, applicantCookie)).text(), /Abgelehnt/);
+  assert.equal((await db.query("SELECT count(*)::int AS count FROM responses")).rows[0].count, 0);
 
   const rolledBack = await visit("/registrieren", application("rollback@example.test", "Abbruch"));
   assert.equal(rolledBack.status, 500);
