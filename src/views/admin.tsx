@@ -53,7 +53,7 @@ async function staffReview(db: Query, person: Staff, formContext: string, today:
     {suspended && failure?.type === 'application' && <p>Gespeicherte Bewerbungsentscheidung <Status state={person.status}/></p>}
     {person.review_note && <p className="preserve"><strong>Gespeicherte Rückmeldung</strong><br/>{person.review_note}</p>}
     <Qualifications entries={qualifications} today={today} reviewContext={formContext} focusId={focusQualification}
-      staffFilter={staffFilter}/><Requests entries={requests} actions={(request,index) => (request.state === 'open' || request.state === 'replacement_required') &&
+      staffFilter={staffFilter} personLabel={ambiguousName ? personLabel : undefined}/><Requests entries={requests} actions={(request,index) => (request.state === 'open' || request.state === 'replacement_required') &&
       <Confirmation id={`request-withdraw-${person.id}-${index}`} title="Nachforderung zurücknehmen?" toggle="Nachforderung zurücknehmen"
         action="/dispo/nachforderung-zuruecknehmen" submit="Rücknahme bestätigen"
         toggleLabel={ambiguousName ? `Nachforderung zurücknehmen: ${request.name} · ${personLabel}` : undefined}
@@ -61,7 +61,8 @@ async function staffReview(db: Query, person: Staff, formContext: string, today:
         <Hidden name="person" value={person.id}/><Hidden name="name" value={request.name}/><Hidden name="revision" value={request.revision}/>
         <Hidden name="formContext" value={formContext}/>
       </Confirmation>}/>
-    {person.status === 'active' && !suspended && <details open={failure?.type === 'request'}><summary>Nachweis anfordern</summary>
+    {person.status === 'active' && !suspended && <details open={failure?.type === 'request'}>
+      <summary>{ambiguousName ? `Nachweis anfordern: ${personLabel}` : 'Nachweis anfordern'}</summary>
       <Form action="/dispo/nachforderung"><Hidden name="person" value={person.id}/>
         <Hidden name="formContext" value={formContext}/>
         <Field title="Bezeichnung (wie im Personalnachweis)" error={nameError}>{control => <input {...control} name="name"

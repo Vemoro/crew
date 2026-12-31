@@ -13,7 +13,9 @@ test('Mehrdeutige Poolnamen bleiben über Dispo-Filter hinweg unterscheidbar', a
   const second = await seedPerson(pool, secondEmail, 'Luise Sommer', password);
   const unique = await seedPerson(pool, 'timo@example.test', 'Timo Nord', password);
   await pool.query("UPDATE people SET status='pending' WHERE id=$1", [second.id]);
-  await pool.query("INSERT INTO qualifications (id,person,name,valid_until,verified) VALUES (11,$1,'staplerschein','',1)", [first.id]);
+  await pool.query(`INSERT INTO qualifications (id,person,name,valid_until,verified,evidence) VALUES
+    (11,$1,'staplerschein','',1,decode('255044462D','hex')),
+    (12,$2,'staplerschein','',0,decode('255044462D','hex'))`, [first.id, second.id]);
   const origin = await database.start();
   async function login(email: string) {
     const response = await fetch(origin + '/anmelden', { method: 'POST', redirect: 'manual', proxy: false,
@@ -43,16 +45,25 @@ test('Mehrdeutige Poolnamen bleiben über Dispo-Filter hinweg unterscheidbar', a
   const searched = await visit('/dispo?suche=' + encodeURIComponent(firstEmail), admin);
   assert.equal(summary(searched, first.id), firstLabel);
   assert.equal(summary(searched, second.id), undefined);
+  const byName = await visit('/dispo?suche=Luise', admin);
+  assert.equal(summary(byName, first.id), firstLabel);
+  assert.equal(summary(byName, second.id), secondLabel);
+  assert.equal(summary(byName, unique.id), undefined);
   const filters = new URLSearchParams({ suche: firstEmail, status: 'active', qualifikation: 'Staplerschein' });
   const filtered = await visit(`/dispo?${filters}`, admin);
   assert.equal(summary(filtered, first.id), firstLabel);
   assert.equal(summary(filtered, second.id), undefined);
-  assert.match(filtered, /aria-label="Zugang sperren: Luise +Sommer \(luise\.kulturveranstaltung[^"]+/);
+  assert.match(filtered, /aria-label="Zugang sperren: Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
   const profile = await visit(`/dispo?profil=${second.id}#person-${second.id}`, admin);
   assert.equal(summary(profile, second.id), secondLabel);
   assert.match(profile, new RegExp(`id="person-${second.id}"[^>]*><details open="">`));
   assert.match(profile, /aria-label="Entscheidung speichern: Luise Sommer \(luise\.sehrlangeadresse[^"]+/);
-  assert.match(initial, /aria-label="Zugang sperren: Luise +Sommer \(luise\.kulturveranstaltung[^"]+/);
+  assert.match(initial, /aria-label="Zugang sperren: Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
+  assert.match(initial, /<summary>Nachweis anfordern: Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
+  assert.match(initial, /aria-label="PDF herunterladen: staplerschein · Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
+  assert.match(initial, /aria-label="PDF herunterladen: staplerschein · Luise Sommer \(luise\.sehrlangeadresse[^"]+/);
+  assert.match(initial, /aria-label="Prüfung zurücknehmen: staplerschein · Luise +Sommer \(luise\.kulturveranstaltung[^<]+/);
+  assert.match(initial, /aria-label="Als geprüft markieren: staplerschein · Luise Sommer \(luise\.sehrlangeadresse[^"]+/);
   assert.doesNotMatch(await visit('/dispo', staff, 303), /Sommer/);
   assert.doesNotMatch(await visit('/dispo', '', 303), /Sommer/);
 });
