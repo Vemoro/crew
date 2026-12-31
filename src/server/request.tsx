@@ -19,7 +19,8 @@ import { deskPreview, showDeskEvent, submitDeskEvent } from './desk-event';
 import { deskEventPath, readDeskDraft } from './desk-projects';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, InputError, InterestAnswerCountError, InterestAnswerError, PlanningRepeatError, publishAudience, QualificationEditError, requireInput, ShiftStartedError } from './inputs';
 import { createReadinessHandler } from './readiness';
-import { servePublicAdvertisement } from './public-advertisement-actions';
+import { advertisementApplicationReference, servePublicAdvertisement } from './public-advertisement-actions';
+import { showAdvertisementApplication, submitAdvertisementApplication } from './advertisement-applications';
 import { isReplacementRequestKey, qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
 import { requirePublishableQualifications } from './qualification-names';
 import { shiftQualificationRef } from './shift-qualification';
@@ -290,6 +291,16 @@ function createFailureHandler(pool: Pool, config: ReturnType<typeof webConfig>, 
   }
 }
 
+async function accountResponse(pool: Pool, accounts: ReturnType<typeof createAccountActions>, respond: ReturnType<typeof createResponder>,
+  registrationOpen: boolean, request: Request, path: string, form: FormData, session?: string, peer?: string) {
+  const result = await accounts.submit(request, path, form, session, peer, returnShift(form.get('schicht')));
+  if ('applicationSaved' in result) {
+    const current = await sessionOwner(pool, session);
+    return respond(authView('/anmelden', registrationOpen, { savedApplication: true, switchingAccount: Boolean(current),
+      staleSession: current ? undefined : accounts.staleSessionProof(request) }), 200);
+  }
+  return respond(null, 303, { Location: result.destination }, result.cookies);
+}
 export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType<typeof webConfig>, timezone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   const { origin, registrationOpen } = config;
   const secret = process.env.CREW_AUTH_SECRET ?? '';
@@ -300,11 +311,10 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
     noticePage(message, registrationOpen, user, context, link, Boolean(config.demo && user));
   const get = createPageHandler(pool, config, timezone, secret, respond, notice);
   const redirect = (location: string, cookies?: string[]) => respond(null, 303, { Location: location }, cookies);
-
   const failure = createFailureHandler(pool, config, timezone, secret, notice);
-
   return async (request: Request, peer?: string) => {
     const { pathname: path, searchParams } = new URL(request.url);
+    const application = advertisementApplicationReference(path);
     let user: Person | undefined;
     let session: string | undefined;
     let form: FormData | undefined;
@@ -312,13 +322,17 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) return await readiness(request.method);
       const preview = await serveDemoAccess(pool, config, secret, respond, request, path, peer);
       if (preview) return preview;
-      if (path === '/anzeigen' || path.startsWith('/anzeigen/')) return await servePublicAdvertisement(pool, request.method, path, respond);
+      if (application && config.demo) return respond(null, 404);
+      if (!application && (path === '/anzeigen' || path.startsWith('/anzeigen/')))
+        return await servePublicAdvertisement(pool, request.method, path, respond, config.demo ? undefined : registrationOpen);
       if (path === '/api/auth' || path.startsWith('/api/auth/')) return respond(notice('Die Seite ist nicht verfügbar.'), 404);
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);
       if (config.demo && user && (user.email !== demoEmail || user.role !== 'staff' || user.status !== 'active')) return respond(null, 403);
       if (request.method === 'GET' || request.method === 'HEAD') {
-        const result = await get(path, user, formSessionContext(session), searchParams, user ? undefined : accounts.staleSessionProof(request), session);
+        const context = formSessionContext(session);
+        const result = application ? await showAdvertisementApplication(pool, application, user, timezone, secret, context, respond)
+          : await get(path, user, context, searchParams, user ? undefined : accounts.staleSessionProof(request), session);
         return request.method === 'HEAD' ? new Response(null, result) : result;
       }
       if (request.method !== 'POST') return respond(notice('Die Seite ist nicht verfügbar.', user, formSessionContext(session)), 405, { Allow: 'GET, HEAD, POST' });
@@ -329,16 +343,9 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       form = await readForm(request);
       if (path === demoStartPath && [...form.keys()].some(key =>
         !['schicht', 'staleSession'].includes(key) || form?.getAll(key).length !== 1)) return respond(null, 422);
-      if (account) {
-        const result = await accounts.submit(request, path, form, session, peer, returnShift(form.get('schicht')));
-        if ('applicationSaved' in result) {
-          const current = await sessionOwner(pool, session);
-          return respond(authView('/anmelden', registrationOpen, { savedApplication: true, switchingAccount: Boolean(current),
-            staleSession: current ? undefined : accounts.staleSessionProof(request) }), 200);
-        }
-        return redirect(result.destination, result.cookies);
-      }
+      if (account) return await accountResponse(pool, accounts, respond, registrationOpen, request, path, form, session, peer);
       requireInput(session, 'Bitte melde dich an.');
+      if (application) return await submitAdvertisementApplication(pool, application, form, session, timezone, secret, respond);
       if (path === staffFilterPath && user?.role === 'admin') {
         const submitted = staffFilterSubmission(form);
         return submitted.location ? redirect(submitted.location) : get('/dispo', user, formSessionContext(session), submitted.params);

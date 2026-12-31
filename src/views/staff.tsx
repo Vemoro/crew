@@ -300,8 +300,9 @@ function RunningShift({ shift, timezone, missing }: { shift: Shift; timezone: st
 }
 
 export async function shiftView(db: Query, user: Person, id: number, timezone: string, formContext: string,
-  { failure, readingTime, demo = false, filters }: {
+  { failure, readingTime, demo = false, filters, application }: {
     failure?: InterestFailure; readingTime?: string; demo?: boolean; filters?: OfferSelection;
+    application?: { action: string; proof: string };
   } = {}) {
   const shift = await portalShiftDetail(db, id, user.id, readingTime);
   if (!shift) return null;
@@ -323,7 +324,8 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const questions = JSON.parse(shift.questions) as string[];
   const hasActiveReply = response?.status === 'interested' || response?.status === 'assigned';
   const revision = response?.revision ?? 0;
-  const reopen = failure && (hasActiveReply || replyFormRevision(failure.form) !== revision || failure.form.get('formContext') !== formContext
+  const interestContext = application?.proof ?? formContext;
+  const reopen = failure && (hasActiveReply || replyFormRevision(failure.form) !== revision || failure.form.get('formContext') !== interestContext
     || Boolean(invitation && failure.form.get('invitation') !== invitation));
   const answers = reopen || failure?.invalidCount ? [] : failure?.form.getAll('answer')
     .map(value => typeof value === 'string' ? normalizeLineEndings(value) : '') ?? [];
@@ -354,11 +356,11 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
         {answeredQuestions.map((question, index) => <div key={index}><dt>{question}</dt>
           <dd className="preserve">{savedAnswers[index]}</dd></div>)}
       </dl></Box>}</>}
-    {reopen ? <p><a href={`/schichten/${id}${query}`}>Schichtdetails neu öffnen</a></p>
+    {reopen ? <p><a href={application?.action ?? `/schichten/${id}${query}`}>Schichtdetails neu öffnen</a></p>
       : !demo && !hasActiveReply && !beforeApplication.size && <Box title={full ? 'Für die Nachbesetzung vormerken' : 'Für die Schicht bewerben'}>
         {full && <p>Alle Plätze sind belegt. Mit deiner Rückmeldung meldest du Interesse. Die Dispo bestätigt eine mögliche Einteilung später.</p>}
-        <Form action={`/interesse${query}`}><Hidden name="shift" value={id}/>
-        <Hidden name="formContext" value={formContext}/><Hidden name="replyRevision" value={revision}/>
+        <Form action={application?.action ?? `/interesse${query}`}><Hidden name="shift" value={id}/>
+        <Hidden name="formContext" value={interestContext}/><Hidden name="replyRevision" value={revision}/>
         {invitation && <Hidden name="invitation" value={invitation}/>}
         {questions.map((question, index) => <Field title={question} key={index} error={answerIndex === index ? failure?.message : undefined}>{control => <textarea {...control} name="answer" maxLength={maxInterestAnswerLength} required autoFocus={answerIndex === index}
           defaultValue={answers[index] ?? ''}/>}</Field>)}
