@@ -93,6 +93,14 @@ Verwende für Browserfälle und Screenshots denselben synthetischen Ausgangsbest
 
 Installiere Bun 1.4.5 und die Abhängigkeiten mit `bun install --frozen-lockfile`. Baue Crew mit `bun run build` und prüfe die TypeScript-Typen mit `bun run typecheck`. Setze `CREW_TEST_DATABASE_URL` auf eine isolierte PostgreSQL-18-Testinstanz. Die Testrolle benötigt die Berechtigung, dort temporäre Datenbanken anzulegen und zu entfernen. `bun run test` prüft HTTP, Import, Proxy und Betriebsbefehle mit synthetischen Daten.
 
+Die vollständige Testsuite benötigt OpenSSL. Der HTTPS-Proxy-Test erzeugt damit ein kurzlebiges Zertifikat für Loopback. Wenn der Test unter Windows mit `ENOENT` abbricht, prüfe mit `Get-Command openssl.exe`, ob PowerShell die Programmdatei findet. Liegt sie außerhalb des Suchpfads, ersetze den Beispielpfad durch den vollständigen Pfad deiner vorhandenen `openssl.exe`. Führe die Befehle in derselben Shell mit der isolierten Testdatenbank aus.
+
+```powershell
+$env:CREW_OPENSSL = 'C:\Programme\OpenSSL\bin\openssl.exe'
+& $env:CREW_OPENSSL version
+bun test --timeout 30000 test/proxy.test.ts
+```
+
 Installiere für Browserproben mit `bunx playwright install chromium webkit` beide Engines. `bun run test:browser` prüft Chromium gegen den gebauten Server. Setze für WebKit `CREW_BROWSER_ENGINE=webkit`. Der Server erhält standardmäßig einen freien Loopback-Port vom Betriebssystem. Der Neustart mit pausierter Registrierung verwendet denselben Port. Mit `CREW_BROWSER_PORT` kannst du einen freien Port vorgeben. CI verwendet Ubuntu und stellt die Bilder als `crew-ansichten` und `crew-ansichten-webkit` bereit. Lokale Bilder liegen in `build/screenshots/` und `build/webkit/`. Setze bei parallelen Läufen derselben Engine `CREW_SCREENSHOTS` auf jeweils eigene Verzeichnisse.
 
 Die beiden Browser-Schritte in GitHub Actions verwenden das im Workflow per Digest festgelegte Playwright-Image. Bei einem Playwright-Update passe die Version in `package.json`, `bun.lock` und das Image samt Digest gemeinsam an. Aktualisiere den Link zum Dockerfile und prüfe beide Engines. Der Browsercontainer läuft mit der Benutzerkennung des Runners, liest den gebauten Checkout und schreibt die Bilder in `build/`. Das Host-Netzwerk verbindet die Probe unter Linux mit der synthetischen PostgreSQL-Instanz des Jobs. Abhängigkeiten, Build, Anwendungstests, Containerbau, Wiederherstellung und Quellpaket laufen auf dem bisherigen Runner. Der Rückweg besteht darin, den Image-Abruf und die beiden Container-Aufrufe auf die vorherige Installation mit `bunx playwright install --with-deps chromium webkit` und die direkten Testaufrufe zurückzustellen. [Playwright-Image](https://github.com/microsoft/playwright/blob/v1.65.1/utils/docker/Dockerfile.resolute) · [Docker-Host-Netzwerk](https://docs.docker.com/engine/network/drivers/host/)
