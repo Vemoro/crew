@@ -260,7 +260,7 @@ try {
   await inviteSearch.fill("NO\u0308RD");
   await inviteDialog.getByRole("combobox").selectOption({ label: "Mira Nörd · mira@example.test" });
   await inviteDialog.getByRole("button", { name: "Einladung im Portal bereitstellen" }).click();
-  await admin.getByText("Eingeladen: Mira Nörd", { exact: true }).waitFor();
+  await admin.getByRole("list", { name: "Eingeladen:" }).getByText("Mira Nörd · Keine Rückmeldung", { exact: true }).waitFor();
   await database.pool.query("UPDATE people SET name=$1 WHERE email=$2", ["Mira Nord", "mira@example.test"]);
   await admin.getByText("Alle einladbaren Poolmitglieder sind bereits eingeladen.", { exact: true }).waitFor();
   assert.equal(await inviteButton.count(), 0);

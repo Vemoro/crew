@@ -118,7 +118,7 @@ async function verify(base: string, taskStatus = "Ersatz erforderlich") {
   assert.match(planning, /Stadtfest West/);
   assert.match(planning, /1 von 2 Plätzen besetzt/);
   assert.match(planning, /0 von 1 Plätzen besetzt/);
-  assert.match(planning, /Eingeladen: Mira Nord/);
+  assert.match(planning, /<ul[^>]+aria-labelledby="invitation-statuses-1"[^>]*><li>Mira Nord · Eingeteilt<\/li>/);
   assert.match(planning, /Welcher Treffpunkt\?[\s\S]+Tor 4/);
   assert.match(planning, /Nicht verfügbar am 01\.01\.2099/);
   const personal = await view(base, "/", staff);
@@ -220,7 +220,7 @@ async function verifyDecline(base: string, stage: string, declined: boolean) {
   }
   const admin = await login(base, "dispo@example.test");
   const html = await view(base, "/dispo", admin);
-  if (declined) assert.match(html, /Mira Nord \(Einladung abgelehnt\)/);
+  if (declined) assert.match(html, /Mira Nord · Einladung abgelehnt/);
   else assert.doesNotMatch(html, /Einladung abgelehnt/);
 }
 

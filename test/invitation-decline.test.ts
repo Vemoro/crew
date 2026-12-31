@@ -125,7 +125,8 @@ test('Persönliche Ablehnung bindet Einladung und Sitzung und bleibt nach Neusta
   assert.match(home, /Meine Rückmeldungen[^]*Aufbau[^]*Einladung abgelehnt/);
   assert.match(home, /Erwartete Vergütung<\/span><strong>0,00\s*€/);
   const dispo = (await visit('/dispo', 200, admin)).html;
-  assert.match(dispo, /Mira Nord \(mira@example\.test\) \(Einladung abgelehnt\), Mira Nord \(leni@example\.test\)/);
+  assert.match(dispo, /Mira Nord \(mira@example\.test\) · Einladung abgelehnt/);
+  assert.match(dispo, /Mira Nord \(leni@example\.test\) · Keine Rückmeldung/);
   assert.match(dispo, /Noch keine Bewerbungen/);
   await visit('/dispo/schicht-zuruecknehmen', 303, admin, { shift: 11, revision: 2,
     formContext: profileFormContext((await visit('/dispo', 200, admin)).html) });
