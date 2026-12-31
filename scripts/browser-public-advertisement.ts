@@ -4,6 +4,27 @@ import type { Query } from '../src/server/db';
 import type { ShowScreenshot } from './check-browser';
 import { checkAccessibility } from './browser-accessibility';
 
+async function openScriptless(browser: Browser, options: Parameters<Browser['newContext']>[0], origin: string, href: string) {
+  const context = await browser.newContext({ ...options, javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    const heading = page.getByRole('heading', { name: 'Aufbauhilfe Stadtfest West' });
+    await page.goto(origin + href);
+    await page.getByRole('heading', { name: 'Anzeige öffnen' }).waitFor();
+    assert.equal(await heading.count(), 0);
+    await page.goto(origin + '/anmelden');
+    return { close: () => context.close(), async verifyClosed() {
+      await page.goBack();
+      assert.equal(await heading.count(), 0);
+      assert.equal((await page.reload())?.status(), 410);
+      await page.getByRole('heading', { name: 'Anzeige geschlossen' }).waitFor();
+    } };
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
+}
+
 export async function checkPublicAdvertisement(browser: Browser, db: Query, origin: string, password: string, show: ShowScreenshot, engine: string) {
   await db.query(`INSERT INTO events (id,title,location,instructions)
     VALUES (900,'Stadtfest West','Interne Musterhalle','Interner Treffpunkt Tor 4');
@@ -21,7 +42,7 @@ export async function checkPublicAdvertisement(browser: Browser, db: Query, orig
       const adminContext = await browser.newContext(options);
       const visitorContext = await browser.newContext(options);
       const suffix = `${width}-${colorScheme}`;
-      let scriptless: Awaited<ReturnType<Browser['newContext']>> | undefined;
+      let scriptless: Awaited<ReturnType<typeof openScriptless>> | undefined;
       try {
         const admin = await adminContext.newPage();
         await admin.goto(origin + '/anmelden');
@@ -51,7 +72,7 @@ export async function checkPublicAdvertisement(browser: Browser, db: Query, orig
         else await confirm.press('Enter');
         await admin.waitForLoadState();
         const href = await admin.getByRole('link', { name: `Öffentlichen Crew-Link für ${channel} öffnen` }).getAttribute('href');
-        assert.ok(href?.startsWith('/anzeigen/'));
+        assert.ok(href && href.startsWith('/anzeigen/'));
         const visitor = await visitorContext.newPage();
         await visitor.addInitScript(() => {
           window.addEventListener('pageshow', event => {
@@ -68,24 +89,12 @@ export async function checkPublicAdvertisement(browser: Browser, db: Query, orig
         if (engine === 'chromium') await checkAccessibility(visitor, `Öffentliche Anzeige ${suffix}`);
         await show(visitor, `crew-link-oeffentlich-${suffix}`, false);
         await visitor.goto(origin + '/anmelden');
-        scriptless = !mobile && colorScheme === 'light' ? await browser.newContext({ ...options, javaScriptEnabled: false }) : undefined;
-        const scriptlessPage = await scriptless?.newPage();
-        if (scriptlessPage) {
-          await scriptlessPage.goto(origin + href);
-          await scriptlessPage.getByRole('heading', { name: 'Anzeige öffnen' }).waitFor();
-          assert.equal(await scriptlessPage.getByRole('heading', { name: 'Aufbauhilfe Stadtfest West' }).count(), 0);
-          await scriptlessPage.goto(origin + '/anmelden');
-        }
+        if (!mobile && colorScheme === 'light') scriptless = await openScriptless(browser, options, origin, href);
         await admin.getByRole('button', { name: `Crew-Link für ${channel} zurückziehen` }).press('Enter');
         await admin.getByRole('dialog').getByRole('button', { name: 'Link zurückziehen' }).press('Enter');
         await admin.waitForLoadState();
         await summary.locator('..').getByText('Öffentlicher Crew-Link geschlossen', { exact: true }).waitFor();
-        if (scriptlessPage) {
-          await scriptlessPage.goBack();
-          assert.equal(await scriptlessPage.getByRole('heading', { name: 'Aufbauhilfe Stadtfest West' }).count(), 0);
-          assert.equal((await scriptlessPage.reload())?.status(), 410);
-          await scriptlessPage.getByRole('heading', { name: 'Anzeige geschlossen' }).waitFor();
-        }
+        await scriptless?.verifyClosed();
         await visitor.goBack();
         await visitor.getByRole('heading', { name: 'Anzeige geschlossen' }).waitFor();
         assert.equal(await visitor.getByText('Bühnenmaterial sortieren und den Aufbau unterstützen.').count(), 0);
