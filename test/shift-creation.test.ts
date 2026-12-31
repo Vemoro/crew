@@ -182,12 +182,13 @@ test('Schichtentwürfe werden pro ausgegebenem Versuch einmal gespeichert', asyn
   await checkRepeat({ ...repeatedHour, endsChoice: '2099-10-25T00:55:00.000Z' }, timeId, /Ende/);
   await checkRepeat({ ...repeatedHour, startsChoice: '' }, timeId, /unvollständig oder ungültig/);
 
-  for (const update of [
-    "visibility='pool'",
-    "starts='2025-01-03T11:00:00.000Z',ends='2025-01-03T12:00:00.000Z'",
-    "cancelled_at='2025-01-03T13:00:00.000Z'",
-  ]) {
-    await pool.query('UPDATE shifts SET ' + update + ' WHERE id=$1', [confirmed[0].id]);
+  for (const [visibility, starts, ends, cancelledAt] of [
+    ['pool', confirmed[0].starts, confirmed[0].ends, null],
+    ['draft', '2025-01-03T11:00:00.000Z', '2025-01-03T12:00:00.000Z', null],
+    ['draft', confirmed[0].starts, confirmed[0].ends, '2025-01-03T13:00:00.000Z'],
+  ] as const) {
+    await pool.query('UPDATE shifts SET visibility=$2,starts=$3,ends=$4,cancelled_at=$5 WHERE id=$1',
+      [confirmed[0].id, visibility, starts, ends, cancelledAt]);
     const stored = await shifts();
     const detail = planningShiftPath(confirmed[0].id);
     await checkRepeat({ ...fields, title: 'Andere Eingabe' }, confirmed[0].id, /Titel/);
