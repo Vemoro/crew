@@ -19,6 +19,7 @@ import { deskPreview, showDeskEvent, submitDeskEvent } from './desk-event';
 import { deskEventPath, readDeskDraft } from './desk-projects';
 import { AvailabilityConflictError, EvidenceInputError, FormFieldError, InputError, InterestAnswerCountError, InterestAnswerError, PlanningRepeatError, publishAudience, QualificationEditError, requireInput, ShiftStartedError } from './inputs';
 import { createReadinessHandler } from './readiness';
+import { servePublicAdvertisement } from './public-advertisement-actions';
 import { isReplacementRequestKey, qualificationRequestUnavailable, qualificationReviewLocation } from './qualifications';
 import { requirePublishableQualifications } from './qualification-names';
 import { shiftQualificationRef } from './shift-qualification';
@@ -311,6 +312,7 @@ export function createCrewHandler(pool: Pool, authPool: Pool, config: ReturnType
       if (path === '/ready' && ['GET', 'HEAD'].includes(request.method)) return await readiness(request.method);
       const preview = await serveDemoAccess(pool, config, secret, respond, request, path, peer);
       if (preview) return preview;
+      if (path === '/anzeigen' || path.startsWith('/anzeigen/')) return await servePublicAdvertisement(pool, request.method, path, respond);
       if (path === '/api/auth' || path.startsWith('/api/auth/')) return respond(notice('Die Seite ist nicht verfügbar.'), 404);
       session = await accounts.currentSession(request);
       user = await sessionOwner(pool, session);

@@ -1,3 +1,4 @@
+import { updatePublicAdvertisementLimits } from './public-advertisements';
 import { actualTimePath, saveActualShiftTime } from './actual-shift-time';
 import { planningShiftPath } from '../planning-links';
 import { readDeskDraft } from './desk-projects';
@@ -197,6 +198,7 @@ async function editDraft(db: Query, form: FormData, timezone: string) {
   [...values, shift, revision]);
   if (decision && !decision.proposed_future) throw new ShiftTimeInputError({ starts: 'Der Beginn muss in der Zukunft liegen.' });
   requireInput(decision?.saved, changedDraft);
+  await updatePublicAdvertisementLimits(db, shift);
   await db.query('UPDATE events SET revision=revision+1 WHERE id=$1', [parent.event]);
   return `/dispo#shift-${shift}`;
 }

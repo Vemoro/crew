@@ -1,3 +1,4 @@
+import { checkPublicAdvertisement } from './browser-public-advertisement';
 import { chromium, webkit, type Browser, type Locator, type Page } from "playwright";
 import { mkdirSync } from "node:fs";
 import { platform, release as osRelease } from "node:os";
@@ -564,6 +565,11 @@ try {
 
   const availability = staff.getByLabel("Typische Verfügbarkeit oder Hinweis");
   const originalAvailability = await availability.inputValue();
+  const advertisementBrowser = engine === "chromium" ? await chromium.launch({
+    channel: process.env.CREW_BROWSER_CHANNEL ?? "chromium", headless: true, ignoreDefaultArgs: ["--disable-back-forward-cache"],
+  }) : browser;
+  try { await checkPublicAdvertisement(advertisementBrowser, database.pool, origin, password, show, engine); }
+  finally { if (advertisementBrowser !== browser) await advertisementBrowser.close(); }
   const shiftPath = await staff.locator('a[href^="/schichten/"]').first().getAttribute("href");
   assert.ok(shiftPath);
   const writer = await desktop.newPage();
