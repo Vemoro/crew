@@ -14,7 +14,8 @@ async function openScriptless(browser: Browser, options: Parameters<Browser['new
     assert.equal(await heading.count(), 0);
     await page.goto(origin + '/anmelden');
     return { close: () => context.close(), async verifyClosed() {
-      await page.goBack();
+      await page.goBack({ waitUntil: 'commit' });
+      await page.getByRole('heading', { name: /^(Anzeige öffnen|Anzeige geschlossen)$/ }).waitFor();
       assert.equal(await heading.count(), 0);
       assert.equal((await page.reload())?.status(), 410);
       await page.getByRole('heading', { name: 'Anzeige geschlossen' }).waitFor();
