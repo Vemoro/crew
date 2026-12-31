@@ -9,6 +9,7 @@ const password = 'synthetic-advertisement-application-password';
 const north = '/anzeigen/10000000-0000-4000-8000-000000000001';
 const south = '/anzeigen/10000000-0000-4000-8000-000000000002';
 const east = '/anzeigen/10000000-0000-4000-8000-000000000003';
+const west = '/anzeigen/10000000-0000-4000-8000-000000000004';
 const apply = (path: string) => `${path}/bewerben`;
 
 function handlers(db: Awaited<ReturnType<typeof createTestDatabase>>['pool']) {
@@ -53,7 +54,7 @@ test('Der ursprüngliche Anzeigenlink verbindet Poolaufnahme, Schichtzugriff und
         "compensation":"80 EUR","starts":"2099-01-03T11:00:00Z","ends":"2099-01-03T13:00:00Z","timezone":"Europe/Berlin","available":2}'::jsonb,
       'synthetic-approval'
     FROM (VALUES ('20000000-0000-4000-8000-000000000001','Kanal Nord'),('20000000-0000-4000-8000-000000000002','Kanal Süd'),
-           ('20000000-0000-4000-8000-000000000003','Kanal Ost')) AS a(id,channel);
+           ('20000000-0000-4000-8000-000000000003','Kanal Ost'),('20000000-0000-4000-8000-000000000004','Kanal West')) AS a(id,channel);
     INSERT INTO public_advertisements(reference,shift,channel_key,approval,expires_at)
     SELECT ('10000000-0000-4000-8000-00000000000' || right(attempt::text,1))::uuid,shift,channel_key,attempt,'2099-01-03T11:00:00Z'
     FROM advertisement_approvals;`);
@@ -77,6 +78,8 @@ test('Der ursprüngliche Anzeigenlink verbindet Poolaufnahme, Schichtzugriff und
   const cookie = (await visit('/anmelden', 303, registered.cookie, { email: applicant, password })).cookie;
   const admin = (await visit('/anmelden', 303, '', { email: 'dispo@example.test', password })).cookie;
   const other = (await visit('/anmelden', 303, '', { email: 'andere@example.test', password })).cookie;
+  const thirdPerson = await seedPerson(db, 'dritte@example.test', 'Drittes Personalkonto', password);
+  const third = (await visit('/anmelden', 303, '', { email: 'dritte@example.test', password })).cookie;
   assert.equal((await visit(apply(north), 303, cookie)).location, '/');
   assert.match((await visit('/', 200, cookie)).body, /Meine Bewerbung/);
   const person = (await db.query('SELECT id,application_revision FROM people WHERE email=$1', [applicant])).rows[0];
@@ -147,4 +150,51 @@ test('Der ursprüngliche Anzeigenlink verbindet Poolaufnahme, Schichtzugriff und
     locker.release();
   }
   assert.deepEqual((await db.query('SELECT person,status,answers FROM responses')).rows, response);
+
+  await db.query('INSERT INTO invitations(shift,person) VALUES(11,$1)', [thirdPerson.id]);
+  const closeForm = async (path: string) => {
+    const row = (await db.query('SELECT id FROM public_advertisements WHERE reference=$1', [path.split('/').at(-1)])).rows[0];
+    return { formContext: field(reviewForm, 'formContext'), advertisementAction: 'withdraw-public-link', entry: row.id };
+  };
+  async function waitForLock(connection: typeof locker, advisory = false) {
+    const deadline = Date.now() + 3000;
+    for (;;) {
+      const { waiting } = (await connection.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+        WHERE wait_event_type='Lock' AND (CASE WHEN $1 THEN wait_event='advisory'
+          ELSE pg_backend_pid()=ANY(pg_blocking_pids(pid)) END)) AS waiting`, [advisory])).rows[0];
+      if (waiting) return;
+      assert.ok(Date.now() < deadline, 'Der konkurrierende Schreibvorgang muss an einer Sperre warten.');
+      await Bun.sleep(20);
+    }
+  }
+  for (const interestFirst of [true, false]) {
+    const path = interestFirst ? west : south;
+    const activeCookie = interestFirst ? other : third;
+    const form = applicationForm((await visit(apply(path), 200, activeCookie)).body, apply(path));
+    const closing = await closeForm(path);
+    const submit = () => visit(apply(path), interestFirst ? 303 : 422, activeCookie, { ...form, answer: 'Weitere fiktive Antwort' });
+    const close = () => visit('/dispo/anzeigenentwurf/11', 303, admin, closing);
+    const blocker = await db.connect();
+    let firstWrite: ReturnType<typeof submit> | undefined;
+    let secondWrite: ReturnType<typeof submit> | undefined;
+    try {
+      await blocker.query('BEGIN');
+      if (interestFirst) await blocker.query('SELECT id FROM shifts WHERE id=11 FOR UPDATE');
+      else await blocker.query('SELECT id FROM public_advertisements WHERE id=$1 FOR UPDATE', [closing.entry]);
+      firstWrite = interestFirst ? submit() : close();
+      void firstWrite.catch(() => {});
+      await waitForLock(blocker);
+      secondWrite = interestFirst ? close() : submit();
+      void secondWrite.catch(() => {});
+      await waitForLock(blocker, true);
+      await blocker.query('COMMIT');
+      await Promise.all([firstWrite, secondWrite]);
+    } finally {
+      await blocker.query('ROLLBACK');
+      blocker.release();
+      await Promise.allSettled([firstWrite, secondWrite]);
+    }
+  }
+  assert.deepEqual((await db.query('SELECT person,status FROM responses ORDER BY person')).rows,
+    [otherPerson.id, person.id].sort((a,b) => a-b).map(person => ({person,status:'interested'})));
 });
