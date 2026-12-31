@@ -128,6 +128,8 @@ Schema 19 speichert manuell erfasste Portalvorgänge zu bestehenden Freigaben. �
 
 Schema 20 speichert die öffentlichen Anzeigenlinks getrennt von internen Freigaben. Prüfe nach erfolgreichem `/ready` eine synthetische Freigabe und stelle den **Öffentlichen Crew-Link** ausdrücklich bereit. Öffne ihn in einem zweiten Browser ohne Anmeldung. Die Ansicht benötigt JavaScript, damit der Browser nach der Rücknavigation keine veralteten Anzeigeninhalte zeigt. Ziehe den Link in der Dispo zurück und prüfe, dass die alte Adresse als geschlossen erscheint. Stelle für einen Rückweg die Vorupdate-Sicherung mit Schema 19 getrennt wieder her. Gleiche die seit dem Update bereitgestellten Links vor der Umschaltung mit der Dispo und dem Portalstatus ab. [Sicherung und Wiederherstellung](sicherung.md)
 
+Schema 21 vergibt Kalenderkennungen für vorhandene und neu angelegte Schichten. `/ready` prüft, dass PostgreSQL eindeutige Kalenderkennungen unmittelbar erzwingt. Lade nach dem Update mit einem synthetischen Poolprofil eine bestätigte Schicht als Kalenderdatei herunter und prüfe Termin und Einsatzort. Bei einer Wiederherstellung aus einer Sicherung mit Schema 21 bleibt die Kennung erhalten. Für einen Rückweg auf Schema 20 benötigst du die Vorupdate-Sicherung. [Sicherung und Wiederherstellung](sicherung.md)
+
 ### Wechsel zwischen 0.1.2.0 und 0.1.3.0
 
 Ermittle beim bisherigen Dienst mit `docker compose ls` die Compose-Projektkennung. Verwende dieselbe Kennung beim neuen Quellstand mit `-p`. Übernimm die bisherige Betriebsumgebung einschließlich `.env` oder `--env-file`, gegebenenfalls vorhandene Compose-Ergänzungen und dasselbe PostgreSQL-Volume. Der Standard-Projektname kann sich beim Entpacken in ein neues Verzeichnis ändern.
@@ -145,6 +147,10 @@ Führe Build, Migration und Start wie oben mit dem neuen Quellstand aus. Wenn de
 Für den Rückweg sperre den Zugriff und sichere zuerst den aktuellen Stand. Stelle dann die Vorupdate-Sicherung mit Schema 10 [auf einem getrennten Ziel](sicherung.md#wiederherstellung-auf-einem-getrennten-ziel) wieder her. Verwende dort Crew 0.1.3.0 für Build, Migration und Sitzungswiderruf. Prüfe Bereitschaft, Anmeldung und die angezeigte Version. Verwende das auf Schema 14 migrierte Volume weiterhin nur mit dem dazu passenden Anwendungsstand.
 
 Gleiche vor einer Freigabe mit der Dispo die Einladungen, Einteilungen, Platzanzahlen, Terminwechsel, Nachweiskorrekturen und Profilbereinigungen seit der Sicherung ab. Verwende für den [Vergleich der Einladungen](sicherung.md#einladungen-vor-der-freigabe-vergleichen) den Befehlsstand aus Crew 0.2.0.0 mit Leserechten auf beiden Beständen, bevor du die abgeschottete Wiederanlaufkopie fachlich änderst. Sichere zwischenzeitliche Ist-Zeiten und nicht verfügbare Tage geschützt. Crew 0.1.3.0 hat für diese Angaben keinen Erfassungsweg. Prüfe die betroffenen persönlichen Schichtlinks und PDF-Nachweise auf der abgeschotteten Kopie. Halte den Zugang geschlossen, falls Änderungen seit der Sicherung nicht sicher berücksichtigt werden können.
+
+## Schicht in den Kalender übernehmen
+
+Unter **Als Nächstes** findest du bei deiner bestätigten Schicht **Kalenderdatei herunterladen**. Öffne die `.ics`-Datei in deinem Kalender, um die Schicht einmalig zu übernehmen. Der Download ist verfügbar, solange du eingeteilt bist und die Schicht noch läuft oder bevorsteht. Schau bei späteren Änderungen in Crew nach und übertrage sie selbst in deinen Kalender.
 
 ## Zugang sperren oder wiederherstellen
 

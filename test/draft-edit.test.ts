@@ -39,6 +39,7 @@ test('Entwurfsänderungen und Veröffentlichung verwenden denselben geprüften S
   const confirmation = { shift:1, revision:1, publishAudience:'pool', formContext };
   const questions = Array.from({ length: 10 }, (_, index) => ('Treffpunkt '+(index+1)+' ').padEnd(199,'.')+'?');
   const editing = { ...fields,shift:1,revision:1,title:'Aufbau West',slots:3,pay:'91,50',questions:questions.join('\r\n') };
+  await pool.query("UPDATE shifts SET calendar_updated_at='2020-01-01T10:00:00Z' WHERE id=1");
   const before = (await pool.query('SELECT * FROM shifts')).rows;
   for (const cookie of [otherAdmin,nextSession]) {
     const failed = await visit('/dispo/schicht-bearbeiten',cookie,editing,422);
@@ -67,6 +68,8 @@ test('Entwurfsänderungen und Veröffentlichung verwenden denselben geprüften S
   assert.match(replay.body,/href="\/dispo\/schichten\/1#shift-1">Zur vorhandenen Schicht<\/a>/);
   assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows,after);
   assert.equal(after.length,1);
+  assert.equal(after[0].calendar_uid,before[0].calendar_uid);
+  assert.ok(after[0].calendar_updated_at > before[0].calendar_updated_at);
   assert.deepEqual([after[0].starts,after[0].draft_request],[before[0].starts,before[0].draft_request]);
   assert.deepEqual([after[0].title,after[0].slots,after[0].cents,after[0].questions,after[0].placement_revision],
     ['Aufbau West',3,9150,JSON.stringify(questions),2]);

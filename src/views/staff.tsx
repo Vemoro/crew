@@ -227,7 +227,9 @@ export async function staffHome(db: Query, user: Person, timezone: string,
         const missing = [...new Set(missingNames(shift))];
         return <>{!shift.starts_in_future && <p><Status state="running"/></p>}<p className="preserve">{shift.instructions}</p>
           <AssignmentProofWarning missing={missing} legacyShift={demo || shift.starts_in_future ? undefined : shift}/>
-          {shift.assignment_detail_visible && <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
+          {shift.assignment_detail_visible && <><p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>
+            <p><a href={`/schichten/${shift.id}/kalender.ics`} aria-label={`Kalenderdatei herunterladen: ${offerLabel(shift, timezone)}`}>
+              Kalenderdatei herunterladen</a></p></>}
           {!demo && shift.starts_in_future && <PersonalCancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext} timezone={timezone}/>}</>;
       }}/></Box>
     <OpenOffers open={open} timezone={timezone} filters={offerFilters} verified={verified} demo={demo} assignments={currentAssignments}/>
