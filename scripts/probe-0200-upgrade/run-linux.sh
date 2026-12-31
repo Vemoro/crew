@@ -2,13 +2,13 @@
 set -euo pipefail
 umask 077
 
-readonly candidate_commit=cb550d4bfbb6587f06c5aa338eb2e3b628c20db6
-readonly candidate_sha=bab050d21c2db3758001dd905b58f08d360a3ba7b1737b8763317886d44a8c0b
-readonly published_commit=9f837d046153f17e642abcd0f48451974e1d1e25
-readonly published_sha=8c673f9cd78f7b847a9bab9f3d7892cbe0491b8dae9de248f966ff2850675126
-readonly published_file="crew-0.1.3.0-${published_commit}.tar.gz"
+readonly candidate_commit=f25424a35dbdd28ae7044f76e3dbba68ebda4561
+readonly candidate_sha=2f37a789b0ba80ac5773f04a8e9a333a785c58d0177055f6ee492c6ad453c326
+readonly published_commit=cb550d4bfbb6587f06c5aa338eb2e3b628c20db6
+readonly published_sha=bab050d21c2db3758001dd905b58f08d360a3ba7b1737b8763317886d44a8c0b
+readonly published_file="crew-0.2.0.0-${published_commit}.tar.gz"
 readonly candidate_file="crew-0.2.0.0-${candidate_commit}.tar.gz"
-readonly release_url='https://github.com/Vemoro/crew/releases/download/v0.1.3.0'
+readonly release_url='https://github.com/Vemoro/crew/releases/download/v0.2.0.0'
 readonly postgres_image='postgres:18-alpine'
 readonly db_password='synthetic-crew0200-db'
 readonly harness_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"

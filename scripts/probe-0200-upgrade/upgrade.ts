@@ -65,6 +65,7 @@ async function businessSnapshot(pool: typeof upgrade) {
   return {
     people: (await pool.query('SELECT id,email,role,status,availability FROM people ORDER BY id')).rows,
     qualifications: (await pool.query('SELECT id,person,name,valid_until,verified,evidence,revision FROM qualifications')).rows,
+    requests: (await pool.query('SELECT person,name,note,state FROM qualification_requests ORDER BY person,name')).rows,
     responses: (await pool.query('SELECT shift,person,status,answers,revision FROM responses ORDER BY shift,person')).rows,
     shifts: (await pool.query('SELECT id,event,title,slots,cents,placement_revision FROM shifts ORDER BY id')).rows,
     invitations: (await pool.query('SELECT shift,person,attempt,declined_at FROM invitations ORDER BY shift,person')).rows,
@@ -74,7 +75,7 @@ try {
   await rootPool.query('CREATE DATABASE crew_upgrade');
   await restoreRootPool.query('CREATE DATABASE crew_rollback');
   migrate(published, originDb);
-  assert.equal(await version(upgrade), 10);
+  assert.equal(await version(upgrade), 14);
   const admin = await oldRuntime.seedPerson(upgrade, 'dispo@example.test', 'Dispo Beispiel', password, 'admin');
   const staff = await oldRuntime.seedPerson(upgrade, 'mira@example.test', 'Mira Beispiel', password);
   const third = await oldRuntime.seedPerson(upgrade, 'leni@example.test', 'Leni Beispiel', password);
@@ -87,22 +88,20 @@ try {
       (13,10,'Einlass','2099-12-01T07:00:00Z','2099-12-01T08:30:00Z',1,7500,'[]','[]','invite');`);
   await upgrade.query("INSERT INTO responses(shift,person,status,answers) VALUES(11,$1,'assigned','[]')", [staff.id]);
   await upgrade.query("INSERT INTO invitations(shift,person) VALUES(12,$1),(13,$2)", [staff.id,third.id]);
+  await upgrade.query("INSERT INTO qualification_requests(person,name,note,state) VALUES($1,'funk','Synthetische Altanforderung','open')", [staff.id]);
   const original = await businessSnapshot(upgrade);
   let oldStaffCookie = '';
-  async function checkExisting(origin: string, version: string, existingInvitation = true) {
+  async function checkExisting(origin: string, expectedCommit: string, existingInvitation = true) {
     await client(origin)('/ready');
     const scheduler = client(origin, await login(origin, admin.email));
     const member = client(origin, await login(origin, staff.email));
     const foreign = client(origin, await login(origin, third.email));
     const dispo = (await scheduler('/dispo')).content.toString();
     const profile = (await member('/')).content.toString();
-    assert.ok(dispo.includes('Crew ' + version) && profile.includes('Crew ' + version));
-    if (version === '0.2.0.0') {
-      const expectedCommit = 'cb550d4bfbb6587f06c5aa338eb2e3b628c20db6';
-      for (const role of [scheduler, member]) {
-        const versionPage = (await role('/konto/version')).content.toString();
-        assert.ok(versionPage.includes(expectedCommit));
-      }
+    assert.ok(dispo.includes('Crew 0.2.0.0') && profile.includes('Crew 0.2.0.0'));
+    for (const role of [scheduler, member]) {
+      const versionPage = (await role('/konto/version')).content.toString();
+      assert.ok(versionPage.includes(expectedCommit));
     }
     assert.match(profile, /Aufbau/);
     assert.match(profile, /80,00/);
@@ -113,19 +112,21 @@ try {
     return { scheduler, member, cookie: (await member('/')).cookie! };
   }
   await withServer(published, originDb, async origin => {
-    const checked = await checkExisting(origin, '0.1.3.0');
+    const checked = await checkExisting(origin, 'cb550d4bfbb6587f06c5aa338eb2e3b628c20db6');
     oldStaffCookie = checked.cookie;
   });
   const pg = (...args: string[]) => command(['docker', 'exec', container, ...args]);
   pg('pg_dump', '-U', 'postgres', '-d', 'crew_upgrade', '-Fc', '--no-owner', '--no-acl', '-f', '/tmp/crew0200-before.dump');
-  console.log('0.1.3.0 / Schema 10 geprüft, Webdienst beendet, Vorupdate-Dump erstellt.');
+  console.log('0.2.0.0 / Schema 14 geprüft, Webdienst beendet, Vorupdate-Dump erstellt.');
 
   migrate(current, originDb);
   migrate(current, originDb);
-  assert.equal(await version(upgrade), 14);
+  assert.equal(await version(upgrade), 16);
+  assert.deepEqual((await upgrade.query('SELECT pdf_required FROM qualification_requests')).rows, [{ pdf_required: false }]);
+  assert.deepEqual((await upgrade.query('SELECT DISTINCT locked_event_title FROM shifts')).rows, [{ locked_event_title: null }]);
   assert.deepEqual(await businessSnapshot(upgrade), original);
   await withServer(current, originDb, async origin => {
-    const { scheduler, member } = await checkExisting(origin, '0.2.0.0');
+    const { scheduler, member } = await checkExisting(origin, 'f25424a35dbdd28ae7044f76e3dbba68ebda4561');
     const page = (await member('/')).content.toString();
     const revision = /name="unavailableRevision" value="(\d+)"/.exec(page)?.[1];
     assert.ok(revision);
@@ -135,7 +136,7 @@ try {
     await scheduler('/dispo/einladung-zuruecknehmen', 303, { shift: 12, person: staff.id,
       invitation: original.invitations[0].attempt, formContext: runtime.profileFormContext(schedulerPage) });
     await member('/schichten/12', 404);
-    console.log('0.2.0.0 / Schema 14 geprüft: zweimalige Migration, Bestandsdaten, Rechte, neuer Tag und Einladungsrücknahme.');
+    console.log('main / Schema 16: zweimalige Migration, Bestandsdaten, Rechte, neuer Tag und Einladungsrücknahme.');
   });
 
   const backup = Bun.spawnSync(['docker', 'exec', container, 'cat', '/tmp/crew0200-before.dump']);
@@ -144,7 +145,7 @@ try {
     '-d', 'crew_rollback', '--single-transaction', '--exit-on-error'], { stdin: backup.stdout });
   assert.equal(restored.exitCode, 0, restored.stderr.toString());
   migrate(published, restoreDb);
-  assert.equal(await version(rollback), 10);
+  assert.equal(await version(rollback), 14);
   assert.deepEqual(await businessSnapshot(rollback), original);
   const restoredSessionCount = (await rollback.query('SELECT count(*)::int AS count FROM auth_sessions')).rows[0].count;
   assert.ok(restoredSessionCount > 0);
@@ -158,7 +159,7 @@ try {
   assert.deepEqual(compare, { uebereinstimmend: 1, abweichungen: [{ schicht: 12, profil: staff.id, status: 'nur im Ziel' }] });
   await withServer(published, restoreDb, async origin => {
     await client(origin, oldStaffCookie)('/nachweis/10', 404);
-    const { scheduler, member } = await checkExisting(origin, '0.1.3.0');
+    const { scheduler, member } = await checkExisting(origin, 'cb550d4bfbb6587f06c5aa338eb2e3b628c20db6');
     const schedulerPage = (await scheduler('/dispo')).content.toString();
     await scheduler('/dispo/einladung-zuruecknehmen', 303, { shift: 12, person: staff.id,
       invitation: original.invitations[0].attempt, formContext: runtime.profileFormContext(schedulerPage) });
@@ -166,7 +167,7 @@ try {
     assert.deepEqual((await member('/nachweis/10')).content, pdf);
   });
   assert.equal((await upgrade.query('SELECT count(*)::int AS count FROM unavailable_days')).rows[0].count, 1);
-  console.log('Getrennter Schema-10-Restore grün: Sitzung widerrufen, alte App anmeldbar, Einladungsabweichung erkannt und vor Freigabe auf der Kopie nachvollzogen.');
+  console.log('Getrennter Schema-14-Restore grün: Sitzung widerrufen, alte App anmeldbar, Einladungsabweichung erkannt und vor Freigabe auf der Kopie nachvollzogen.');
 } finally {
   await Promise.all([rootPool.end(), restoreRootPool.end(), upgrade.end(), rollback.end()]);
 }
