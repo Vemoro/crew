@@ -7,10 +7,10 @@ const staffFilterRedirectLimit = 2700;
 // Ältere Eingaben wurden vor der Normalisierung begrenzt und können gespeichert deutlich länger sein.
 const qualificationSearchLimit = 2000;
 const filterTransportLimit = 21_000;
-export const eventSearchLimit = 250;
+const eventSearchLimit = 250;
 
 export function readEventSearch(value: FormDataEntryValue | null | undefined) {
-  return typeof value === 'string' ? value.trim().slice(0,eventSearchLimit).replace(/[\uD800-\uDBFF]$/u,'').trimEnd() : '';
+  return typeof value === 'string' ? value.trim().normalize('NFC').slice(0,eventSearchLimit).replace(/[\uD800-\uDBFF]$/u,'').trimEnd() : '';
 }
 
 function unpackStaffFilters(encoded: string | null | undefined) {
@@ -76,8 +76,7 @@ export function staffFilterSubmission(form: FormData) {
   if (form.get('plaetze') === 'frei') params.set('plaetze','frei');
   const eventQuery = readEventSearch(form.get('einsatzsuche'));
   if (eventQuery) params.set('einsatzsuche',eventQuery);
-  return { params, location: tooLong || params.toString().length > staffFilterRedirectLimit
-    ? undefined : `${staffFilterPath}${params.size ? '?' + params : ''}#personal` };
+  return { params, location: tooLong ? undefined : `${staffFilterPath}${params.size ? '?' + params : ''}#personal` };
 }
 
 export function reviewStaffFilter(value: FormDataEntryValue | null | undefined) {

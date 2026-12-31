@@ -1,5 +1,5 @@
 import type { OverviewShift } from '../server/planning';
-import { eventSearchLimit, staffFilterPath, type readStaffFilters } from '../server/staff-filters';
+import { staffFilterPath, type readStaffFilters } from '../server/staff-filters';
 import { Field, Hidden, Submit } from './ui';
 
 export function planningPath(staffQuery: string, onlyFree = false) {
@@ -30,7 +30,7 @@ export function EventSearch({ eventQuery, staffQuery, onlyFree }: { eventQuery: 
     {[...new URLSearchParams(staffQuery)].map(([name,value]) => <Hidden key={name} name={name} value={value}/>)}
     {onlyFree && <Hidden name="plaetze" value="frei"/>}
     <Field title="Einsatzname, Ort oder Referenz">{control =>
-      <input {...control} type="search" name="einsatzsuche" maxLength={eventSearchLimit} defaultValue={eventQuery}/>}
+      <input {...control} type="search" name="einsatzsuche" defaultValue={eventQuery}/>}
     </Field>
     <Submit>Einsätze suchen</Submit>
     {eventQuery && <p><a href={`${planningPath(staffQuery,onlyFree)}#einsaetze`}>Einsatzsuche zurücksetzen</a></p>}

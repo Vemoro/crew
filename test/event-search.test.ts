@@ -85,6 +85,16 @@ test('Dispo sucht Einsätze unabhängig vom Personalfilter und behält vorhanden
   assert.equal(filteredLocation.searchParams.get('einsatzsuche'),'Winter');
   assert.equal(filteredLocation.searchParams.get('plaetze'),'frei');
   assert.match(await page(filteredLocation.pathname+filteredLocation.search),new RegExp(`id="person-${kim.id}"`));
+  const qualifikation = Array.from({length:720}, (_,index) => String.fromCodePoint(0x4e00+index)).join('');
+  const einsatzsuche = '🌿'.repeat(125);
+  const longFilter = await visit('/dispo',adminCookie,{ qualifikation,einsatzsuche });
+  assert.equal(longFilter.status,303);
+  const longLocation = new URL(longFilter.headers.get('Location')!,origin);
+  assert.ok(longLocation.searchParams.has('personalwerte'));
+  assert.equal(longLocation.searchParams.get('einsatzsuche'),einsatzsuche);
+  const longResults = await page(longLocation.pathname+longLocation.search);
+  assert.match(longResults,new RegExp(`name="qualifikation" value="${qualifikation}"`));
+  assert.deepEqual(eventIds(longResults),[]);
   assert.deepEqual(eventIds(await page('/dispo?suche=Mira&status=active&nachweisstatus=in-pruefung#einsaetze')), [30,20,10]);
   assert.match(await page('/dispo?einsatzsuche=muster#personal'), new RegExp(`id="person-${kim.id}"`));
   const denied = await visit('/dispo?einsatzsuche=muster', await login(mira.email));
@@ -103,6 +113,12 @@ test('Dispo sucht Einsätze unabhängig vom Personalfilter und behält vorhanden
   const confirmation = await page(`/dispo?${profileSearch}`);
   assert.match(confirmation, /Zugang sperren\?/);
   assert.deepEqual(eventIds(confirmation),[20]);
+
+  const referenceStem = 'a'.repeat(248) + 'ö';
+  await pool.query(`INSERT INTO events(id,title,location,reference) VALUES
+    (40,'Frühlingsfest','Musterstadt',$1),(50,'Sommerfest','Musterort',$2)`,[referenceStem+'X',referenceStem+'Y']);
+  assert.deepEqual(eventIds(await list(referenceStem+'X')),[40]);
+  assert.deepEqual(eventIds(await list((referenceStem+'X').normalize('NFD'))),[40]);
 
   const empty = await list('kein Treffer');
   assert.deepEqual(eventIds(empty), []);
