@@ -47,8 +47,8 @@ export function publicAdvertisementView(entry: Awaited<ReturnType<typeof readPub
         <Box title="Aufgaben"><p className="preserve">{snapshot.work}</p></Box>
         {snapshot.requirements && <Box title="Anforderungen"><p className="preserve">{snapshot.requirements}</p></Box>}
         <Box title="Vergütung und Bedarf"><p>{snapshot.compensation}</p><p>Freie Plätze bei der Freigabe: {snapshot.available}</p></Box>
-      {application && <p><a href={application.action}>Zur Schichtbewerbung</a>
-        {application.registrationOpen && <> · <a href="/registrieren">Für den Personalpool bewerben</a></>}</p>}
+      {application && <><p><a className="planning-link" href={application.action}>Zur Schichtbewerbung</a></p>
+        {application.registrationOpen && <p><a className="planning-link" href="/registrieren">Für den Personalpool bewerben</a></p>}</>}
       </> : <p>{entry ? 'Diese Anzeige ist geschlossen. Über diesen Link ist die Schicht nicht mehr verfügbar.'
         : 'Zu diesem Link ist keine Anzeige verfügbar.'}</p>}
     </section></> });
