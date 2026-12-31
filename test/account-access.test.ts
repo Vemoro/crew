@@ -71,11 +71,14 @@ test("Pool-Sperre und CLI-Passwortwiederherstellung widerrufen alte Sitzungen", 
   await rejectOldConfirmation(suspend);
   for (const cookie of [first, second]) await request("/nachweis/1", { cookie });
   await request("/schichten/1", { cookie: first });
+  await request("/schichten/4", { cookie: first });
+  await request("/schichten/4", { cookie: other, expected: 404 });
   await request("/dispo/kontozugang", { data: suspend, cookie: other, expected: 404 });
   await request("/dispo/kontozugang", { data: suspend, cookie: admin, expected: 303 });
   await login("mira@example.test", password, 422);
   for (const cookie of [first, second]) await request("/nachweis/1", { cookie, expected: 404 });
   await request("/schichten/1", { cookie: first, expected: 303 });
+  await request("/schichten/4", { cookie: first, expected: 303 });
   await request("/schichten/1", { cookie: other });
   const planning = await request("/dispo", { cookie: admin });
   const invited = invitations(planning.html, 1);
@@ -98,7 +101,7 @@ test("Pool-Sperre und CLI-Passwortwiederherstellung widerrufen alte Sitzungen", 
   assert.deepEqual(await savedPlanning(), before);
   assert.match(planning.html, /Zugang gesperrt\. Besetzung prüfen\./);
   assert.match(planning.html, /1 von 1 Plätzen besetzt/);
-  const interested = (html: string) => html.split('id="shift-2"')[1] ?? '';
+  const interested = (html: string) => /id="shift-2"[^]*?(?=id="shift-\d+"|$)/.exec(html)?.[0] ?? "";
   assert.match(interested(planning.html), /Zugang gesperrt[\s\S]+href="\/dispo\?profil=2#person-2">Personalprofil öffnen/);
   assert.doesNotMatch(interested(planning.html), /Besetzung bestätigen/);
   const profile = await request("/dispo?profil=2", { cookie: admin });
@@ -112,9 +115,12 @@ test("Pool-Sperre und CLI-Passwortwiederherstellung widerrufen alte Sitzungen", 
   const renewed = await login("mira@example.test", password);
   await request("/nachweis/1", { cookie: renewed });
   await request("/schichten/1", { cookie: renewed });
+  await request("/schichten/4", { cookie: renewed });
   const released = await request("/dispo", { cookie: admin });
   assert.match(invitations(released.html, 1), />Eingeteilt<\/span>/);
   assert.doesNotMatch(invitations(released.html, 1), /Zugang gesperrt|Personalprofil öffnen/);
+  assert.match(invitations(released.html, 4), />Keine Rückmeldung<\/span>/);
+  assert.doesNotMatch(invitations(released.html, 4), /Zugang gesperrt|Personalprofil öffnen/);
   assert.deepEqual(await savedPlanning(), before);
   assert.doesNotMatch(interested(released.html), /Personalprofil öffnen/);
   assert.match(interested(released.html), /Besetzung bestätigen/);
