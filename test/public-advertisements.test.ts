@@ -168,6 +168,17 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   await correct(1, 2);
   await correct(1, 1, 422);
   assert.equal((await visit(linkPath(capacityLink), 200)).body, initialCapacityPage.body);
+  await pool.query(`ALTER TABLE public_advertisements ADD CONSTRAINT synthetic_closure_failure
+    CHECK (closure IS DISTINCT FROM 'filled') NOT VALID`);
+  try {
+    await correct(2, 1, 500);
+    const afterFailure = (await pool.query('SELECT slots,placement_revision FROM shifts WHERE id=14')).rows[0];
+    assert.deepEqual(afterFailure, { slots: 2, placement_revision: 2 });
+    assert.equal((await links()).at(-1)?.closure, null);
+    assert.equal((await visit(linkPath(capacityLink), 200)).body, initialCapacityPage.body);
+  } finally {
+    await pool.query('ALTER TABLE public_advertisements DROP CONSTRAINT synthetic_closure_failure');
+  }
   await correct(2, 1);
   await correct(3, 3);
   // There has been no public request between reducing capacity to the anonymous placement and increasing it.
@@ -175,4 +186,10 @@ test('Crew-Links brauchen eigene Freigabe und bleiben nach Schließung dauerhaft
   running = await startDynamicTestServer(url);
   assert.doesNotMatch((await visit(linkPath(capacityLink), 410)).body, /Aufbau beim Stadtfest/);
   assert.equal((await links()).at(-1)?.closure, 'filled');
+  await visit(capacityPath, 303, admin, { ...publish, approval: capacityApproval, previousLink: capacityLink.id });
+  const reopened = (await links()).at(-1)!;
+  assert.notEqual(reopened.reference, capacityLink.reference);
+  assert.match((await visit(linkPath(reopened), 200)).body, /Aufbau beim Stadtfest/);
+  await visit(linkPath(capacityLink), 410);
+
 });

@@ -22,7 +22,7 @@ Prüfe, dass der Dump erfolgreich erstellt wurde. Bei nativer Installation verwe
 
 Wähle eine erfolgreich erstellte Sicherungsdatei aus und prüfe die zugehörige SHA-256-Summe. Lege für das Ziel ein leeres PostgreSQL-Volume, passende Zugangsdaten und einen separaten Host-Port fest. Die Beispiele verwenden den Projektnamen `crew-restore`. Halte den Dienst bis nach der Abnahme für andere Nutzer unerreichbar.
 
-Ein früherer Dump kann öffentliche Anzeigenlinks im Stand vor ihrer Schließung enthalten. Schließe ab Schema 14 alle übernommenen offenen Links nach der Migration auf der isolierten Zieldatenbank und vor dem Webstart.
+Ein früherer Dump kann öffentliche Anzeigenlinks im Stand vor ihrer Schließung enthalten. Schließe ab Schema 20 alle übernommenen offenen Links nach der Migration auf der isolierten Zieldatenbank und vor dem Webstart.
 
 ```sh
 backup=/geschuetzt/crew-sicherung-20260101T120000Z.sql
@@ -41,7 +41,7 @@ docker compose -p crew-restore exec -T postgres psql -X -U crew -d crew \
   -v ON_ERROR_STOP=1 -c "UPDATE public_advertisements SET closed_at=clock_timestamp(), closure='withdrawn' WHERE closed_at IS NULL"
 ```
 
-Setze mit dem Sitzungswiderruf und Webstart fort, sobald die vorherigen Schritte für die verwendete Schemaversion erfolgreich sind.
+Setze mit dem Sitzungswiderruf und Webstart fort, sobald die vorherigen Schritte für die verwendete Schemaversion erfolgreich sind. Prüfe nach dem Start auf dem weiterhin abgeschotteten Ziel einen bekannten übernommenen Link ohne Konto. Crew zeigt die Anzeige als geschlossen und gibt ihren früheren Inhalt nicht aus.
 
 ```sh
 docker compose -p crew-restore run --rm -T --no-deps crew bun run admin invalidate-sessions &&
