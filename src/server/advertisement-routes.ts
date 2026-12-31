@@ -1,9 +1,15 @@
+import type { Pool } from 'pg';
+import { advertisementApprovalView } from '../views/advertisement-approval';
 import { advertisementDraftView } from '../views/advertisement-draft';
-import { advertisementDraft, changedAdvertisement, saveAdvertisementDraft } from './advertisement-drafts';
+import { sessionOwner } from './accounts';
+import { advertisementState, reviewAdvertisementApproval, saveAdvertisementApproval } from './advertisement-approvals';
+import { changedAdvertisement, saveAdvertisementDraft } from './advertisement-drafts';
 import type { Person } from './auth';
-import type { Query } from './db';
-import { requireFormSession } from './forms';
-import { FormFieldError, type InputError } from './inputs';
+import { writeTransaction, type Query } from './db';
+import { formSessionContext, requireFormSession } from './forms';
+import { FormFieldError, requireInput, type InputError } from './inputs';
+
+const staleAdvertisement = 'Das Anzeigenformular gehört zu einer früheren Sitzung. Öffne die aktuelle Fassung.';
 
 function advertisementShift(path: string) {
   const match = /^\/dispo\/anzeigenentwurf\/(\d{1,10})$/.exec(path)?.[1];
@@ -15,21 +21,41 @@ export async function showAdvertisement(db: Query, user: Person | undefined, pat
   failure?: { error: InputError; form: FormData }) {
   const shift = advertisementShift(path);
   if (!shift || user?.role !== 'admin') return undefined;
-  const entry = await advertisementDraft(db, shift);
-  if (!entry || !entry.eligible && !entry.draft && !failure) return undefined;
+  const state = await advertisementState(db, shift, timezone);
+  if (!state || !state.entry.eligible && !state.entry.draft && !failure) return undefined;
+  const { entry, history } = state;
   const error = failure?.error;
   const form = failure?.form;
+  const action = form?.get('advertisementAction');
+  const channel = form?.get('channel');
+  const keepChannel = (action === 'review' || action === 'approve') && form?.get('formContext') === context && typeof channel === 'string';
   const feedback = error instanceof FormFieldError
-    ? form?.get('revision') === String(entry.draft?.revision ?? 0)
-      ? { message: error.message, field: error.field, form } : { message: changedAdvertisement }
+    ? error.field === 'channel' ? { message: error.message, field: error.field }
+      : form?.get('revision') === String(entry.draft?.revision ?? 0)
+        ? { message: error.message, field: error.field, form } : { message: changedAdvertisement }
     : error ? { message: error.message } : undefined;
-  return advertisementDraftView(user, shift, entry, timezone, context, feedback);
+  return advertisementDraftView(user, shift, entry, timezone, context, history,
+    feedback && { ...feedback, channel: keepChannel ? channel : undefined });
 }
 
-export async function submitAdvertisement(db: Query, path: string, form: FormData, context: string) {
+export async function reviewAdvertisement(pool: Pool, path: string, form: FormData, session: string, timezone: string, secret: string) {
+  const shift = advertisementShift(path);
+  if (!shift || form.get('advertisementAction') !== 'review') return undefined;
+  const context = formSessionContext(session);
+  return writeTransaction(pool, async db => {
+    const user = await sessionOwner(db, session);
+    requireInput(user?.role === 'admin', 'Bitte melde dich erneut als Dispo an.');
+    requireFormSession(form, context, staleAdvertisement);
+    const entry = await reviewAdvertisementApproval(db, shift, timezone, context, secret, form);
+    return advertisementApprovalView(user, shift, entry, context);
+  });
+}
+
+export async function submitAdvertisement(db: Query, path: string, form: FormData, context: string, timezone: string, secret: string) {
   const shift = advertisementShift(path);
   if (!shift) return undefined;
-  requireFormSession(form, context, 'Der Anzeigenentwurf gehört zu einer früheren Sitzung. Öffne die aktuelle Fassung.');
-  await saveAdvertisementDraft(db, shift, form);
+  requireFormSession(form, context, staleAdvertisement);
+  if (form.get('advertisementAction') === 'approve') await saveAdvertisementApproval(db, shift, timezone, context, secret, form);
+  else await saveAdvertisementDraft(db, shift, form);
   return `/dispo/anzeigenentwurf/${shift}`;
 }

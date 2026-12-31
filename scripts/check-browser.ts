@@ -207,6 +207,16 @@ try {
   await advertisementWork.fill("Beim Aufbau unterstützen");
   await admin.getByRole("button", { name: "Entwurf speichern" }).click();
   await admin.getByRole("heading", { name: "Aufbauhilfe Stadtfest West", exact: true }).waitFor();
+  await admin.getByLabel("Kanal für die Weitergabe").fill("Fiktiver Kanal West");
+  await admin.getByRole("button", { name: "Freigabe prüfen", exact: true }).press("Enter");
+  await admin.getByRole("heading", { name: "Anzeigenfassung freigeben?", exact: true }).waitFor();
+  await admin.getByRole("button", { name: "Abbrechen", exact: true }).and(admin.locator(":focus")).waitFor();
+  await admin.keyboard.press("Escape");
+  await admin.getByRole("heading", { name: "Anzeigenentwurf", exact: true }).waitFor();
+  await admin.getByLabel("Kanal für die Weitergabe").fill("Fiktiver Kanal West");
+  await admin.getByRole("button", { name: "Freigabe prüfen", exact: true }).click();
+  await admin.getByRole("button", { name: "Fassung freigeben", exact: true }).press("Enter");
+  await admin.getByText(/Fiktiver Kanal West.*Letzte Freigabe/).waitFor();
   await admin.getByRole("link", { name: "Zur Schicht", exact: true }).click();
   await admin.locator("#shift-1:focus").waitFor();
   await staffMobile.goto(origin);

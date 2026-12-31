@@ -12,7 +12,7 @@ interface AdvertisementDraft {
   revision: number;
 }
 
-interface AdvertisementShift {
+export interface AdvertisementShift {
   shift_title: string;
   starts: string;
   ends: string;
@@ -23,13 +23,15 @@ interface AdvertisementShift {
 
 export const changedAdvertisement = 'Der Anzeigenentwurf wurde inzwischen geändert. Prüfe die aktuelle Fassung.';
 
-export async function advertisementDraft(db: Query, shift: number) {
-  const entry = await first<AdvertisementShift>(db, `SELECT planning.title AS shift_title,planning.starts,planning.ends,
+export const advertisementDraftQuery = `SELECT planning.title AS shift_title,planning.starts,planning.ends,
     greatest(planning.slots-planning.filled,0) AS available,
     planning.cancelled_at IS NULL AND planning.starts::timestamptz>clock_timestamp() AND planning.filled<planning.slots AS eligible,
     (SELECT row_to_json(draft) FROM (
       SELECT title,work,requirements,location,compensation,revision FROM advertisement_drafts WHERE shift=$1
-    ) draft) AS draft FROM (${shiftQuery} WHERE s.id=$1) planning`, [shift]);
+    ) draft) AS draft FROM (${shiftQuery} WHERE s.id=$1) planning`;
+
+export async function advertisementDraft(db: Query, shift: number) {
+  const entry = await first<AdvertisementShift>(db, advertisementDraftQuery, [shift]);
   return entry && { ...entry, draft: entry.draft ?? undefined };
 }
 

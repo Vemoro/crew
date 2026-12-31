@@ -147,6 +147,15 @@ const migrations = [schema,
     title text NOT NULL, work text NOT NULL, requirements text NOT NULL,
     location text NOT NULL, compensation text NOT NULL, revision integer NOT NULL DEFAULT 1
   )`,
+  `CREATE TABLE advertisement_approvals (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    attempt uuid NOT NULL UNIQUE,
+    shift integer NOT NULL REFERENCES shifts(id),
+    channel text NOT NULL, channel_key text NOT NULL,
+    snapshot jsonb NOT NULL, snapshot_hash text NOT NULL,
+    approved_at timestamptz NOT NULL DEFAULT clock_timestamp()
+  );
+  CREATE INDEX advertisement_approvals_shift ON advertisement_approvals(shift,id DESC)`,
 ];
 
 function validMigrationHistory(rows: { version: number }[]) {
@@ -162,7 +171,9 @@ export async function schemaStatus(db: Query): Promise<'pending' | 'invalid' | '
       SELECT 1 FROM pg_class WHERE relnamespace IN (
         SELECT oid FROM pg_namespace WHERE nspname=ANY(current_schemas(true))
       ) AND relname IN ('crew_schema','people','qualifications','qualification_requests','events','shifts','invitations',
-        'responses','erased_ids','sqlite_import','event_desk_projects','placement_decisions','unavailable_days','advertisement_drafts','auth_users','auth_sessions','auth_accounts','auth_verifications',
+        'responses','erased_ids','sqlite_import','event_desk_projects','placement_decisions','unavailable_days','advertisement_drafts',
+        'advertisement_approvals','advertisement_approvals_pkey','advertisement_approvals_attempt_key','advertisement_approvals_id_seq',
+        'advertisement_approvals_shift','auth_users','auth_sessions','auth_accounts','auth_verifications',
         'events_id_seq','shifts_id_seq','responses_person_status','invitations_person','auth_sessions_user',
         'auth_accounts_user','auth_verifications_identifier',
         'crew_schema_pkey','people_pkey','people_auth_id_key','people_email_key',
