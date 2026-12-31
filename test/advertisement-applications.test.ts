@@ -129,12 +129,13 @@ test('Der ursprüngliche Anzeigenlink verbindet Poolaufnahme, Schichtzugriff und
   try {
     await locker.query('BEGIN');
     await locker.query('SELECT id FROM shifts WHERE id=11 FOR UPDATE');
+    const { rows: [{ pid }] } = await locker.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
     const submitted = visit(apply(east), 422, other, { ...eastForm, answer: 'Fiktive Antwort' });
     void submitted.catch(() => {});
     const deadline = Date.now() + 1800;
     for (;;) {
-      const { blocked } = (await locker.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-        WHERE wait_event_type='Lock' AND pg_backend_pid()=ANY(pg_blocking_pids(pid))) AS blocked`)).rows[0];
+      const { blocked } = (await db.query(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+        WHERE datname=current_database() AND wait_event_type='Lock' AND $1::integer=ANY(pg_blocking_pids(pid))) AS blocked`, [pid])).rows[0];
       if (blocked) break;
       assert.ok(Date.now() < deadline, 'Die Interessenmeldung muss vor der Anzeigenfrist an der Schichtsperre warten.');
       await Bun.sleep(20);
