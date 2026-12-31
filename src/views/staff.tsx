@@ -4,7 +4,8 @@ import { isCalendarDate, localCalendarDate } from '../server/calendar';
 import { readDatabaseTime, rows, type Query } from '../server/db';
 import { normalizeLineEndings, replyFormRevision } from '../server/forms';
 import { maxInterestAnswerLength, qualificationName } from '../server/inputs';
-import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, type PortalShift, type Shift, type Requirement } from '../server/planning';
+import { changedInterest, missingRequirements, missingRequirementsForShift,
+  portalShiftDetail, type PortalShift, type Shift, type Requirement } from '../server/planning';
 import { portalShifts, hasPortalHistory } from '../server/staff-shifts';
 import { offerLabel, personalHistoryPath, portalShiftStatus, ReplyStatus, ResponseShiftLink, ShiftList } from './staff-responses';
 import { isLegacyQualification, qualificationNameLimit } from '../server/qualification-names';
@@ -13,7 +14,9 @@ import { hasInvalidQualificationExpiry, isReplacementRequestKey, taskRequestKey,
 import { unavailableProfile } from '../server/unavailable-days';
 import { UnavailableDays } from './unavailable-days';
 import { PersonalCancellation } from './cancel-personal-shift';
-import { locationFilterValue, offerFilterQuery, OfferFilters, type readOfferFilters } from './offer-filters';
+import { offerFilterQuery } from './offer-filters';
+import { OpenOffers, type OfferSelection } from './staff-offers';
+import { AssignmentConflicts } from './assignment-conflicts';
 import { Alert, Box, Confirmation, Empty, Form, Hidden, Field, Qualifications, Requests, ShiftFacts, Status,
   Submit, ambiguousShiftIds, date, money, page, shiftPeriod, valueOf } from './ui';
 
@@ -173,41 +176,6 @@ function QualificationForm({ formContext, evidenceFailure, replacement, requestN
   </section>;
 }
 
-function Offer({ shift, missing, timezone, repeated, demo, query }: {
-  shift: Shift; missing: string[]; timezone: string; repeated: boolean; demo: boolean; query: string;
-}) {
-  const action = !demo && shift.filled >= shift.slots ? 'Für die Nachbesetzung vormerken' : 'Schicht ansehen';
-  const identifier = `Schicht #${shift.id}`;
-  const label = `${action}: ${offerLabel(shift, timezone)}${repeated ? ` · ${identifier}` : ''}`;
-  return <>{repeated && <p className="muted">{identifier}</p>}
-    {shift.visibility === 'invite' && <p>Persönliche Einladung</p>}
-    {missing.length > 0 && <p>Vor der Bewerbung fehlen geprüfte Nachweise: {missing.join(', ')}</p>}
-    <a href={`/schichten/${shift.id}${query}`} aria-label={label}>{action}</a></>;
-}
-
-type OfferSelection = ReturnType<typeof readOfferFilters>;
-
-function OpenOffers({ open, timezone, filters, verified, demo }: {
-  open: Shift[]; timezone: string; filters: OfferSelection; verified: Qualification[]; demo: boolean;
-}) {
-  const { day, location } = filters;
-  const locations = [...new Set(open.map(shift => locationFilterValue(shift.location)).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b, 'de'));
-  const shown = open.filter(shift => (!location || locationFilterValue(shift.location) === location)
-    && (!day || (localCalendarDate(new Date(shift.starts), timezone) <= day
-      && localCalendarDate(new Date(Date.parse(shift.ends) - 1), timezone) >= day)));
-  const ambiguous = ambiguousShiftIds(shown, shift => offerLabel(shift, timezone));
-  const empty = location && !locations.includes(location) ? 'Dieser Einsatzort ist für offene Schichten nicht mehr verfügbar.'
-    : location && day ? 'Keine offenen Schichtangebote für diesen Tag an diesem Einsatzort.'
-    : day ? 'Keine offenen Schichtangebote für diesen Tag.' : 'Zurzeit gibt es keine neuen Schichtangebote für dich.';
-  const query = offerFilterQuery(day, location);
-  return <Box title="Offene Schichten" id="schichten"><OfferFilters {...filters} locations={locations} timezone={timezone}/>
-    <ShiftList shifts={shown} timezone={timezone} empty={empty}
-      render={shift => <Offer shift={shift} timezone={timezone} repeated={ambiguous.has(shift.id)} query={query} demo={demo}
-        missing={missingRequirementsForShift(shift, verified, timezone).filter(requirement => requirement.timing === 'apply')
-          .map(requirement => requirement.name)}/>}/></Box>;
-}
-
 export async function staffHome(db: Query, user: Person, timezone: string,
   profileOptions: ProfileOptions & { requestKey?: string; offerFilters?: OfferSelection }, readingTime?: Date) {
   const { requestKey, legacyRef, offerFilters = { day: undefined, location: undefined, invalidDay: false }, demo = false, ...options } = profileOptions;
@@ -260,7 +228,7 @@ export async function staffHome(db: Query, user: Person, timezone: string,
           {shift.assignment_detail_visible && <p><a href={`/schichten/${shift.id}`}>Schicht ansehen</a></p>}
           {!demo && shift.starts_in_future && <PersonalCancellation shift={shift} revision={shift.reply_revision!} formContext={profileOptions.formContext} timezone={timezone}/>}</>;
       }}/></Box>
-    <OpenOffers open={open} timezone={timezone} filters={offerFilters} verified={verified} demo={demo}/>
+    <OpenOffers open={open} timezone={timezone} filters={offerFilters} verified={verified} demo={demo} assignments={currentAssignments}/>
     <Box title="Meine Rückmeldungen" id="bewerbungen"><ShiftList shifts={current} timezone={timezone} empty="Du hast keine aktuellen Rückmeldungen."
       render={shift => <><ReplyStatus shift={shift}/>
         <ResponseShiftLink shift={shift} status={portalShiftStatus(shift)} timezone={timezone}/>
@@ -363,10 +331,12 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const answeredQuestions = questions.slice(0, savedAnswers.length);
   const released = response?.status === 'withdrawn' && Boolean(response.released_by_dispo);
   const full = shift.filled >= shift.slots;
-  const query = hasActiveReply ? '' : offerFilterQuery(filters?.day, filters?.location);
+  const offerQuery = offerFilterQuery(filters?.day, filters?.location);
+  const query = hasActiveReply ? '' : offerQuery;
   return page({ user, formContext, demo, title: shift.title, children: <><a href={`/${query}#schichten`}>
     {query ? 'Zur gefilterten Schichtliste' : 'Alle offenen Schichten'}</a><p className="eyebrow">{shift.event_title}</p>
     <h1>{shift.title}</h1><ShiftFacts shift={shift} timezone={timezone}/>
+    <AssignmentConflicts shifts={shift.conflicts} timezone={timezone} href={`/${offerQuery}#einteilungen`}/>
     {invitation && !hasActiveReply && <p>Persönliche Einladung</p>}
     <Alert focus={Boolean(reopen || failure?.invalidCount)} message={answerIndex === undefined ? alert : undefined}/>
     {released && <p><Status state="released"/></p>}
