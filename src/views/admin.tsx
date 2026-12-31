@@ -14,6 +14,7 @@ import { assignmentOverlapNotice, missingQualifications, type CrewEvent, type Re
 import { EditDraft, ShiftForm, type ShiftFormFailure } from './shift-draft';
 import { templateState } from './shift-template';
 import { InvitationWithdrawals } from './invitation-withdrawals';
+import { InvitationStatuses, replyState } from './invitation-statuses';
 import { FreePlaceFilter, hasFreePlaces, planningPath, StaffFilters } from './admin-filters';
 import { loadProofSnapshot, proofSnapshotColumns, type ProofSnapshot } from './staff';
 import { ActualShiftTimeForm, type ActualTimeFailure } from './actual-shift-time';
@@ -115,7 +116,7 @@ function ShiftReply({ shift, response, personLabel, shiftLabel, upcoming, needsQ
   const releaseId = `release-${shift.id}-${response.person}`;
   const target = `${personLabel} · ${shiftLabel}`;
   const canConfirm = response.status === 'interested' && upcoming && !response.access_suspended && !missing.length && shift.filled < shift.slots;
-  return <li><strong>{personLabel}</strong>{' '}<Status state={response.released_by_dispo ? 'released' : response.status}/>
+  return <li><strong>{personLabel}</strong>{' '}<Status state={replyState(response)}/>
     {response.status === 'assigned' && upcoming && Boolean(response.access_suspended) && <p>Zugang gesperrt. Besetzung prüfen.</p>}
     {response.status === 'interested' && upcoming && Boolean(response.access_suspended) &&
       <p>Zugang gesperrt. Eine Einteilung ist derzeit nicht möglich.{' '}
@@ -178,11 +179,11 @@ async function planningShift(db: Query, shift: PlanningShift, currentEventTitle:
   const requirements = JSON.parse(shift.requirements) as Requirement[];
   const title = repeated ? `${shift.title} (Schicht #${shift.id})` : shift.title;
   const label = shiftLabel(shift, timezone, title);
-  const replied = new Set(responses.map(response => response.person));
+  const repliesByPerson = new Map(responses.map(response => [response.person, response]));
   const invitationNames = [...invited, ...available];
   const invitedLabel = (person: PlanningShift['invited'][number]) => invitationNames.some(other => other.id !== person.id && visibleText(other.name) === visibleText(person.name))
     ? `${person.name} (${person.email})` : person.name;
-  const unanswered = invited.filter(person => !person.declined && !replied.has(person.id)).map(person => ({
+  const unanswered = invited.filter(person => !person.declined && !repliesByPerson.has(person.id)).map(person => ({
     ...person, label: invitedLabel(person),
   }));
   const replyName = (response: NamedReply) => responses.some(other =>
@@ -232,8 +233,8 @@ async function planningShift(db: Query, shift: PlanningShift, currentEventTitle:
           <option value="invite">Nur eingeladene Personen</option>
         </select>}</Field>
       <Submit>Veröffentlichung prüfen</Submit></Form>}
-    {shift.visibility === 'invite' && invited.length > 0 && <p>Eingeladen: {invited.map(person =>
-      person.declined ? `${invitedLabel(person)} (Einladung abgelehnt)` : invitedLabel(person)).join(', ')}</p>}
+    {shift.visibility === 'invite' && invited.length > 0 &&
+      <InvitationStatuses shiftId={shift.id} people={invited} replies={repliesByPerson} label={invitedLabel}/>}
     {upcoming && shift.visibility === 'invite' && <InvitationWithdrawals people={unanswered} shift={shift.id} shiftLabel={label} formContext={formContext}/>}
     {upcoming && shift.visibility !== 'draft' && <p><a href={`/dispo/nachfolgetermin?schicht=${shift.id}`}
       aria-label={`Nachfolgetermin vorbereiten: ${label}`}>Nachfolgetermin vorbereiten</a></p>}

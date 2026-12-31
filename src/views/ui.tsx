@@ -10,6 +10,7 @@ const labels = {
   pending: 'In Prüfung', active: 'Im Pool', rejected: 'Abgelehnt', interested: 'Interesse gemeldet',
   assigned: 'Eingeteilt', withdrawn: 'Zurückgezogen', unassigned: 'Ohne Einteilung beendet', draft: 'Entwurf', pool: 'Im Pool sichtbar',
   invite: 'Nur auf Einladung', declined: 'Einladung abgelehnt', cancelled: 'Schicht zurückgenommen', released: 'Durch die Dispo freigegeben',
+  unanswered: 'Keine Rückmeldung',
   open: 'Nachweis angefordert', submitted: 'In Prüfung', replacement_required: 'Ersatz erforderlich',
   done: 'Erledigt', request_withdrawn: 'Nachforderung zurückgenommen', running: 'Läuft', expired: 'Abgelaufen', invalid_expiry: 'Ungültiges Ablaufdatum',
 };

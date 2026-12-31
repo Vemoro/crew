@@ -53,7 +53,7 @@ test('Frühere und zurückgenommene Schichten liegen am zugehörigen Einsatz im 
   }
   await selectedRows([12,13,22]);
   const first = await adminShiftPage(db, admin, 'Europe/Berlin', 'synthetic-context', { event:10, history:true }, undefined, time) ?? '';
-  assert.match(first, /id="shift-11".*80,00\s€.*Mira Nord.*Tor 4.*Einteilung bestätigt.*id="shift-14".*Eingeladen: Mira Nord/s);
+  assert.match(first, /id="shift-11".*80,00\s€.*Mira Nord.*Tor 4.*Einteilung bestätigt.*id="shift-14".*aria-labelledby="invitation-statuses-14"[^>]*><li>Mira Nord (?:<[^>]+>)*Interesse gemeldet<\/span><\/li>/s);
   assert.doesNotMatch(first, /id="shift-1[23]"|id="shift-2[12]"/);
   await selectedRows([11,14]);
 
