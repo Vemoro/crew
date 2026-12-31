@@ -1,7 +1,7 @@
 export class InputError extends Error {}
-export class EventRepeatError extends InputError {
-  constructor(public readonly event: number, detail: string) {
-    super(`Der Einsatz wurde bereits angelegt. Die Wiederholung übernimmt keine Änderungen. ${detail}`);
+export class PlanningRepeatError extends InputError {
+  constructor(readonly target: 'event' | 'shift', readonly id: number, detail: string) {
+    super(`${target === 'event' ? 'Der Einsatz' : 'Die Schicht'} wurde bereits angelegt. Die Wiederholung übernimmt keine Änderungen. ${detail}`);
   }
 }
 export class ShiftStartedError extends InputError {
@@ -30,6 +30,8 @@ export function publishAudience(value: FormDataEntryValue | null) {
   }
   return value;
 }
+
+export const maxInterestAnswerLength = 2000;
 
 export class InterestAnswerError extends InputError {
   constructor(message: string, readonly index: number) { super(message); }

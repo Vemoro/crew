@@ -2,8 +2,8 @@ import type { ReactNode } from 'react';
 import type { Person } from '../server/auth';
 import { isCalendarDate, localCalendarDate } from '../server/calendar';
 import { readDatabaseTime, rows, type Query } from '../server/db';
-import { replyFormRevision } from '../server/forms';
-import { qualificationName } from '../server/inputs';
+import { normalizeLineEndings, replyFormRevision } from '../server/forms';
+import { maxInterestAnswerLength, qualificationName } from '../server/inputs';
 import { changedInterest, missingRequirements, missingRequirementsForShift, portalShiftDetail, type PortalShift, type Shift, type Requirement } from '../server/planning';
 import { portalShifts, hasPortalHistory } from '../server/staff-shifts';
 import { offerLabel, personalHistoryPath, portalShiftStatus, ReplyStatus, ResponseShiftLink, ShiftList } from './staff-responses';
@@ -355,7 +355,8 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
   const revision = response?.revision ?? 0;
   const reopen = failure && (hasActiveReply || replyFormRevision(failure.form) !== revision || failure.form.get('formContext') !== formContext
     || Boolean(invitation && failure.form.get('invitation') !== invitation));
-  const answers = reopen || failure?.invalidCount ? [] : failure?.form.getAll('answer') ?? [];
+  const answers = reopen || failure?.invalidCount ? [] : failure?.form.getAll('answer')
+    .map(value => typeof value === 'string' ? normalizeLineEndings(value) : '') ?? [];
   const answerIndex = !reopen && !beforeApplication.size ? failure?.answerIndex : undefined;
   const alert = reopen && failure.answerIndex !== undefined ? changedInterest : failure?.message;
   const savedAnswers = hasActiveReply ? JSON.parse(response.answers) as string[] : [];
@@ -387,8 +388,8 @@ export async function shiftView(db: Query, user: Person, id: number, timezone: s
         <Form action={`/interesse${query}`}><Hidden name="shift" value={id}/>
         <Hidden name="formContext" value={formContext}/><Hidden name="replyRevision" value={revision}/>
         {invitation && <Hidden name="invitation" value={invitation}/>}
-        {questions.map((question, index) => <Field title={question} key={index} error={answerIndex === index ? failure?.message : undefined}>{control => <textarea {...control} name="answer" maxLength={2000} required autoFocus={answerIndex === index}
-          defaultValue={typeof answers[index] === 'string' ? answers[index].slice(0,2000) : ''}/>}</Field>)}
+        {questions.map((question, index) => <Field title={question} key={index} error={answerIndex === index ? failure?.message : undefined}>{control => <textarea {...control} name="answer" maxLength={maxInterestAnswerLength} required autoFocus={answerIndex === index}
+          defaultValue={answers[index] ?? ''}/>}</Field>)}
         <Submit>{full ? 'Interesse für die Nachbesetzung melden' : 'Interesse melden'}</Submit></Form></Box>}
     {!demo && invitation && !response && <Confirmation id={`decline-invitation-${id}`} toggle="Einladung ablehnen"
       title="Schichteinladung ablehnen?" action="/einladung-ablehnen" submit="Ablehnung bestätigen"
