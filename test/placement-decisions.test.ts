@@ -95,7 +95,7 @@ test('Schema 12 erhält Einteilungen und Nachfolgetermine ohne rückgerechneten 
   const person = await seedPerson(pool, 'mira@example.test', 'Mira Nord', 'synthetic-migration-password');
   const origin = await start();
   await pool.query(`DROP TABLE placement_decisions;
-    DROP TABLE actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DROP TABLE public_advertisements; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; DELETE FROM crew_schema WHERE version>=12;
+    DROP TABLE actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DROP TABLE public_advertisements; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; ALTER TABLE shifts DROP COLUMN IF EXISTS calendar_uid, DROP COLUMN IF EXISTS calendar_updated_at; DELETE FROM crew_schema WHERE version>=12;
     INSERT INTO events (id,title,location) VALUES (10,'Altbestand','Musterhalle');
     INSERT INTO shifts (id,event,title,starts,ends,slots,cents,requirements,questions,visibility) VALUES
       (11,10,'Aufbau','2099-07-14T20:00:00Z','2099-07-14T22:00:00Z',4,4800,'[]','[]','pool'),
@@ -106,12 +106,13 @@ test('Schema 12 erhält Einteilungen und Nachfolgetermine ohne rückgerechneten 
   const ready = () => fetch(origin + '/ready', { proxy: false });
   assert.equal((await ready()).status, 503);
   const before = (await pool.query('SELECT * FROM responses')).rows;
-  const shifts = (await pool.query('SELECT * FROM shifts ORDER BY id')).rows;
+  const shifts = async () => (await pool.query("SELECT to_jsonb(s) - 'calendar_uid' - 'calendar_updated_at' AS shift FROM shifts s ORDER BY id")).rows
+    .map(row => row.shift);
+  const beforeShifts = await shifts();
   await Promise.all([migrate(pool), migrate(pool)]);
   assert.equal((await ready()).status, 200);
   assert.deepEqual((await pool.query('SELECT * FROM responses')).rows, before);
-  assert.deepEqual((await pool.query('SELECT * FROM shifts ORDER BY id')).rows,
-    shifts.map(shift => ({ ...shift, locked_event_title: null })));
+  assert.deepEqual(await shifts(), beforeShifts.map(shift => ({ ...shift, locked_event_title: null })));
   assert.deepEqual((await pool.query('SELECT id FROM placement_decisions')).rows, []);
   await pool.query('DROP TABLE placement_decisions');
   assert.equal((await ready()).status, 500);

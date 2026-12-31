@@ -257,6 +257,8 @@ export async function correctEvent(db: Query, event: number, revision: number, {
       locked_instructions=CASE WHEN locked_location IS NULL THEN $3 ELSE locked_instructions END
     FROM correction WHERE event=$4 AND (${unlocked}) AND (starts::timestamptz<=correction.at OR cancelled_at IS NOT NULL)`,
   [previous.title, previous.location, previous.instructions, event]);
+  if (location !== previous.location) await db.query(`UPDATE shifts SET calendar_updated_at=clock_timestamp()
+    WHERE event=$1 AND locked_location IS NULL AND cancelled_at IS NULL`, [event]);
   await db.query('UPDATE events SET title=$1,location=$2,instructions=$3,revision=revision+1 WHERE id=$4', [title, location, instructions, event]);
 }
 

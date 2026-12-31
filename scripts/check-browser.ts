@@ -340,6 +340,15 @@ try {
 
   const { rows: [assignment] } = await database.pool.query<{ starts: string }>("SELECT starts FROM shifts WHERE id=1");
   await staffMobile.goto(origin + "/#einteilungen");
+  const calendarLink = staffMobile.locator("#einteilungen").getByRole("link", { name: /^Kalenderdatei herunterladen: / });
+  const [calendarDownload] = await Promise.all([staffMobile.waitForEvent("download"), calendarLink.tap()]);
+  assert.equal(calendarDownload.suggestedFilename(), "crew-schicht-1.ics");
+  const calendarFile = await calendarDownload.path();
+  assert.ok(calendarFile);
+  const calendar = await Bun.file(calendarFile).text();
+  assert.match(calendar, /BEGIN:VEVENT\r\nUID:/);
+  assert.doesNotMatch(calendar, /Treffpunkt|@example\.test/);
+  await calendarDownload.delete();
   const assignedLink = staffMobile.locator("#einteilungen").getByRole("link", { name: "Schicht ansehen", exact: true });
   await assignedLink.tap();
   await staffMobile.waitForURL(origin + "/schichten/1");

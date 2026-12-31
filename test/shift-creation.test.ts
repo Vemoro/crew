@@ -224,13 +224,14 @@ test('Migration 5 erhält vorhandene Schichten aus Schema 4 und ist wiederholbar
     ALTER TABLE invitations DROP COLUMN attempt, DROP COLUMN declined_at;
     ALTER TABLE responses DROP COLUMN withdrawn_from;
     DROP TABLE placement_decisions;
-    DROP TABLE IF EXISTS actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DROP TABLE public_advertisements; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; DELETE FROM crew_schema WHERE version>=5;
+    DROP TABLE IF EXISTS actual_shift_times; ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN IF EXISTS pdf_required; DROP TABLE IF EXISTS unavailable_days; ALTER TABLE people DROP COLUMN IF EXISTS unavailable_revision; DROP TABLE public_advertisements; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; ALTER TABLE shifts DROP COLUMN IF EXISTS calendar_uid, DROP COLUMN IF EXISTS calendar_updated_at; DELETE FROM crew_schema WHERE version>=5;
     INSERT INTO events (title,location,revision) VALUES ('Synthetischer Einsatz','Musterhalle',7);
     INSERT INTO shifts (event,title,starts,ends,slots,cents,requirements,questions,visibility)
       VALUES (1,'Alter Entwurf','2099-05-09T10:00:00.000Z','2099-05-09T12:00:00.000Z',2,1800,'[]','[]','draft');`);
   const previous = (await pool.query('SELECT * FROM shifts')).rows;
   await migrate(pool);
   await migrate(pool);
-  assert.deepEqual((await pool.query('SELECT * FROM shifts')).rows, previous.map(row => ({ ...row, draft_request: null, predecessor: null, locked_event_title: null })));
+  const updated = (await pool.query('SELECT * FROM shifts')).rows.map(({ calendar_uid, calendar_updated_at, ...stored }) => stored);
+  assert.deepEqual(updated, previous.map(row => ({ ...row, draft_request: null, predecessor: null, locked_event_title: null })));
   assert.equal((await pool.query('SELECT revision FROM events')).rows[0].revision, 7);
 });

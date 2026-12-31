@@ -191,6 +191,8 @@ async function editDraft(db: Query, form: FormData, timezone: string) {
   const decision = await first<{ saved: boolean; proposed_future: boolean }>(db, `
     WITH decision AS MATERIALIZED (SELECT clock_timestamp() AS at), updated AS (
       UPDATE shifts SET title=$1,starts=$2,ends=$3,slots=$4,cents=$5,requirements=$6,questions=$7,
+        calendar_updated_at=CASE WHEN (title,starts::timestamptz,ends::timestamptz)
+          IS DISTINCT FROM ($1::text,$2::text::timestamptz,$3::text::timestamptz) THEN decision.at ELSE calendar_updated_at END,
         placement_revision=placement_revision+1 FROM decision
       WHERE id=$8 AND placement_revision=$9 AND visibility='draft' AND cancelled_at IS NULL
         AND shifts.starts::timestamptz>decision.at AND $2::text::timestamptz>decision.at RETURNING id

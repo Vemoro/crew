@@ -140,7 +140,7 @@ test('Schema 14 erhält vorhandene Einteilungen, Nachfolgetermine und Ist-Zeiten
   await pool.query(`DROP TABLE unavailable_days;
     ALTER TABLE people DROP COLUMN unavailable_revision;
     ALTER TABLE shifts DROP COLUMN IF EXISTS locked_event_title; ALTER TABLE qualification_requests DROP COLUMN pdf_required;
-    DROP TABLE public_advertisements; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; DELETE FROM crew_schema WHERE version>=14`);
+    DROP TABLE public_advertisements; DROP TABLE advertisement_portals; DROP TABLE advertisement_approvals; DROP TABLE advertisement_drafts; ALTER TABLE shifts DROP COLUMN IF EXISTS calendar_uid, DROP COLUMN IF EXISTS calendar_updated_at; DELETE FROM crew_schema WHERE version>=14`);
   const mira = await seedPerson(pool, 'mira@example.test', 'Mira Nord', 'synthetic-schema-14');
   await pool.query("UPDATE people SET availability='Wochenenden' WHERE id=$1", [mira.id]);
   await pool.query(`INSERT INTO events(id,title,location) VALUES (10,'Stadtfest','Musterhalle');
@@ -153,7 +153,7 @@ test('Schema 14 erhält vorhandene Einteilungen, Nachfolgetermine und Ist-Zeiten
     VALUES (11,$1,'2099-01-03T11:01Z','2099-01-03T13:02Z',2)`, [mira.id]);
 
   const snapshot = async () => (await pool.query(`SELECT
-    (SELECT json_agg(shifts ORDER BY id) FROM shifts) AS shifts,
+    (SELECT jsonb_agg(to_jsonb(s) - 'calendar_uid' - 'calendar_updated_at' ORDER BY id) FROM shifts s) AS shifts,
     (SELECT json_agg(responses ORDER BY shift,person) FROM responses) AS responses,
     (SELECT json_agg(placement_decisions ORDER BY id) FROM placement_decisions) AS decisions,
     (SELECT json_agg(actual_shift_times ORDER BY shift,person) FROM actual_shift_times) AS actual,
